@@ -99,6 +99,11 @@ def test_known_covariates_of_the_future_rows_are_visible(kind):
     assert not np.allclose(shifted[:, -1], base[:, -1])
 
 
-def test_prediction_without_future_rows_names_the_remedy():
-    with pytest.raises(ValueError, match="no future rows to forecast; append up to 2 rows"):
-        build("chronological").predict(frame())
+@pytest.mark.parametrize("kind", list(BRANCHES))
+def test_encoding_a_history_without_future_rows_succeeds(kind):
+    build(kind).encode(frame())
+
+
+def test_prediction_without_future_rows_forecasts_nothing():
+    _, inferred = readout(build("chronological"), frame())
+    assert not inferred.any()

@@ -41,7 +41,7 @@ class Selection:
 
     ``last=k`` selects the final ``k`` rows of each collection in every stratum, so a branch reads ``k`` rows beyond
     its ``length``. At prediction those are the trailing rows in which every ``only`` child is null. ``known``
-    children must hold values there.
+    children must hold values there. ``last=0`` selects no final rows.
     """
 
     action: Literal["hide", "predict", "reconstruct"]
@@ -52,7 +52,7 @@ class Selection:
     ablate: bool = False
     fields: int | None = None
     only: tuple[str, ...] = ()
-    last: int | None = None
+    last: int = 0
     known: tuple[str, ...] = ()
 
     @property
@@ -62,6 +62,7 @@ class Selection:
 
     @property
     def scoped(self) -> bool:
+        """Whether ``ignore`` or ``only`` limits the direct children this selection reaches."""
         return bool(self.ignore or self.only)
 
     def covers(self, name: str | None) -> bool:

@@ -29,7 +29,7 @@ from relflow.data.query import (
     query,
 )
 from relflow.data.query import Projection as SourceProjection
-from relflow.data.window import reach
+from relflow.data.window import NO_WINDOW, reach
 from relflow.logging.config import logger
 from relflow.structs.enums import Overflow, Strata, Tokens
 from relflow.structs.tree import Address, Leaf, selections
@@ -156,8 +156,8 @@ class Layout:
     lengths: np.ndarray
     present: np.ndarray
     valid: np.ndarray
+    final: np.ndarray
     collections: tuple[Collection, ...] = ()
-    final: np.ndarray | None = None
 
     def retaining(self, kept: np.ndarray) -> Layout:
         """Project selected owners while preserving their dense slots and original neighbors."""
@@ -457,6 +457,7 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
             lengths=np.ones(rows, dtype=np.int64),
             present=np.ones(rows, dtype=bool),
             valid=np.ones(rows, dtype=bool),
+            final=np.zeros(rows, dtype=np.int64),
         )
 
     selected = query(records, branch.query, address=str(branch.address))
@@ -473,6 +474,7 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
         lengths=np.ones(rows, dtype=np.int64),
         present=np.ones(rows, dtype=bool),
         valid=np.ones(rows, dtype=bool),
+        final=np.zeros(rows, dtype=np.int64),
     )
 
 
@@ -515,7 +517,7 @@ def descend(
 
     parent_size = math.prod(layout.shape)
     retained_lengths = np.zeros(parent_size, dtype=np.int64)
-    window = next((rule for rule in selections(branch) if rule.last is not None and rule.action != "hide"), None)
+    window = next((rule for rule in selections(branch) if rule.last and rule.action != "hide"), NO_WINDOW)
     final = np.zeros(parent_size, dtype=np.int64)
     collection_present = np.zeros(parent_size, dtype=bool)
     collection_valid = np.zeros(parent_size, dtype=bool)
@@ -543,6 +545,7 @@ def descend(
             lengths=retained_lengths.reshape(layout.shape),
             present=collection_present.reshape(layout.shape),
             valid=collection_valid.reshape(layout.shape),
+            final=final.reshape(layout.shape),
         )
     if selected.present.type != pa.bool_():
         raise ValueError(f"branch query {expression!r} must select one list per parent")
@@ -742,7 +745,7 @@ def pristine(
 def active(rule: Selection, strata: Strata) -> bool:
     """Return whether one normalized policy applies in a stratum."""
 
-    if strata == Strata.train or rule.last is not None:
+    if strata == Strata.train or rule.last:
         return True
     if rule.action == "hide":
         return False
@@ -867,9 +870,9 @@ def select(
     dense = np.zeros(math.prod(layout.shape), dtype=bool)
     if not len(chosen):
         return dense
-    if rule.last is not None:
+    if rule.last:
         parent, slot = np.divmod(layout.placement, layout.shape[-1])
-        final = cast(np.ndarray, layout.final).reshape(-1)
+        final = layout.final.reshape(-1)
         chosen = chosen & (slot >= layout.lengths.reshape(-1)[parent] - final[parent])
     if rule.rate is not None and rule.rate < 1:
         # Each row in a long eligible run has up to span candidate starts.

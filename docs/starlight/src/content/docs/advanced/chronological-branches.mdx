@@ -152,8 +152,11 @@ ett:
 
 The first row is history. The last two are future rows: `promotion` stays
 visible and `OT` is predicted. At most `length` context rows precede them.
-Prediction raises when a record has no future row, more than `horizon` future
-rows, or a null `known` value in one. Predicted rows carry `inferred: true`.
+A record with no observed target counts every row as a future row. A record
+with no future row, or an empty collection, forecasts nothing, so
+`model.encode(...)` accepts a plain history. Prediction raises when a record has
+more than `horizon` future rows or a null `known` value in one. Predicted rows
+carry `inferred: true`.
 
 ## Contrast
 

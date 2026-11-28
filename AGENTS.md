@@ -211,8 +211,9 @@ model = rf.Model(
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
   `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
   hides the last `horizon` except `known` leaves, and supervises `targets`. At
-  prediction the future rows are the trailing rows with null targets, at most
-  `horizon`, with `known` and `Index` values; none or too many raise.
+  prediction the future rows are the trailing rows with null targets (every row
+  when none is observed), at most `horizon`, with `known` and `Index` values;
+  too many raise and none forecast nothing.
 - `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` is
   training-only, needs `grain=rf.Steps()`, and hides and answers no field. A
   contrast-only fit logs no validation loss: pass `early_stopping=False,

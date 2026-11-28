@@ -44,8 +44,8 @@ def projection(source: pa.Table, name: str, strata: rf.Strata, **options):
 def test_trailing_counts_rows_after_the_last_observed_row_per_list():
     observed = np.array([1, 0, 0, 1, 1, 0, 0, 0, 0, 1], dtype=bool)
     offsets = np.array([0, 3, 3, 5, 8, 10])
-    assert trailing(observed=observed, offsets=offsets).tolist() == [2, 0, 0, 0, 0]
-    assert trailing(observed=np.zeros(4, dtype=bool), offsets=np.array([0, 4])).tolist() == [0]
+    assert trailing(observed=observed, offsets=offsets).tolist() == [2, 0, 0, 3, 0]
+    assert trailing(observed=np.zeros(4, dtype=bool), offsets=np.array([0, 4])).tolist() == [4]
 
 
 @pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.validate, rf.Strata.test])
@@ -122,9 +122,20 @@ def test_prediction_rejects_more_future_rows_than_the_horizon():
         coalesce(table(rows(8, nulls=1), rows(8, nulls=3)), schema(), rf.Strata.predict)
 
 
-def test_prediction_rejects_a_record_without_future_rows():
-    with pytest.raises(ValueError, match=r"record 1 has no future rows to forecast; append up to 2 rows with null"):
-        coalesce(table(rows(8, nulls=1), rows(8)), schema(), rf.Strata.predict)
+def test_prediction_selects_nothing_in_a_record_without_future_rows():
+    resolved = coalesce(table(rows(8, nulls=1), rows(8)), schema(), rf.Strata.predict)
+    assert resolved.layouts["/history"].final.reshape(-1).tolist() == [1, 0]
+    assert resolved.layouts["/history"].lengths.reshape(-1).tolist() == [LENGTH + 1, LENGTH]
+
+
+def test_prediction_treats_a_record_without_an_observed_target_as_all_future_rows():
+    resolved = coalesce(table(rows(2, nulls=2), rows(8)), schema(), rf.Strata.predict)
+    assert resolved.layouts["/history"].final.reshape(-1).tolist() == [2, 0]
+
+
+def test_prediction_selects_nothing_in_an_empty_collection():
+    resolved = coalesce(table([], rows(8, nulls=1)), schema(), rf.Strata.predict)
+    assert resolved.layouts["/history"].final.reshape(-1).tolist() == [0, 1]
 
 
 def test_prediction_rejects_a_null_known_covariate_in_a_future_row():
@@ -132,10 +143,10 @@ def test_prediction_rejects_a_null_known_covariate_in_a_future_row():
         coalesce(table(rows(7, nulls=1, k="null")), schema(), rf.Strata.predict)
 
 
-def test_a_missing_target_column_has_no_future_rows():
+def test_a_missing_target_column_makes_every_row_a_future_row():
     source = pa.table({"history": pa.array([[{"at": 0, "x": 1.0, "k": 1.0}]])})
-    with pytest.raises(ValueError, match="no future rows"):
-        coalesce(source, schema(), rf.Strata.predict)
+    resolved = coalesce(source, schema(), rf.Strata.predict)
+    assert resolved.layouts["/history"].final.reshape(-1).tolist() == [1]
 
 
 def test_other_leaves_can_still_be_reconstructed_under_the_same_branch():
