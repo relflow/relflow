@@ -1,7 +1,7 @@
 # %% [markdown]
 # ---
 # title: Does contrastive pretraining of a chronological branch help a small labeled task?
-# description: Pretrain one encoder with contrast or span reconstruction on unlabeled series, then classify the regime of a series from few labels.
+# description: Pretrain one encoder with contrast or span reconstruction on unlabeled series, then classify the regime of a series from few labels, against scratch arms with the same and the total budget.
 # evidence-group: Time series
 # evidence-readout:
 # - {label: Contrast, metric: [contrast_accuracy], format: percent}
@@ -9,7 +9,7 @@
 # - {label: From scratch, metric: [scratch_accuracy], format: percent}
 # evidence-review:
 #   question: Given the same encoder and pretraining budget, does contrast or span reconstruction transfer better to a small labeled classification task than training from scratch?
-#   modeling: Each series is a noisy cycle whose length of 6, 12 or 24 rows names its regime. The same bidirectional chronological branch is pretrained without labels, then a regime label is added and the model is fine-tuned on 96 labeled series.
+#   modeling: Each series is a noisy cycle whose length of 10, 12 or 14 rows names its regime. The same bidirectional chronological branch is pretrained without labels, then a regime label is added and the model is fine-tuned on 48 labeled series.
 #   comparison:
 #     kind: Controlled comparison
 #     metric: Test accuracy
@@ -39,19 +39,24 @@
 #
 # ## Comparison
 #
-# Three arms share one encoder and one fine-tuning budget. The first is
-# pretrained with a contrastive objective on crops of each series. The second is
-# pretrained by reconstructing runs of rows. The third starts untrained.
-# Pretraining uses the same unlabeled series and update count for both objectives.
+# Four arms share one encoder. The first is pretrained with a contrastive
+# objective on crops of each series. The second is pretrained by reconstructing
+# runs of rows. The third starts untrained and fine-tunes for the same number of
+# updates as the first two. The fourth starts untrained and fine-tunes for the
+# pretraining and fine-tuning updates together, so no arm has a larger budget
+# than the scratch control. Pretraining uses the same unlabeled series and update
+# count for both objectives. The cycles of 10, 12 and 14 rows are close and the
+# noise is as large as the cycle, so the task is not solved by every arm.
 #
 # ## Result
 #
-# Every arm must classify above chance. The measurements of the three arms are
-# otherwise reported without a gate, because the question is a comparison.
+# The best arm must classify above chance, and a pretrained arm must match the
+# scratch arm of the same fine-tuning budget. The other measurements are reported
+# without a gate, because the question is a comparison.
 #
 # ## Method
 #
-# Draw 2,048 unlabeled series, 96 labeled training series, 96 validation series
+# Draw 2,048 unlabeled series, 48 labeled training series, 96 validation series
 # and 600 test series per seed. Pretrain for 300 AdamW updates, then fine-tune
 # for 100 updates at batch size 32 and learning rate 0.002 on each of three seeds.
 #
@@ -83,15 +88,18 @@ from policies import CONTROL
 from reporting import experiment, report
 
 LENGTH = 48
-PERIODS = (6, 12, 24)
+PERIODS = (10, 12, 14)
 PRETRAIN_STEPS = 300
 TUNE_STEPS = 100
+LABELED = 48
+NOISE = 1.0
 
 
 class Arm(StrEnum):
     contrast = "contrast"
     reconstruct = "reconstruct"
     scratch = "scratch"
+    scratch_long = "scratch_long"
 
 
 PRETEXT: dict[Arm, Callable[[], rf.Task]] = {
@@ -118,10 +126,10 @@ def records(seed: int, count: int) -> Iterator[tuple[np.ndarray, int]]:
     for i in range(count):
         regime = i % len(PERIODS)
         phase = rng.uniform(0, 2 * np.pi)
-        yield np.sin(2 * np.pi * t / PERIODS[regime] + phase) + rng.normal(scale=0.5, size=LENGTH), regime
+        yield np.sin(2 * np.pi * t / PERIODS[regime] + phase) + rng.normal(scale=NOISE, size=LENGTH), regime
 
 
-def series(seed: int, count: int) -> tuple[np.ndarray, np.ndarray]:
+def series(*, seed: int, count: int) -> tuple[np.ndarray, np.ndarray]:
     values, regime = zip(*records(seed, count), strict=True)
     return np.stack(values), np.array(regime)
 
@@ -171,12 +179,14 @@ def accuracy(model: rf.Model, test: pl.DataFrame) -> float:
 
 
 def trial(seed: int, steps: int | None, accelerator: str) -> dict:
-    unlabeled, _ = series(seed + 1, 2048)
-    tune, tune_regime = series(seed + 2, 96)
-    val, val_regime = series(seed + 3, 96)
-    test, test_regime = series(seed + 4, 600)
+    unlabeled, _ = series(seed=seed + 1, count=2048)
+    tune, tune_regime = series(seed=seed + 2, count=LABELED)
+    val, val_regime = series(seed=seed + 3, count=96)
+    test, test_regime = series(seed=seed + 4, count=600)
     pretrain_steps = PRETRAIN_STEPS if steps is None else min(steps, PRETRAIN_STEPS)
     tune_steps = TUNE_STEPS if steps is None else min(steps, TUNE_STEPS)
+    # The long scratch arm spends the pretraining and fine-tuning updates of the other arms on the labels alone.
+    budgets = {arm: tune_steps for arm in Arm} | {Arm.scratch_long: pretrain_steps + tune_steps}
     scores = {}
     for arm in Arm:
         lit.seed_everything(seed, workers=True)
@@ -197,7 +207,7 @@ def trial(seed: int, steps: int | None, accelerator: str) -> dict:
             train=frame(tune, tune_regime),
             validate=frame(val, val_regime),
             seed=seed,
-            steps=tune_steps,
+            steps=budgets[arm],
             accelerator=accelerator,
         )
         scores[str(arm)] = accuracy(model, frame(test, test_regime))
@@ -206,11 +216,15 @@ def trial(seed: int, steps: int | None, accelerator: str) -> dict:
 
 @experiment("P134", seed=13401)
 def run(seed, steps, accelerator):
-    trials = [trial(seed + 10 * i, steps, accelerator) for i in range(3)]
+    trials = [trial(seed=seed + 10 * i, steps=steps, accelerator=accelerator) for i in range(3)]
     mean = {arm: float(np.mean([t["accuracy"][arm] for t in trials])) for arm in trials[0]["accuracy"]}
     metrics = {"trials": trials, **{f"{arm}_accuracy": value for arm, value in mean.items()}}
     return metrics, {
-        "Every arm classifies above chance": all(value > 1 / len(PERIODS) + 0.1 for value in mean.values()),
+        "The best arm classifies above chance": max(mean.values()) > 1 / len(PERIODS) + 0.1,
+        "A pretrained arm matches the scratch arm of the same fine-tuning budget": max(
+            mean["contrast"], mean["reconstruct"]
+        )
+        >= mean["scratch"],
     }
 
 
@@ -225,7 +239,7 @@ def plot(bundle, spec):
     dots(
         ax,
         [f"Seed {t['seed']}" for t in trials],
-        {arm.capitalize(): [t["accuracy"][arm] for t in trials] for arm in trials[0]["accuracy"]},
+        {arm.replace("_", " ").capitalize(): [t["accuracy"][arm] for t in trials] for arm in trials[0]["accuracy"]},
         xlabel="Test accuracy",
         reference=(1 / 3, "Chance"),
         percent=True,

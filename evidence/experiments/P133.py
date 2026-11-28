@@ -5,7 +5,7 @@
 # evidence-group: Time series
 # evidence-readout:
 # - {label: Conv steps, metric: [conv_error], format: error}
-# - {label: Last value, metric: [last_error], format: error}
+# - {label: Seasonal naive, metric: [seasonal_error], format: error}
 # evidence-review:
 #   question: Does a chronological branch with one token per row forecast better than naive baselines, and how do attention and indexed leaf tokens compare on the same origins?
 #   modeling: Each series adds a level, a linear trend, a seasonal cycle of twelve rows with a random phase, and noise. Every arm reads 48 rows and predicts the next six values of the same leaf. The target rows are hidden from the model and never supplied.
@@ -48,7 +48,7 @@
 #
 # ## Result
 #
-# The convolutional branch must beat the last value. Every learned arm must
+# The convolutional branch must beat the seasonal naive forecast, the stronger baseline on a seasonal series. Every learned arm must
 # return finite forecasts for exactly the hidden rows.
 #
 # ## Method
@@ -116,15 +116,15 @@ def records(seed: int, count: int) -> Iterator[np.ndarray]:
         yield level + slope * t + cycle + rng.normal(scale=0.1, size=t.size)
 
 
-def series(seed: int, count: int) -> np.ndarray:
+def series(*, seed: int, count: int) -> np.ndarray:
     return np.stack(list(records(seed, count)))
 
 
-def frame(values: np.ndarray, *, origin: bool = False) -> pl.DataFrame:
-    """Build records; with ``origin`` the final ``HORIZON`` rows are future rows without a target."""
+def frame(values: np.ndarray, *, hidden: int) -> pl.DataFrame:
+    """Build records whose final ``hidden`` rows are future rows without a target."""
     t = np.arange(values.shape[1])
     rows = [
-        [{"t": int(i), "y": None if origin and i >= LENGTH else float(v)} for i, v in zip(t, record, strict=True)]
+        [{"t": int(i), "y": None if i >= len(record) - hidden else float(v)} for i, v in zip(t, record, strict=True)]
         for record in values
     ]
     return pl.DataFrame({"series": rows})
@@ -136,11 +136,13 @@ def forecasts(model: rf.Model, source: pl.DataFrame) -> np.ndarray:
 
 
 def trial(seed: int, steps: int | None, accelerator: str) -> dict:
-    train, val, test = series(seed + 1, 2048), series(seed + 2, 256), series(seed + 3, 512)
+    train = series(seed=seed + 1, count=2048)
+    val = series(seed=seed + 2, count=256)
+    test = series(seed=seed + 3, count=512)
     scale = float(train.std())
     truth = test[:, LENGTH:]
     history = test[:, :LENGTH]
-    origins = frame(test, origin=True)
+    origins = frame(test, hidden=HORIZON)
     predicted = {
         "last": np.repeat(history[:, -1:], HORIZON, axis=1),
         "seasonal": history[:, LENGTH - SEASON : LENGTH - SEASON + HORIZON],
@@ -153,8 +155,8 @@ def trial(seed: int, steps: int | None, accelerator: str) -> dict:
 
         model = Forecaster(preset=CONTROL.name, d_model=32)
         data = rf.PolarsDataModule(
-            train=frame(train),
-            validate=frame(val),
+            train=frame(train, hidden=0),
+            validate=frame(val, hidden=0),
             seed=seed,
             num_workers=0,
             persistent_workers=False,
@@ -193,7 +195,7 @@ def trial(seed: int, steps: int | None, accelerator: str) -> dict:
 
 @experiment("P133", seed=13301)
 def run(seed, steps, accelerator):
-    trials = [trial(seed + 10 * i, steps, accelerator) for i in range(3)]
+    trials = [trial(seed=seed + 10 * i, steps=steps, accelerator=accelerator) for i in range(3)]
     mean = {name: float(np.mean([t["error"][name] for t in trials])) for name in trials[0]["error"]}
     metrics = {
         "trials": trials,
@@ -203,7 +205,7 @@ def run(seed, steps, accelerator):
         "Every method forecasts the same origins and rows": all(
             t["shapes"] == [(t["origins"], HORIZON)] and t["finite"] for t in trials
         ),
-        "The convolutional step branch beats the last value": mean["conv"] < mean["last"],
+        "The convolutional step branch beats the seasonal naive forecast": mean["conv"] < mean["seasonal"],
     }
 
 
