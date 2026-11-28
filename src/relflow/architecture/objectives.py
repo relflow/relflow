@@ -78,6 +78,7 @@ def reconstruction(module: "Model", *, address: Address) -> Objective:
 
 def holds(inputs: EncodedInput, strata: Strata, *, address: Address) -> torch.Tensor:
     """Report whether a branch has records and trains its crops in this batch."""
+    # Encoding keeps the geometry of every branch under the root address, so these casts only narrow the type.
     slots = cast(Geometry, cast(TensorDict, inputs[Address()])[address]).slots
     return slots.any() & torch.tensor(strata == Strata.train, device=slots.device)
 
@@ -86,6 +87,7 @@ def divergence(
     *, module: "Model", prediction: Prediction, inputs: EncodedInput, strata: Strata, address: Address
 ) -> torch.Tensor:
     """Sum the per-record shares of a branch objective and log the loss at the branch."""
+    # The encoder writes the shares under this key and TensorDict indexing is untyped; module.track returns its input.
     shares = cast(torch.Tensor, prediction.payload[TensorKey.objective])
     return cast(torch.Tensor, module.track((address, strata, Metric.loss), value=shares.sum()))
 
@@ -100,6 +102,7 @@ def contrast(module: "Model", *, address: Address) -> Objective:
     Returns:
         The weighted branch objective.
     """
+    # Only branches that declare a contrast task are given an objective.
     task = cast(Contrast, module.schema.branches[address].contrast)
     return Objective(
         address=address,
