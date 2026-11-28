@@ -416,7 +416,7 @@ def contrast(*, width: int = 128, overlap: float = 0.5, mask: float = 0.5, weigh
 
     Args:
         width: Rows in each crop.
-        overlap: Fraction of rows the two crops share, strictly between 0 and 1.
+        overlap: Fraction of the width the two crops share at least, strictly between 0 and 1.
         mask: Probability that a step is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
             steps, so matching rows cannot be found by comparing raw inputs.
         weight: Factor applied to the loss against the other objectives.
