@@ -58,6 +58,12 @@ def batches() -> dict[str, pa.Table]:
     return {"mixed": pa.Table.from_pylist(mixed), "full": pa.Table.from_pylist(full)}
 
 
+def cpu(model: rf.Model) -> rf.Model:
+    """Pin the model to the CPU in the default dtype so fixtures never depend on an accelerator."""
+    torch.set_default_dtype(torch.float32)
+    return model.to(torch.device("cpu"))
+
+
 def platform_key() -> dict[str, str]:
     return {"torch": torch.__version__, "system": platform.system(), "machine": platform.machine()}
 
@@ -75,13 +81,13 @@ def exact() -> bool:
 
 
 def test_golden_yaml_builds_the_recorded_schema():
-    model = rf.Model.from_yaml(FIXTURES / "model.yaml")
+    model = cpu(rf.Model.from_yaml(FIXTURES / "model.yaml"))
     assert model.schema.model_dump(mode="json") == recorded()["schema"]
 
 
 def test_golden_yaml_initializes_the_recorded_parameters():
     seed_everything(0, workers=True)
-    state = rf.Model.from_yaml(FIXTURES / "model.yaml").state_dict()
+    state = cpu(rf.Model.from_yaml(FIXTURES / "model.yaml")).state_dict()
     initial = torch.load(FIXTURES / "initial.pt", weights_only=True)
     tolerance = {"rtol": 0, "atol": 0} if exact() else {"rtol": 1e-5, "atol": 1e-6}
     assert list(state) == list(initial)
@@ -91,7 +97,7 @@ def test_golden_yaml_initializes_the_recorded_parameters():
 
 def test_golden_checkpoint_loads_the_recorded_state():
     saved = recorded()["state_dict"]
-    state = rf.Model.load(FIXTURES / "model.pt").state_dict()
+    state = cpu(rf.Model.load(FIXTURES / "model.pt")).state_dict()
     assert list(state) == list(saved)
     for key, value in saved.items():
         match value:
@@ -104,5 +110,5 @@ def test_golden_checkpoint_loads_the_recorded_state():
 @pytest.mark.parametrize("name", ["mixed", "full"])
 def test_golden_checkpoint_predicts_the_recorded_outputs(name):
     expected = pl.read_ipc(FIXTURES / f"{name}.arrow")
-    actual = rf.Model.load(FIXTURES / "model.pt").predict(batches()[name])
+    actual = cpu(rf.Model.load(FIXTURES / "model.pt")).predict(batches()[name])
     assert_frames(actual, expected, exact=exact())

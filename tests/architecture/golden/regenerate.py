@@ -1,12 +1,14 @@
 """Record plain-branch outputs for the golden backwards-compatibility test.
 
-The files record what relflow computed before the branch encoder was split into
-stages. Rerun this script only when a change is meant to alter plain-branch
-behavior: ``uv run python -m tests.architecture.golden.regenerate``.
+The files record what relflow 0.6.0 computed on the CPU, before chronological
+branches existed. Rerun this script only when a change is meant to alter
+plain-branch behavior, against an export of the release to preserve:
+``PYTHONPATH=<export>/src uv run python -m tests.architecture.golden.regenerate``.
 """
 
 import json
 import os
+from collections.abc import Callable
 from pathlib import Path
 
 import polars as pl
@@ -15,10 +17,10 @@ import torch
 from lightning.pytorch import seed_everything
 
 import relflow as rf
-from tests.architecture.test_golden import FIXTURES, batches, platform_key
+from tests.architecture.test_golden import FIXTURES, batches, cpu, platform_key
 
 
-def atomic(path: Path, write) -> None:
+def atomic(path: Path, write: Callable[[Path], object]) -> None:
     """Write through a temporary file so a crash never leaves a half-written fixture.
 
     Args:
@@ -27,7 +29,7 @@ def atomic(path: Path, write) -> None:
     """
     temporary = path.with_suffix(path.suffix + ".tmp")
     write(temporary)
-    with temporary.open("rb") as handle:
+    with temporary.open("r+b") as handle:
         os.fsync(handle.fileno())
     temporary.replace(path)
 
@@ -36,7 +38,7 @@ def main() -> None:
     """Record initial parameters, a perturbed checkpoint, outputs and the platform."""
     torch.set_num_threads(1)
     seed_everything(0, workers=True)
-    model = rf.Model.from_yaml(FIXTURES / "model.yaml")
+    model = cpu(rf.Model.from_yaml(FIXTURES / "model.yaml"))
     atomic(FIXTURES / "initial.pt", lambda path: torch.save(model.state_dict(), path))
 
     tables = batches()
