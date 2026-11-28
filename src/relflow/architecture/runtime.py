@@ -145,6 +145,33 @@ def participation(
     )
 
 
+def check_monitors(module: Model) -> None:
+    """Reject a fit that watches the validation loss when only contrast objectives train.
+
+    A contrast objective is scored on the train stratum alone, so ``loss/validate`` is never logged and a
+    callback monitoring it would fail or never act.
+
+    Args:
+        module: Model about to fit.
+
+    Raises:
+        ValueError: A callback monitors ``loss/validate`` although every objective is a contrast task.
+    """
+    if not all(entry.address in module.schema.branches for entry in execution(module).objectives):
+        return
+    watching = [
+        type(callback).__name__
+        for callback in module.trainer.callbacks
+        if getattr(callback, "monitor", None) == f"{Metric.loss}/{Strata.validate}"
+    ]
+    if watching:
+        message = (
+            f"{', '.join(watching)} monitor(s) loss/validate, but a model trained only by rf.contrast(...) logs no "
+            "validation loss; pass early_stopping=False and rollback=False, or a monitor such as loss/train_epoch"
+        )
+        raise ValueError(message)
+
+
 def rows(module: Model, inputs: EncodedInput) -> int:
     """Count the observations in one forward batch."""
 

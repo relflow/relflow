@@ -123,3 +123,20 @@ def test_crops_run_through_the_compute_method_that_compilation_replaces(monkeypa
     monkeypatch.setattr(encoder, "compute", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
     shares(model, Strata.train)
     assert len(calls) == 2  # the full record, then the two crops together
+
+
+@pytest.mark.integration
+def test_a_contrast_only_fit_rejects_the_default_validation_monitors():
+    model = build()
+    datamodule = rf.PolarsDataModule(
+        model=model, train=frame(), validate=frame(), num_workers=0, persistent_workers=False, pin_memory=False
+    )
+    with pytest.raises(ValueError, match="early_stopping=False and rollback=False"):
+        model.fit(
+            datamodule,
+            max_epochs=1,
+            limit_train_batches=1,
+            limit_val_batches=1,
+            logger=False,
+            enable_checkpointing=True,
+        )
