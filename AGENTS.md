@@ -215,9 +215,11 @@ model = rf.Model(
   when none is observed), at most `horizon`, with `known` and `Index` values;
   too many raise and none forecast nothing.
 - `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` is
-  training-only, needs `grain=rf.Steps()`, and hides and answers no field. A
-  contrast-only fit logs no validation loss: pass `early_stopping=False,
-  rollback=False` or a monitor.
+  training-only, needs `grain=rf.Steps()`, and hides and answers no field. The
+  two crops share at least `ceil(overlap * width)` rows; their draws derive
+  from the seed, epoch and batch ordinal, and the loss is scored in float32. A
+  contrast-only fit logs no validation loss and rejects the default monitors:
+  pass `early_stopping=False, rollback=False` or a monitor.
 - `rf.Index` is a twig: a third node kind beside `Branch` and `Leaf`, declared
   like a field (`at=rf.Index`, `rf.Index(query=..., granularity="hours")`) but
   never embedded, masked, decoded, or written. It reads one integer, date, or

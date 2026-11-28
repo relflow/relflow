@@ -172,8 +172,9 @@ rows = rf.Branch.chronological(
 )
 ```
 
-Training cuts two crops of `width` rows from each record. They share a fraction
-`overlap` of rows. The loss pulls the same row of both crops together and
+Training cuts two crops of `width` rows from each record. They share at least
+`ceil(overlap * width)` rows. Crop offsets are drawn from a generator keyed on
+the seed, epoch and batch ordinal, so a seeded run repeats them. The loss pulls the same row of both crops together and
 pushes other rows and other records apart, at every time scale. `mask` is the
 probability that a step is hidden in a crop, drawn per crop, so matching rows
 cannot be found by comparing raw inputs. `weight` scales the loss against the
@@ -185,7 +186,8 @@ other objectives.
 - Records are compared within the batch of each device.
 - A branch declares one `contrast`.
 - A model whose only objective is contrastive logs no validation loss. Pass
-  `early_stopping=False, rollback=False` to `fit`, or set an explicit monitor.
+  `early_stopping=False, rollback=False` to `fit`, or set an explicit monitor;
+  the default monitors fail with an error that names this remedy.
 
 Pretrain on unlabeled histories, then drop the task and add the target:
 
