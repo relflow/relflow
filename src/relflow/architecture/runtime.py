@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Literal, TypeAlias, TypedDict, cast, overload
@@ -21,6 +22,7 @@ from relflow.architecture.grain import readouts
 from relflow.architecture.node import NodeModule
 from relflow.architecture.objectives import Objective, objectives
 from relflow.architecture.output import OutputPlan
+from relflow.architecture.views import draws
 from relflow.data.arrow import Encoded, Retain, mappings
 from relflow.data.datasets.base import EncodedInput
 from relflow.data.iterables import encode as encode_batch
@@ -227,8 +229,12 @@ def forward(
     strata: Strata | str,
     dataloader_idx: int = 0,
     participating: set[Address] | None = None,
+    ordinal: int = 0,
 ) -> list[Prediction]:
-    """Validate encoded fields and decode the routes active in this loop phase."""
+    """Validate encoded fields and decode the routes active in this loop phase.
+
+    ``ordinal`` is the batch ordinal that keys the crop draws of contrast tasks on the train stratum.
+    """
     strata = Strata.normalize(strata)
     sanitize(module, inputs, strata=strata, dataloader_idx=dataloader_idx)
     participating = participation(module, inputs, strata)[1] if participating is None else participating
@@ -237,7 +243,17 @@ def forward(
     decoders = tuple(
         route for route in plan.decoders if route.embed or (route.decode if predict else route.address in participating)
     )
-    return compute(module, inputs, plan=plan, decoders=decoders, predict=predict)
+    trainer = getattr(module, "_trainer", None)
+    draw = partial(
+        draws,
+        seed=int(os.environ.get("PL_GLOBAL_SEED", 0)),
+        epoch=0 if trainer is None else trainer.current_epoch,
+        ordinal=ordinal,
+        device=module.device,
+    )
+    return compute(
+        module, inputs, plan=plan, decoders=decoders, predict=predict, draw=draw if strata == Strata.train else None
+    )
 
 
 def compute(
@@ -247,8 +263,12 @@ def compute(
     plan: ExecutionPlan,
     decoders: tuple[DecoderRoute, ...],
     predict: bool,
+    draw: Callable[..., torch.Generator] | None = None,
 ) -> list[Prediction]:
-    """Execute the model graph after host validation and objective selection."""
+    """Execute the model graph after host validation and objective selection.
+
+    ``draw`` makes the crop generator of a branch address; it is set exactly on the train stratum.
+    """
 
     processed: dict[Address, list[Parcel]] = defaultdict(list)
     outgoing: dict[Address, Parcel] = {}
@@ -273,8 +293,13 @@ def compute(
             node_module = cast(NodeModule, module.nodes[address])
             encoder: BranchEncoder = node_module.encoder
             conditioning = {"context": processed[encoder.destination]} if encoder.conditioning is not None else {}
+            generator = None if draw is None or encoder.task is None else draw(address=address)
             encoded: Parcel = encoder(
-                processed[address], geometry=geometry, sequenced=address in plan.sequenced, **conditioning
+                processed[address],
+                geometry=geometry,
+                sequenced=address in plan.sequenced,
+                generator=generator,
+                **conditioning,
             )
             if encoded.destination is None:
                 raise ValueError(f"parcel from '{encoded.origin}' has no destination")
@@ -502,6 +527,7 @@ def step(
         strata=strata,
         dataloader_idx=dataloader_idx,
         participating=participating,
+        ordinal=batch_idx,
     )
 
     if strata == Strata.predict:

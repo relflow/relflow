@@ -451,9 +451,14 @@ class BranchEncoder(torch.nn.Module):
         return compute(selected, None if unmasked else present, **extra)
 
     def contrast(
-        self, tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tensor | None
+        self,
+        tokens: torch.Tensor,
+        *,
+        present: torch.Tensor,
+        positions: torch.Tensor | None,
+        generator: torch.Generator | None,
     ) -> torch.Tensor | None:
-        """Encode two crops of every record with the branch mixer and contrast them while training.
+        """Encode two crops of every record with the branch mixer and contrast them.
 
         The crops share the parameters and the direction rule of the full record, which alone continues to the
         parent and the decoders.
@@ -462,32 +467,32 @@ class BranchEncoder(torch.nn.Module):
             tokens: Row tokens before the mixer, shape ``(rows, L, d_model)``.
             present: Boolean row presence of shape ``(rows, L)``.
             positions: Row positions of shape ``(rows, L)``, or ``None`` when not positioned.
+            generator: Source of the crop draws; ``None`` outside the train stratum, whatever the module mode.
 
         Returns:
             Per-record shares of the loss, shape ``(rows,)``; ``None`` for a branch without a contrast task or
-            outside training.
+            without a generator.
         """
-        if self.task is None or not self.training:
+        if self.task is None or generator is None:
             return None
-        cut = crops(tokens, present=present, positions=positions, task=self.task)
+        cut = crops(tokens, present=present, positions=positions, task=self.task, generator=generator)
         # Dense attention over a crop without a live row returns NaN, so only live crops are mixed.
         indices = cut.present.any(dim=1).nonzero(as_tuple=False).reshape(-1)
         mixed = tokens.new_zeros(cut.tokens.shape)
         if indices.numel():
             live = cut.present.index_select(0, indices)
             order = torch.arange(cut.tokens.shape[1], device=live.device).expand_as(live)
-            chosen = self.encoder(
+            chosen = self.compute(
                 cut.tokens.index_select(0, indices).masked_fill(~live.unsqueeze(-1), 0.0),
-                present=live,
+                live,
                 positions=None if cut.positions is None else cut.positions.index_select(0, indices),
                 steps=order if self.stepped else None,
-                packing=None,
             )
             mixed = mixed.index_copy(0, indices, chosen.masked_fill(~live.unsqueeze(-1), 0.0).to(dtype=mixed.dtype))
         elif torch.is_grad_enabled():
             mixed = mixed + anchor(self)
         first, second, aligned = pairs(mixed, views=cut)
-        return hierarchical(first.float(), second=second.float(), present=aligned)
+        return hierarchical(first, second=second, present=aligned)
 
     def reduce(
         self,
@@ -530,8 +535,12 @@ class BranchEncoder(torch.nn.Module):
         geometry: TensorDict | None = None,
         context: list[Parcel] | None = None,
         sequenced: bool = False,
+        generator: torch.Generator | None = None,
     ) -> Parcel:
-        """Encode one branch; ``sequenced`` also routes its encoded sequence to the decoders beneath it."""
+        """Encode one branch; ``sequenced`` also routes its encoded sequence to the decoders beneath it.
+
+        ``generator`` is set exactly on the train stratum and feeds the contrast task of the branch.
+        """
 
         parcels = self.admit(parcels)
         parcels, conditioned = self.inform(parcels, context=context)
@@ -572,6 +581,7 @@ class BranchEncoder(torch.nn.Module):
             encoded.masked_fill(~present.unsqueeze(-1), 0.0),
             present=present,
             positions=flat_positions if positioned else None,
+            generator=generator,
         )
         objective = None if shares is None else shares.reshape(N, *dims)
 

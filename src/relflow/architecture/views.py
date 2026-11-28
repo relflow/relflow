@@ -1,13 +1,15 @@
 """Fixed-width crops of the row tokens of a step branch for the contrastive objective."""
 
+import hashlib
 import math
 from dataclasses import dataclass
 
 import torch
 
 from relflow.structs.tasks import Contrast
+from relflow.structs.tree import Address
 
-__all__ = ["Views", "crops", "pairs"]
+__all__ = ["Views", "crops", "draws", "pairs"]
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -27,7 +29,34 @@ class Views:
     shift: torch.Tensor
 
 
-def crops(tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tensor | None, task: Contrast) -> Views:
+def draws(*, seed: int, epoch: int, ordinal: int, address: Address, device: torch.device) -> torch.Generator:
+    """Seed the crop draws of one branch in one training batch.
+
+    The stream depends only on the run seed, epoch, batch ordinal and branch address, so a seeded run repeats its
+    crops without consuming the process-wide generator that dropout and other layers share.
+
+    Args:
+        seed: Run seed.
+        epoch: Training epoch.
+        ordinal: Batch ordinal within the epoch.
+        address: Address of the branch that owns the crops.
+        device: Device of the row tokens.
+
+    Returns:
+        A generator on ``device``.
+    """
+    payload = f"relflow-contrast-v1:{seed}:{epoch}:{ordinal}:{address}".encode()
+    return torch.Generator(device=device).manual_seed(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big") >> 1)
+
+
+def crops(
+    tokens: torch.Tensor,
+    *,
+    present: torch.Tensor,
+    positions: torch.Tensor | None,
+    task: Contrast,
+    generator: torch.Generator,
+) -> Views:
     """Cut two windows of ``task.width`` rows from every record.
 
     The second window starts ``width - ceil(overlap * width)`` rows after the first, unless the record is too
@@ -35,14 +64,12 @@ def crops(tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tenso
     remaining slots absent. Each crop hides a step with probability ``task.mask`` by zeroing its token; the step
     stays present, so it still pairs with the other crop.
 
-    Offsets and hidden steps come from the global torch generator, so ``lightning.seed_everything`` replays them for
-    a fixed batching.
-
     Args:
         tokens: Row tokens before the mixer, `(rows, L, d_model)`.
         present: Real rows, `(rows, L)`.
         positions: Row positions, `(rows, L)`, or `None`.
         task: Crop width, overlap and mask rate.
+        generator: Source of the crop offsets and hidden steps.
 
     Returns:
         The stacked crops.
@@ -52,7 +79,7 @@ def crops(tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tenso
     length = (present * torch.arange(1, size + 1, device=device)).amax(dim=1)
     gap = task.width - math.ceil(task.overlap * task.width)
     room = (length - task.width - gap).clamp_min(0) + 1
-    first = (torch.rand(rows, device=device) * room).long().clamp_max(size - 1)
+    first = (torch.rand(rows, generator=generator, device=device) * room).long().clamp_max(size - 1)
     shift = (length - task.width).clamp_min(0).clamp_max(gap)
     starts = torch.cat((first, first + shift)).unsqueeze(1)
     index = starts + torch.arange(task.width, device=device)
@@ -64,7 +91,7 @@ def crops(tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tenso
     def take(values: torch.Tensor) -> torch.Tensor:
         return values[source, index]
 
-    hidden = torch.rand(index.shape, device=device) < task.mask
+    hidden = torch.rand(index.shape, generator=generator, device=device) < task.mask
     return Views(
         tokens=take(tokens).masked_fill(hidden.unsqueeze(-1), 0.0),
         present=take(present) & inside,

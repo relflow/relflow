@@ -671,8 +671,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         *,
         strata: Strata | str,
         dataloader_idx: int = 0,
+        ordinal: int = 0,
     ) -> list[Prediction]:
-        return runtime.forward(self, inputs, strata=strata, dataloader_idx=dataloader_idx)
+        return runtime.forward(self, inputs, strata=strata, dataloader_idx=dataloader_idx, ordinal=ordinal)
 
     if TYPE_CHECKING:
         __call__ = forward

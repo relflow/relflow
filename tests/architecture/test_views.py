@@ -1,22 +1,27 @@
 import torch
 
 import relflow as rf
-from relflow.architecture.views import crops, pairs
+from relflow.architecture.views import crops, draws, pairs
+from relflow.structs.tree import Address
 
 ROWS, SIZE, DEPTH = 3, 10, 4
 LENGTHS = torch.tensor([10, 6, 0])
+
+
+def draw(ordinal: int = 0) -> torch.Generator:
+    return draws(seed=0, epoch=0, ordinal=ordinal, address=Address("/h"), device=torch.device("cpu"))
 
 
 def cut(*, mask: float = 0.0, positions: bool = True):
     present = torch.arange(SIZE) < LENGTHS.unsqueeze(1)
     # The value of a token is its source row, so aligned rows can be compared.
     tokens = torch.arange(SIZE, dtype=torch.float32).reshape(1, SIZE, 1).expand(ROWS, SIZE, DEPTH) + 1.0
-    torch.manual_seed(0)
     views = crops(
         tokens.masked_fill(~present.unsqueeze(-1), 0.0),
         present=present,
         positions=torch.arange(SIZE).expand(ROWS, SIZE) if positions else None,
         task=rf.contrast(width=4, overlap=0.5, mask=mask),
+        generator=draw(),
     )
     return tokens, present, views
 
@@ -34,7 +39,9 @@ def test_crops_hold_fixed_width_windows_of_one_history_and_mask_short_records():
 def test_a_record_shorter_than_the_width_is_marked_absent_not_padded():
     present = torch.zeros(1, 8, dtype=torch.bool)
     present[0, :3] = True
-    views = crops(torch.ones(1, 8, DEPTH), present=present, positions=None, task=rf.contrast(width=5, mask=0.0))
+    views = crops(
+        torch.ones(1, 8, DEPTH), present=present, positions=None, task=rf.contrast(width=5, mask=0.0), generator=draw()
+    )
     assert views.present.sum(dim=1).tolist() == [3, 3]
     assert views.positions is None
 
@@ -53,3 +60,10 @@ def test_pairs_align_the_crops_on_the_same_source_row():
     assert first.shape == (ROWS, 4, DEPTH) and aligned.shape == (ROWS, 4)
     assert torch.equal(first[aligned], second[aligned])
     assert aligned.sum(dim=1).tolist() == [2, 2, 0]
+
+
+def test_draws_replay_for_a_batch_and_differ_between_batches_without_the_global_generator():
+    state = torch.get_rng_state()
+    assert torch.equal(torch.rand(5, generator=draw(1)), torch.rand(5, generator=draw(1)))
+    assert not torch.equal(torch.rand(5, generator=draw(1)), torch.rand(5, generator=draw(2)))
+    assert torch.equal(torch.get_rng_state(), state)

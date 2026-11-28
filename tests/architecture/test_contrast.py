@@ -26,9 +26,9 @@ def build(**options) -> rf.Model:
     return rf.Model(d_model=16, n_layers=1, n_heads=4, h=branch)
 
 
-def shares(model: rf.Model, strata: Strata) -> torch.Tensor | None:
+def shares(model: rf.Model, strata: Strata, *, ordinal: int = 0) -> torch.Tensor | None:
     inputs = model.encode(frame(), strata=strata)
-    found = [p for p in model(inputs, strata=strata) if TensorKey.objective in p.payload.keys()]
+    found = [p for p in model(inputs, strata=strata, ordinal=ordinal) if TensorKey.objective in p.payload.keys()]
     return found[0].payload[TensorKey.objective] if found else None
 
 
@@ -41,13 +41,10 @@ def test_training_shares_are_finite_per_record_and_carry_gradients(direction):
     assert any(parameter.grad is not None and parameter.grad.any() for parameter in model.parameters())
 
 
-def test_crops_replay_under_a_seed_and_differ_between_draws():
+def test_crops_replay_for_a_batch_ordinal_and_differ_between_ordinals():
     model = build().train()
-    seed_everything(1)
-    first, again = shares(model, Strata.train), None
-    seed_everything(1)
-    again = shares(model, Strata.train)
-    other = shares(model, Strata.train)
+    first, again = shares(model, Strata.train), shares(model, Strata.train)
+    other = shares(model, Strata.train, ordinal=1)
     assert first is not None and again is not None and other is not None
     torch.testing.assert_close(first, again)
     assert not torch.allclose(first, other)
@@ -57,6 +54,13 @@ def test_crops_replay_under_a_seed_and_differ_between_draws():
 def test_no_loss_outside_training(strata):
     model = build().eval()
     assert shares(model, strata) is None
+
+
+def test_an_eval_mode_model_still_trains_its_crops_on_the_train_stratum():
+    model = build().eval()
+    inputs = model.encode(frame(), strata=Strata.train)
+    loss = runtime.step(model, inputs, 0, strata=Strata.train)["loss"]
+    assert torch.isfinite(loss) and loss.requires_grad and loss.item() > 0
 
 
 def test_a_contrast_only_model_logs_no_validation_loss_and_does_not_crash(monkeypatch):
@@ -78,9 +82,7 @@ def test_the_objective_is_the_weighted_sum_of_shares_logged_at_the_branch_addres
 
     monkeypatch.setattr(model, "track", track)
     inputs = model.encode(frame(), strata=Strata.train)
-    seed_everything(3)
     loss = runtime.step(model, inputs, 0, strata=Strata.train)["loss"]
-    seed_everything(3)
     expected = [p for p in model(inputs, strata=Strata.train) if TensorKey.objective in p.payload.keys()]
     unweighted = expected[0].payload[TensorKey.objective].sum()
     torch.testing.assert_close(logged[("/h", "train", "loss")], unweighted)
@@ -111,3 +113,13 @@ def test_fit_on_a_chronological_branch_trains_without_a_validation_loss():
 def test_transformer_mixer_crops_are_contrasted_with_the_same_loss_shape():
     value = shares(build(mixer=rf.Transformer()).train(), Strata.train)
     assert value is not None and value.shape == (4, 1) and torch.isfinite(value).all()
+
+
+def test_crops_run_through_the_compute_method_that_compilation_replaces(monkeypatch):
+    model = build().train()
+    encoder = model.nodes["/h"].encoder
+    calls = []
+    original = encoder.compute
+    monkeypatch.setattr(encoder, "compute", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
+    shares(model, Strata.train)
+    assert len(calls) == 2  # the full record, then the two crops together
