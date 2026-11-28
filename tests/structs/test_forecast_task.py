@@ -118,7 +118,7 @@ def test_forecast_and_reconstruction_of_the_same_target_conflict():
 def test_roles_cannot_be_deleted_from_the_branch():
     built = model(task=rf.forecast(horizon=2, targets="y", known="k"))
     for name in ("y", "k"):
-        with pytest.raises(ValueError, match="ignored child"):
+        with pytest.raises(ValueError, match=rf"remove child '/history/{name}' that the forecast task of branch"):
             built.delete(rf.where("address") == f"/history/{name}")
 
 

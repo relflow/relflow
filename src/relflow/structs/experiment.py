@@ -74,14 +74,22 @@ def step_width(widths: list[int | None]) -> int | None:
     return int(any(width != 0 for width in widths))
 
 
-# Tokens a row of a branch contributes, by grain; the encoder reads the same table so widths never disagree.
+# Tokens a row of a branch contributes, by grain.
 ROW_WIDTHS: Mapping[type, Callable[[list[int | None]], int | None]] = MappingProxyType(
     {Cells: leaf_width, Steps: step_width}
 )
 
 
-def row_width(grain: GrainConfig, widths: list[int | None]) -> int | None:
-    """Count the tokens one row of a branch contributes, or ``None`` when it depends on the observed collections."""
+def row_width(*, grain: GrainConfig, widths: list[int | None]) -> int | None:
+    """Count the tokens one row of a branch contributes.
+
+    Args:
+        grain: Grain of the branch.
+        widths: Token width of each child of the row, ``None`` when it depends on the observed collections.
+
+    Returns:
+        Tokens per row, or ``None`` when it depends on the observed collections.
+    """
     return ROW_WIDTHS[type(grain)](widths)
 
 
@@ -363,7 +371,7 @@ class Schema(Node):
                 if not any(width != 0 for width in widths):
                     outputs[address] = 0
                 elif branch.reduction is None:
-                    per_row = row_width(branch.grain, widths)
+                    per_row = row_width(grain=branch.grain, widths=widths)
                     outputs[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
@@ -384,7 +392,7 @@ class Schema(Node):
                 for child in branch.fields
                 if not isinstance(child, Twig)
             ]
-            per_row = row_width(branch.grain, parts)
+            per_row = row_width(grain=branch.grain, widths=parts)
             widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 
@@ -696,15 +704,26 @@ class Schema(Node):
 
         for node in roots:
             parent = node.parent
-            if isinstance(parent, Branch) and (
-                node.name in parent.ignore
-                or any(
-                    (rule := selection(task)) is not None and node.name in rule.names for task in parent.declared_tasks
-                )
-            ):
+            if not isinstance(parent, Branch):
+                continue
+            if node.name in parent.ignore:
                 raise ValueError(
                     f"delete would remove ignored child '{node.address}'; update its parent's ignore names first"
                 )
+            named = next(
+                (
+                    task
+                    for task in parent.declared_tasks
+                    if (rule := selection(task)) is not None and node.name in rule.names
+                ),
+                None,
+            )
+            if named is not None:
+                message = (
+                    f"delete would remove child '{node.address}' that the {named.kind} task of branch "
+                    f"'{parent.address}' names as a target, known, only or ignored child; change that task first"
+                )
+                raise ValueError(message)
 
         parents: dict[int, tuple[Branch, list[SchemaField]]] = {}
         for node in roots:
