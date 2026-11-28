@@ -330,7 +330,7 @@ def axes(module: Model, address: Address) -> tuple[int | None, ...]:
         return tuple(module.schema.requests[address].shape[1:])
     if address in module.schema.branches:
         lengths = tuple(
-            node.length for node in module.schema.branches[address].path if getattr(node, "type", None) == "branch"
+            node.capacity for node in module.schema.branches[address].path if getattr(node, "type", None) == "branch"
         )
         if rowwise(module.schema.branches[address]):
             return lengths[1:]

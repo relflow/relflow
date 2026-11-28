@@ -282,6 +282,13 @@ class Branch(Field, metaclass=BranchMeta):
         for field in self.fields:
             field.parent = self
 
+    @property
+    def capacity(self) -> int | None:
+        """Rows a collection may hold: ``length`` plus the rows tasks read beyond it; ``None`` when unbounded."""
+        if self.length is None:
+            return None
+        return self.length + sum(rule.last or 0 for task in self.declared_tasks if (rule := selection(task)))
+
     @pydantic.model_validator(mode="after")
     def check_unique_child_names(self) -> Self:
         seen: set[str | None] = set()
@@ -310,6 +317,9 @@ class Branch(Field, metaclass=BranchMeta):
     def post_bind_validate(self) -> None:
         bounds(self)
         self.validate_exemptions()
+        for task in self.declared_tasks:
+            task.validate_placement(site="root" if self.address == "/" else "branch", address=self.address)
+            task.validate_branch(self)
         if self.ablate and self.address == "/":
             raise ValueError("ablate applies to a leaf or child branch; the model root is always present")
         if self.direction != Direction.bidirectional and self.address == "/":

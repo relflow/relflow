@@ -29,6 +29,7 @@ from relflow.data.query import (
     query,
 )
 from relflow.data.query import Projection as SourceProjection
+from relflow.data.window import reach
 from relflow.logging.config import logger
 from relflow.structs.enums import Overflow, Strata, Tokens
 from relflow.structs.tree import Address, Leaf, selections
@@ -156,6 +157,7 @@ class Layout:
     present: np.ndarray
     valid: np.ndarray
     collections: tuple[Collection, ...] = ()
+    final: np.ndarray | None = None
 
     def retaining(self, kept: np.ndarray) -> Layout:
         """Project selected owners while preserving their dense slots and original neighbors."""
@@ -513,6 +515,8 @@ def descend(
 
     parent_size = math.prod(layout.shape)
     retained_lengths = np.zeros(parent_size, dtype=np.int64)
+    window = next((rule for rule in selections(branch) if rule.last is not None and rule.action != "hide"), None)
+    final = np.zeros(parent_size, dtype=np.int64)
     collection_present = np.zeros(parent_size, dtype=bool)
     collection_valid = np.zeros(parent_size, dtype=bool)
     owners = layout.placement
@@ -571,7 +575,15 @@ def descend(
             axis = len(layout.shape)
             raise ValueError(f"branch overflow at dimension {axis} for {address}: capacity is {branch.length}")
 
-        counts = np.where(available, lengths if branch.length is None else np.minimum(lengths, branch.length), 0)
+        counts, final[parent_placement] = reach(
+            children,
+            list_offsets,
+            branch=branch,
+            rule=window,
+            strata=strata,
+            available=available,
+            owners=parent_placement,
+        )
         retained_lengths[parent_placement] = counts
         starts = list_offsets[:-1] + (lengths - counts if tail else 0)
         if ranges is not None:
@@ -641,6 +653,7 @@ def descend(
         present=collection_present.reshape(layout.shape),
         valid=collection_valid.reshape(layout.shape),
         collections=tuple(collections),
+        final=final.reshape(layout.shape),
     )
 
 
@@ -729,7 +742,7 @@ def pristine(
 def active(rule: Selection, strata: Strata) -> bool:
     """Return whether one normalized policy applies in a stratum."""
 
-    if strata == Strata.train:
+    if strata == Strata.train or rule.last is not None:
         return True
     if rule.action == "hide":
         return False
@@ -854,6 +867,10 @@ def select(
     dense = np.zeros(math.prod(layout.shape), dtype=bool)
     if not len(chosen):
         return dense
+    if rule.last is not None:
+        parent, slot = np.divmod(layout.placement, layout.shape[-1])
+        final = cast(np.ndarray, layout.final).reshape(-1)
+        chosen = chosen & (slot >= layout.lengths.reshape(-1)[parent] - final[parent])
     if rule.rate is not None and rule.rate < 1:
         # Each row in a long eligible run has up to span candidate starts.
         # P(at least one start) = 1 - (1 - start_probability) ** span.
@@ -905,7 +922,7 @@ def resolve(
         )
         for rule in selections(node)
         if active(rule, strata)
-        and (not rule.ignore or any(child.name not in rule.ignore for child in node.fields))
+        and (not rule.scoped or any(rule.covers(child.name) for child in node.fields))
         and (rule.fields is None or (node.address, rule) in sampled)
     )
 
@@ -1054,7 +1071,7 @@ def coalesce(
             # Twigs shape their branch's geometry above; they are never coalesced as fields.
             if isinstance(child, Twig):
                 continue
-            scoped = (*inherited, *(decision for decision in owned if child.name not in decision.rule.ignore))
+            scoped = (*inherited, *(decision for decision in owned if decision.rule.covers(child.name)))
             if getattr(child, "type", None) == "branch":
                 child = cast("Branch", child)
                 active = descendants.get(child.address, [])

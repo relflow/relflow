@@ -26,7 +26,7 @@ from relflow.structs.selectors import (
     where,
 )
 from relflow.structs.structure import Branch, RequestTypes
-from relflow.structs.tasks import SUPERVISED, BoundTask, Reconstruction, Selection, TaskInput, selection, validate
+from relflow.structs.tasks import SUPERVISED, BoundTask, Selection, TaskInput, selection, validate
 from relflow.structs.tree import Address, HideInput, Leaf, Node, Rate, check_policy_options
 from relflow.structs.twigs import Twig
 from relflow.tensorfields.base import TENSORFIELDS
@@ -248,7 +248,7 @@ class Schema(Node):
                     targets = tuple(
                         leaf.address
                         for child in node.fields
-                        if child.name not in rule.ignore
+                        if rule.covers(child.name)
                         for leaf in PreOrderIter(child)
                         if isinstance(leaf, Leaf) and leaf.active
                     )
@@ -279,7 +279,10 @@ class Schema(Node):
     def roles(self) -> Roles:
         objectives = {address for binding in self.tasks for address in binding.targets}
         reconstruction = {
-            address for binding in self.tasks if isinstance(binding.task, Reconstruction) for address in binding.targets
+            address
+            for binding in self.tasks
+            if (rule := selection(binding.task)) is not None and rule.action == "reconstruct"
+            for address in binding.targets
         }
         fixed_targets = frozenset(
             address
@@ -361,7 +364,7 @@ class Schema(Node):
                     outputs[address] = 0
                 elif branch.reduction is None:
                     per_row = row_width(branch.grain, widths)
-                    outputs[address] = None if branch.length is None or per_row is None else branch.length * per_row
+                    outputs[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
                 else:
@@ -382,7 +385,7 @@ class Schema(Node):
                 if not isinstance(child, Twig)
             ]
             per_row = row_width(branch.grain, parts)
-            widths[address] = None if branch.length is None or per_row is None else branch.length * per_row
+            widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 
     def overflows(self, address: Address) -> tuple[Overflow | None, ...]:
@@ -696,7 +699,7 @@ class Schema(Node):
             if isinstance(parent, Branch) and (
                 node.name in parent.ignore
                 or any(
-                    (rule := selection(task)) is not None and node.name in rule.ignore for task in parent.declared_tasks
+                    (rule := selection(task)) is not None and node.name in rule.names for task in parent.declared_tasks
                 )
             ):
                 raise ValueError(
