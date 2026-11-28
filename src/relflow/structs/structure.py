@@ -4,12 +4,15 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 
 import pydantic
 
 from relflow.structs import declaration
-from relflow.structs.enums import AttentionInput, AttentionMode, Overflow, OverflowInput
+from relflow.structs.enums import AttentionInput, AttentionMode, Direction, Overflow, OverflowInput
+from relflow.structs.grain import GrainConfig, Leaves, Steps
+from relflow.structs.mixer import Conv, MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.tasks import Names, TaskInput, selection
 from relflow.structs.tree import Field, HideInput, Leaf, Node, Rate, selections
@@ -22,6 +25,12 @@ __all__ = ["Branch", "RequestTypes", "OMITTED"]
 RequestTypes: TypeAlias = Leaf
 
 OMITTED = object()
+
+# Options left at these values are omitted from dumps, so a plain branch keeps
+# the schema, YAML and checkpoint text it had before the options existed.
+IMPLICIT: Mapping[str, object] = MappingProxyType(
+    {"grain": Leaves(), "mixer": Transformer(), "direction": Direction.bidirectional}
+)
 
 
 def bounds(branch: Branch) -> None:
@@ -68,6 +77,14 @@ class Branch(Field, metaclass=BranchMeta):
     compute. Use finite branch lengths and enforce request-size limits before
     parsing public requests. Batch size alone does not bound nested collections.
 
+    ``grain`` chooses what one sequence token stands for: ``rf.Leaves()`` keeps a
+    token per leaf of every row and ``rf.Steps()`` pools each row to one token.
+    ``mixer`` chooses how the sequence mixes: ``rf.Transformer()`` or
+    ``rf.Conv()``, which needs ``grain=rf.Steps()``. ``direction`` sets which
+    rows a token may see and applies to child branches only. Use
+    ``Branch.chronological(...)`` for ordered rows. Children named ``grain``,
+    ``mixer`` or ``direction`` go in ``fields``.
+
     ``attention=None`` disables coordinate and sequence attention independently
     of the reduction. ``cross=True`` mixes this branch's fields with a rank-eight
     multiplicative cross. ``ffnx`` multiplies this node's feed-forward hidden width
@@ -91,6 +108,9 @@ class Branch(Field, metaclass=BranchMeta):
     overflow: Overflow | None = None
     n_layers: Annotated[int, pydantic.Field(gt=0, default=1)] = 1
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
+    grain: GrainConfig = pydantic.Field(default_factory=Leaves)
+    mixer: MixerConfig = pydantic.Field(default_factory=Transformer)
+    direction: Direction = Direction.bidirectional
     ignore: Names = ()
     fields: list[
         Branch | pydantic.SerializeAsAny[pydantic.InstanceOf[Leaf]] | pydantic.SerializeAsAny[pydantic.InstanceOf[Twig]]
@@ -112,6 +132,9 @@ class Branch(Field, metaclass=BranchMeta):
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
+        grain: GrainConfig = cast(GrainConfig, OMITTED),
+        mixer: MixerConfig = cast(MixerConfig, OMITTED),
+        direction: Direction = cast(Direction, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
         hide: HideInput = (),
         ignore: str | tuple[str, ...] = (),
@@ -137,6 +160,9 @@ class Branch(Field, metaclass=BranchMeta):
             n_heads=n_heads,
             ffnx=ffnx,
             reduction=reduction,
+            grain=grain,
+            mixer=mixer,
+            direction=direction,
             dropout=dropout,
             hide=hide,
             ignore=ignore,
@@ -148,6 +174,39 @@ class Branch(Field, metaclass=BranchMeta):
         # Pydantic owns ordinary defaults; omitted options remain available for
         # a model preset to fill without replacing explicit defaults or None.
         super().__init__(**{name: value for name, value in data.items() if value is not OMITTED})
+
+    @classmethod
+    def chronological(cls, *, length: int | None = None, **options: Any) -> Self:
+        """Build a branch of ordered rows with time series defaults.
+
+        The result is a plain ``Branch`` with one token per row
+        (``grain=Steps()``), a dilated convolution mixer (``mixer=Conv()``),
+        causal rows (``direction=Direction.causal``) and, when ``length`` is
+        set, ``overflow="tail"`` to keep the most recent rows. Every explicit
+        option replaces its default.
+
+        The causal default suits per-row targets. Classification and other
+        whole-series targets need ``direction=rf.Direction.bidirectional``,
+        because a causal branch lets no row see the rows after it.
+
+        Args:
+            length: Row cap, or ``None`` to keep every row.
+            **options: Any other ``Branch`` option, child field or ``fields`` mapping.
+
+        Returns:
+            A plain ``Branch``.
+        """
+        defaults: dict[str, Any] = {"grain": Steps(), "mixer": Conv(), "direction": Direction.causal}
+        if length is not None:
+            defaults["overflow"] = Overflow.tail
+        return cls(length=length, **{**defaults, **options})
+
+    @pydantic.model_serializer(mode="wrap")
+    def serialize_options(self, handler: pydantic.SerializerFunctionWrapHandler) -> dict[str, Any]:
+        """Dump the branch without options that still hold their implicit value."""
+        payload = handler(self)
+        implicit = {name for name, value in IMPLICIT.items() if getattr(self, name) == value}
+        return {key: value for key, value in payload.items() if key not in implicit}
 
     @pydantic.field_validator("fields", mode="before")
     @classmethod
@@ -196,6 +255,29 @@ class Branch(Field, metaclass=BranchMeta):
             compile(self.query)
         return self
 
+    @pydantic.model_validator(mode="after")
+    def check_steps(self) -> Self:
+        if not isinstance(self.grain, Steps):
+            return self
+        unreduced = next(
+            (field for field in self.fields if isinstance(field, Branch) and field.reduction is None), None
+        )
+        if unreduced is not None:
+            raise ValueError(
+                f"branch '{self.address or self.name}' sets grain=Steps(), so rows pool to one token, but child "
+                f"branch '{unreduced.name}' has reduction=None; set reduction=rf.Attention() or rf.Mean() on it"
+            )
+        return self
+
+    @pydantic.model_validator(mode="after")
+    def check_conv(self) -> Self:
+        if isinstance(self.mixer, Conv) and not isinstance(self.grain, Steps):
+            raise ValueError(
+                f"branch '{self.address or self.name}' sets mixer=Conv(), which convolves over rows and requires "
+                "grain=Steps(); set grain=rf.Steps() or mixer=rf.Transformer()"
+            )
+        return self
+
     def model_post_init(self, __context: object) -> None:
         for field in self.fields:
             field.parent = self
@@ -230,6 +312,8 @@ class Branch(Field, metaclass=BranchMeta):
         self.validate_exemptions()
         if self.ablate and self.address == "/":
             raise ValueError("ablate applies to a leaf or child branch; the model root is always present")
+        if self.direction != Direction.bidirectional and self.address == "/":
+            raise ValueError("direction applies to child branches; the model root holds one record")
         if self.predict and self.address == "/":
             raise ValueError("predict=True requires a leaf or child branch; select the targets below the model root")
         if not selections(self):

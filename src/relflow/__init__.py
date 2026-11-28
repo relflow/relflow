@@ -50,6 +50,7 @@ from relflow.structs.enums import (
     AttentionInput,
     AttentionMode,
     Component,
+    Direction,
     Metric,
     Overflow,
     OverflowInput,
@@ -68,6 +69,8 @@ from relflow.structs.experiment import (
     predicate,
     where,
 )
+from relflow.structs.grain import Leaves, Steps
+from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.reduction import Attention, Mean, ReductionConfig
 from relflow.structs.structure import Branch
 from relflow.structs.tasks import Reconstruction, Task, reconstruct
@@ -162,6 +165,7 @@ __all__ = [
     "Category",
     "Component",
     "Context",
+    "Conv",
     "Coordinates",
     "CustomDataModule",
     "DuckDBDataModule",
@@ -177,6 +181,7 @@ __all__ = [
     "Index",
     "Jitter",
     "Leaf",
+    "Leaves",
     "Metric",
     "Task",
     "Reconstruction",
@@ -190,6 +195,7 @@ __all__ = [
     "NodeSelector",
     "Number",
     "Ordinal",
+    "Direction",
     "Duration",
     "Quantile",
     "OptimizerConfig",
@@ -215,6 +221,7 @@ __all__ = [
     "SchedulerOptions",
     "SchemaField",
     "SyntheticDataModule",
+    "Steps",
     "Strata",
     "StrataInput",
     "StratumConfig",
@@ -224,6 +231,7 @@ __all__ = [
     "TensorKey",
     "Text",
     "Tokens",
+    "Transformer",
     "TreeFieldInput",
     "Twig",
     "Vector",
