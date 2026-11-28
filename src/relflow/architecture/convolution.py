@@ -12,13 +12,15 @@ from relflow.structs.enums import Direction
 
 type Padding = Callable[[int], tuple[int, tuple[int, int]]]
 
+KERNEL = 3
+
 # For one dilation: the symmetric padding of the convolution and the extra
 # (left, right) padding applied before it. A causal convolution pads only the
 # past, so no output reads a later step.
 padding: Mapping[Direction, Padding] = MappingProxyType(
     {
-        Direction.bidirectional: lambda dilation: (dilation, (0, 0)),
-        Direction.causal: lambda dilation: (0, (2 * dilation, 0)),
+        Direction.bidirectional: lambda dilation: ((KERNEL - 1) // 2 * dilation, (0, 0)),
+        Direction.causal: lambda dilation: (0, ((KERNEL - 1) * dilation, 0)),
     }
 )
 
@@ -38,8 +40,8 @@ class Block(torch.nn.Module):
         self.direction = direction
         same, self.extra = padding[direction](dilation)
         self.norm = torch.nn.RMSNorm(width)
-        self.first = torch.nn.Conv1d(width, width, kernel_size=3, padding=same, dilation=dilation)
-        self.second = torch.nn.Conv1d(width, width, kernel_size=3, padding=same, dilation=dilation)
+        self.first = torch.nn.Conv1d(width, width, kernel_size=KERNEL, padding=same, dilation=dilation)
+        self.second = torch.nn.Conv1d(width, width, kernel_size=KERNEL, padding=same, dilation=dilation)
         self.activation = torch.nn.GELU(approximate="tanh")
 
     @override
@@ -102,4 +104,4 @@ class ConvMixer(torch.nn.Module):
         return hidden
 
 
-__all__ = ["Block", "ConvMixer", "padding"]
+__all__ = ["KERNEL", "Block", "ConvMixer", "padding"]
