@@ -99,12 +99,17 @@ def hierarchical(first: torch.Tensor, *, second: torch.Tensor, present: torch.Te
         present: Rows both views hold, `(rows, steps)`.
 
     Returns:
-        Per-record shares, `(rows,)`; their sum is the loss.
+        Per-record shares in float32, `(rows,)`; their sum is the loss.
     """
     shares = []
-    while True:
-        shares.append(instance(first, second=second, present=present) + temporal(first, second=second, present=present))
-        if first.shape[1] == 1:
-            break
-        first, second, present = coarsen(first, second=second, present=present)
-    return torch.stack(shares).mean(dim=0)
+    # Dot products of unnormalized vectors overflow half precision, so the scores leave autocast.
+    with torch.autocast(device_type=first.device.type, enabled=False):
+        first, second = first.float(), second.float()
+        while True:
+            shares.append(
+                instance(first, second=second, present=present) + temporal(first, second=second, present=present)
+            )
+            if first.shape[1] == 1:
+                break
+            first, second, present = coarsen(first, second=second, present=present)
+        return torch.stack(shares).mean(dim=0)

@@ -25,6 +25,18 @@ def test_matching_views_score_lower_than_shuffled_views():
 
 
 def test_hierarchical_with_nothing_present_is_zero_and_connected():
-    first = torch.randn(2, 4, 8, requires_grad=True)
+    first = torch.randn(2, 4, 8, generator=torch.Generator().manual_seed(2)).requires_grad_()
     shares = hierarchical(first, second=first * 2, present=torch.zeros(2, 4, dtype=torch.bool))
     assert torch.equal(shares, torch.zeros(2)) and shares.requires_grad
+
+
+def test_hierarchical_scores_in_float32_under_autocast():
+    generator = torch.Generator().manual_seed(3)
+    first = torch.randn(4, 8, 16, generator=generator)
+    second = torch.randn(4, 8, 16, generator=generator)
+    present = torch.ones(4, 8, dtype=torch.bool)
+    expected = hierarchical(first, second=second, present=present)
+    with torch.autocast(device_type="cpu", dtype=torch.bfloat16):
+        shares = hierarchical(first, second=second, present=present)
+    assert shares.dtype == torch.float32
+    torch.testing.assert_close(shares, expected, rtol=1e-6, atol=1e-6)
