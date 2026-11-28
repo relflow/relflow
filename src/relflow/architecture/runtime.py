@@ -161,7 +161,7 @@ def check_monitors(module: Model) -> None:
         return
     watching = [
         type(callback).__name__
-        for callback in module.trainer.callbacks
+        for callback in getattr(module.trainer, "callbacks", ())
         if getattr(callback, "monitor", None) == f"{Metric.loss}/{Strata.validate}"
     ]
     if watching:
