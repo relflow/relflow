@@ -37,6 +37,25 @@ def test_conv_requires_steps():
         rf.Branch(length=4, mixer=rf.Conv(), value=rf.Number)
 
 
+def test_causal_requires_steps():
+    with pytest.raises(ValueError, match="direction=causal.*requires grain=Steps"):
+        rf.Branch(length=4, direction=rf.Direction.causal, value=rf.Number)
+
+
+def test_causal_branch_rejects_a_target_in_a_child_branch():
+    child = rf.Branch(length=2, y=rf.Number(predict=True))
+    parent = rf.Branch(length=4, grain=rf.Steps(), direction=rf.Direction.causal, x=rf.Number, parts=child)
+    with pytest.raises(ValueError, match="'/ev/parts/y'.*causal branch '/ev'.*move the target"):
+        rf.Model(d_model=8, n_layers=1, n_heads=2, ev=parent)
+
+
+def test_causal_branch_accepts_a_target_on_itself():
+    branch = rf.Branch(
+        length=4, grain=rf.Steps(), direction=rf.Direction.causal, x=rf.Number, y=rf.Number(predict=True)
+    )
+    rf.Model(d_model=8, n_layers=1, n_heads=2, ev=branch)
+
+
 def test_steps_requires_reduced_child_branches():
     with pytest.raises(ValueError, match="grain=Steps.*'parts'.*reduction"):
         rf.Branch(length=4, grain=rf.Steps(), parts=rf.Branch(length=2, reduction=None, x=rf.Number))
@@ -44,7 +63,7 @@ def test_steps_requires_reduced_child_branches():
 
 def test_direction_is_rejected_on_the_model_root():
     payload = rf.Model(d_model=8, n_layers=1, n_heads=2, x=rf.Number).schema.model_dump(mode="json")
-    payload["fields"]["direction"] = "causal"
+    payload["fields"].update(direction="causal", grain={"type": "steps"})
     with pytest.raises(ValueError, match="direction applies to child branches"):
         rf.Schema.model_validate(payload)
 

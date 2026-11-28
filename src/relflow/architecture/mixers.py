@@ -14,7 +14,6 @@ from relflow.architecture.convolution import ConvMixer
 from relflow.architecture.direction import Rule, bidirectional
 from relflow.architecture.packed import Packed
 from relflow.structs.enums import Direction
-from relflow.structs.grain import Cells, Steps
 from relflow.structs.mixer import Conv, Transformer
 
 if TYPE_CHECKING:
@@ -36,7 +35,6 @@ class Mixer(Protocol):
         *,
         present: torch.Tensor | None,
         positions: torch.Tensor | None,
-        steps: torch.Tensor | None,
         packing: Packed | None,
     ) -> torch.Tensor:
         """Return mixed tokens shaped like ``tokens``, ``(rows, L, d_model)``."""
@@ -79,7 +77,6 @@ class TransformerMixer(torch.nn.ModuleList):
         *,
         present: torch.Tensor | None,
         positions: torch.Tensor | None,
-        steps: torch.Tensor | None,
         packing: Packed | None,
     ) -> torch.Tensor:
         """Encode prepared sequences; absent presence means every token is live.
@@ -90,7 +87,6 @@ class TransformerMixer(torch.nn.ModuleList):
             tokens: Tokens of shape ``(rows, L, d_model)``, or packed live tokens.
             present: Boolean presence of shape ``(rows, L)``, or ``None`` for all live.
             positions: Structural positions, or ``None`` when the branch has none.
-            steps: Row index of each token, read by the direction rule; ``None`` for bidirectional.
             packing: Layout of packed live tokens, or ``None`` for dense input.
 
         Returns:
@@ -101,7 +97,7 @@ class TransformerMixer(torch.nn.ModuleList):
         if packing is None and self.fastpath and (present is None or bool(present.all())):
             present, extra = None, dict(self.fastpath)
         elif packing is None:
-            allowed = self.rule(steps=steps)
+            allowed = self.rule(length=tokens.shape[1], device=tokens.device)
             live = torch.ones(tokens.shape[:2], dtype=torch.bool, device=tokens.device) if present is None else present
             # Built once here: every layer would otherwise rebuild the same (rows, L, L) mask.
             extra = {} if allowed is None else {"mask": merge(allowed=allowed, present=live)}
@@ -117,13 +113,9 @@ class TransformerMixer(torch.nn.ModuleList):
         return tokens
 
 
-# Attention keywords a transformer passes instead of a mask, by grain and direction. Only one token per row
-# lines up with step order, so only the steps grain can skip the mask.
-fastpaths: Mapping[type, Mapping[Direction, Mapping[str, Any]]] = MappingProxyType(
-    {
-        Cells: MappingProxyType({Direction.bidirectional: {}, Direction.causal: {}}),
-        Steps: MappingProxyType({Direction.bidirectional: {}, Direction.causal: {"direction": Direction.causal}}),
-    }
+# Attention keywords a transformer passes instead of a mask, by direction.
+fastpaths: Mapping[Direction, Mapping[str, Any]] = MappingProxyType(
+    {Direction.bidirectional: {}, Direction.causal: {"direction": Direction.causal}}
 )
 
 # Whether the compiler and packing may treat a mixer as a stack of rotary layers.
@@ -161,7 +153,7 @@ def transformer(mixer: Transformer, *, branch: Branch, schema: Schema, dropout: 
     return TransformerMixer(
         layers,
         rule=rule,
-        fastpath=fastpaths[type(branch.grain)][branch.direction],
+        fastpath=fastpaths[branch.direction],
     )
 
 

@@ -46,7 +46,7 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 | `mixer` | `rf.Transformer()` | Rotary self-attention layers. |
 | `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
 | `direction` | `rf.Direction.bidirectional` | Every token sees every row. |
-| `direction` | `rf.Direction.causal` | A token sees the rows at or before its own. Tokens of one row see each other. |
+| `direction` | `rf.Direction.causal` | A row token sees the rows at or before its own. Needs `grain=rf.Steps()`. |
 
 ```python
 rows = rf.Branch(
@@ -65,6 +65,10 @@ For 336 rows and 7 channels, `Cells` gives the sequence mixer 2352 tokens and
 
 - `rf.Conv()` requires `grain=rf.Steps()`. `Conv` pads only the past when the
   direction is causal.
+- `direction=rf.Direction.causal` requires `grain=rf.Steps()`. A target in a
+  child branch below a causal branch is rejected, because its decoder reads
+  every row; put the target on the causal branch or use the bidirectional
+  direction.
 - `rf.Steps()` rejects a child branch with `reduction=None`.
 - A leaf decoder under `Steps` reads only the token of its own row.
 - `direction` applies to child branches; the generated root rejects it.
@@ -105,7 +109,7 @@ rows = rf.Branch.chronological(length=336, reduction=None, embed=True, HUFL=rf.N
 
 Prediction then writes one representation per row: `path` names the branch,
 `parents` ends with the row ordinal, and `output_index` is `0`. With the causal
-direction, the vector of row `t` depends on rows up to `t` only. A `Cells`
+direction, the vector of row `t` depends on rows up to `t` only. A bidirectional `Cells`
 branch keeps one representation per token. See
 [Embeddings](/advanced/embeddings/).
 

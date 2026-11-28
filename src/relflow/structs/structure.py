@@ -296,6 +296,24 @@ class Branch(Field, metaclass=BranchMeta):
             raise ValueError(message)
         return self
 
+    @pydantic.model_validator(mode="after")
+    def check_causal(self) -> Self:
+        """Require the steps grain for a causal direction, which orders one token per row.
+
+        Returns:
+            The branch.
+
+        Raises:
+            ValueError: If the direction is causal and the grain is not ``Steps``.
+        """
+        if self.direction is Direction.causal and not isinstance(self.grain, Steps):
+            message = (
+                f"branch '{self.address or self.name}' sets direction=causal, which orders one token per row and "
+                "requires grain=Steps(); set grain=rf.Steps() or direction=rf.Direction.bidirectional"
+            )
+            raise ValueError(message)
+        return self
+
     def model_post_init(self, __context: object) -> None:
         for field in self.fields:
             field.parent = self

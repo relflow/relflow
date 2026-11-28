@@ -204,7 +204,8 @@ model = rf.Model(
   `rf.Cells()` (default) keeps a token per row-field cell and `rf.Steps()` one
   per row; `rf.Transformer()` (default) or `rf.Conv(n_blocks=6)`, which needs
   `Steps` and reads row order, not `Index`; `rf.Direction.bidirectional`
-  (default) or `causal`, rejected on the root. `Branch.chronological(length=...)`
+  (default) or `causal`, which needs `Steps` and rejects a target in a child
+  branch below it; rejected on the root. `Branch.chronological(length=...)`
   is a plain `Branch` with Steps, Conv, causal and `overflow="tail"`; whole-series
   targets need bidirectional. `Steps` with `reduction=None` and `embed=True`
   writes one representation per row.

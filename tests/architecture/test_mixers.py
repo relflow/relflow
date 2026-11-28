@@ -6,6 +6,7 @@ import relflow as rf
 from relflow.architecture.convolution import ConvMixer
 from relflow.architecture.encoder import BranchEncoder, RotaryTransformerEncoderLayer
 from relflow.architecture.mixers import TransformerMixer, mixers
+from relflow.architecture.packed import pack, unpack
 from relflow.structs.mixer import Conv, MixerConfig
 
 
@@ -50,23 +51,17 @@ def test_transformer_mixer_matches_layer_by_layer_application():
     expected = tokens
     for layer in layers:
         expected = layer(expected, present=present)
-    actual = mixer(tokens, present=present, positions=None, steps=None, packing=None)
+    actual = mixer(tokens, present=present, positions=None, packing=None)
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
 
 
-def causal_stack(*, steps_grain: bool) -> TransformerMixer:
+def causal_stack() -> TransformerMixer:
     torch.manual_seed(0)
     schema = rf.Schema.from_tree(
         d_model=8,
         n_layers=3,
         n_heads=2,
-        events=rf.Branch(
-            length=4,
-            n_layers=3,
-            grain=rf.Steps() if steps_grain else rf.Cells(),
-            direction=rf.Direction.causal,
-            a=rf.Number,
-        ),
+        events=rf.Branch(length=4, n_layers=3, grain=rf.Steps(), direction=rf.Direction.causal, a=rf.Number),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder
     assert isinstance(stack, TransformerMixer) and len(stack) == 3
@@ -79,26 +74,23 @@ def test_causal_stack_builds_the_visibility_mask_once_for_all_layers(monkeypatch
     calls = []
     original = attention.visible
     monkeypatch.setattr(attention, "visible", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
-    stack = causal_stack(steps_grain=False)
     tokens = torch.randn(2, 6, 8)
     present = torch.ones(2, 6, dtype=torch.bool)
-    stack(tokens, present=present, positions=None, steps=torch.tensor([0, 0, 1, 1, 2, 2]).expand(2, 6), packing=None)
+    present[0, 5] = False
+    causal_stack()(tokens, present=present, positions=None, packing=None)
     assert len(calls) == 1
 
 
-def test_causal_steps_fast_path_matches_the_explicit_mask(monkeypatch):
-    from relflow.architecture import attention
-
-    explicit = causal_stack(steps_grain=False)
-    fast = causal_stack(steps_grain=True)
-    fast.load_state_dict(explicit.state_dict())
-    tokens = torch.randn(2, 5, 8, generator=torch.Generator().manual_seed(1))
-    present = torch.ones(2, 5, dtype=torch.bool)
-    kwargs = {"present": present, "positions": None, "steps": torch.arange(5).expand(2, 5), "packing": None}
-    expected = explicit(tokens, **kwargs)
-    calls = []
-    original = attention.visible
-    monkeypatch.setattr(attention, "visible", lambda *args, **kw: calls.append(1) or original(*args, **kw))
-    actual = fast(tokens, **kwargs)
-    torch.testing.assert_close(actual, expected, atol=1e-5, rtol=1e-5)
-    assert not calls
+def test_causal_stack_matches_between_fast_padded_and_packed_layouts():
+    stack = causal_stack()
+    tokens = torch.randn(3, 5, 8, generator=torch.Generator().manual_seed(1))
+    present = torch.tensor([[True] * 5, [True] * 3 + [False] * 2, [True] * 5])
+    tokens = tokens.masked_fill(~present.unsqueeze(-1), 0.0)
+    dense = stack(tokens, present=present, positions=None, packing=None)
+    values, packing = pack(tokens, present, direction=rf.Direction.causal)
+    packed = unpack(
+        stack(values, present=None, positions=None, packing=packing), packing, tokens, present, tuple(stack)
+    )
+    torch.testing.assert_close(packed[present], dense[present], atol=1e-5, rtol=1e-5)
+    fast = stack(tokens[[0]], present=None, positions=None, packing=None)
+    torch.testing.assert_close(fast, dense[[0]], atol=1e-5, rtol=1e-5)

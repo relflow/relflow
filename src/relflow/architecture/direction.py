@@ -1,8 +1,8 @@
-"""Direction rules that decide which steps of a branch sequence one token may see."""
+"""Direction rules that decide which rows of a branch sequence one token may see."""
 
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Protocol
+from typing import Any, Protocol
 
 import torch
 
@@ -10,22 +10,24 @@ from relflow.structs.enums import Direction
 
 
 class Rule(Protocol):
-    """Turn step indices into an attention mask, fixed once per branch at build time."""
+    """Turn a sequence length into an attention mask, fixed once per branch at build time."""
 
-    def __call__(self, *, steps: torch.Tensor | None) -> torch.Tensor | None:
-        """Return ``None`` for padding only, else a Boolean ``(rows, L, L)`` visibility mask.
+    def __call__(self, *, length: int, device: torch.device) -> torch.Tensor | None:
+        """Return ``None`` for padding only, else a Boolean ``(1, L, L)`` visibility mask.
 
         Args:
-            steps: Row index of every token within its branch instance, shape ``(rows, L)``.
+            length: Number of tokens ``L`` of the sequence.
+            device: Device of the mask.
         """
         ...
 
 
-def bidirectional(*, steps: torch.Tensor | None) -> None:
+def bidirectional(*, length: int, device: torch.device) -> None:
     """Let every token see every present token, as the standard encoder does.
 
     Args:
-        steps: Ignored; visibility depends on padding only.
+        length: Ignored; visibility depends on padding only.
+        device: Ignored.
 
     Returns:
         ``None``, meaning padding only.
@@ -33,31 +35,25 @@ def bidirectional(*, steps: torch.Tensor | None) -> None:
     return None
 
 
-def causal(*, steps: torch.Tensor | None) -> torch.Tensor:
-    """Let a token see the tokens whose step is at or before its own.
+def causal(*, length: int, device: torch.device) -> torch.Tensor:
+    """Let a token see the tokens at or before its own.
 
-    Tokens are numbered item-major, so token order says nothing about steps and the
-    rule reads the step ids.
+    A causal branch has one token per row, so token order is row order.
 
     Args:
-        steps: Row index of every token within its branch instance, shape ``(rows, L)``.
+        length: Number of tokens ``L`` of the sequence.
+        device: Device of the mask.
 
     Returns:
-        A Boolean ``(rows, L, L)`` mask where ``[r, query, key]`` is true when the key
-        step is not after the query step.
-
-    Raises:
-        ValueError: If ``steps`` is ``None``.
+        A Boolean ``(1, L, L)`` lower triangle where ``[0, query, key]`` is true when ``key <= query``.
     """
-    if steps is None:
-        message = "direction 'causal' needs the step ids of every token, but the encoder passed none"
-        raise ValueError(message)
-    return steps.unsqueeze(-2) <= steps.unsqueeze(-1)
+    return torch.ones(length, length, dtype=torch.bool, device=device).tril().unsqueeze(0)
 
 
 rules: Mapping[Direction, Rule] = MappingProxyType({Direction.bidirectional: bidirectional, Direction.causal: causal})
 
-# Whether a rule reads step ids; the encoder computes them only when one does.
-stepped: Mapping[Direction, bool] = MappingProxyType({Direction.bidirectional: False, Direction.causal: True})
+# Keyword arguments of SDPA by direction; a plain lower triangle is built by the kernel itself.
+# A plain dict, because the compiler cannot trace a read-only mapping with enum keys.
+kernel: dict[Direction, dict[str, Any]] = {Direction.bidirectional: {}, Direction.causal: {"is_causal": True}}
 
-__all__ = ["Rule", "bidirectional", "causal", "rules", "stepped"]
+__all__ = ["Rule", "bidirectional", "causal", "kernel", "rules"]

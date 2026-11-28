@@ -9,7 +9,7 @@ def reach(mixer: ConvMixer, *, length: int, at: int) -> tuple[int, int]:
     """First and last row whose input changes the output at one row."""
     torch.manual_seed(0)
     tokens = torch.randn(1, length, 8, requires_grad=True)
-    mixer(tokens, present=None, positions=None, steps=None, packing=None)[:, at].sum().backward()
+    mixer(tokens, present=None, positions=None, packing=None)[:, at].sum().backward()
     touched = (tokens.grad.abs().sum(dim=-1)[0] > 0).nonzero().flatten()
     return int(touched.min()), int(touched.max())
 
@@ -38,7 +38,7 @@ def test_missing_rows_are_zero_and_do_not_leak():
     tokens = torch.randn(1, 9, 8)
     changed = tokens.clone()
     changed[0, 3] = torch.randn(8)
-    kwargs = {"present": present, "positions": None, "steps": None, "packing": None}
+    kwargs = {"present": present, "positions": None, "packing": None}
     output = mixer(tokens, **kwargs)
     assert not output[0, 3].any()
     assert torch.equal(output, mixer(changed, **kwargs))

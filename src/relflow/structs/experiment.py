@@ -13,7 +13,7 @@ import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
+from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata
 from relflow.structs.grain import Cells, GrainConfig, Steps
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
@@ -467,6 +467,20 @@ class Schema(Node):
                         f"n_heads={n_heads}, position={branch.reduction.position}; "
                         "override d_model or the reduction's n_heads"
                     )
+
+        for address in self.objectives:
+            request = self.requests[address]
+            leaked = next(
+                (node for node in request.path[:-2] if isinstance(node, Branch) and node.direction is Direction.causal),
+                None,
+            )
+            if leaked is not None:
+                message = (
+                    f"target '{address}' sits below causal branch '{leaked.address}' in a child branch, whose "
+                    "decoder reads every row of the causal branch; move the target onto the causal branch "
+                    "or set direction=rf.Direction.bidirectional"
+                )
+                raise ValueError(message)
 
         for twig in self.twigs.values():
             twig.post_bind_validate()

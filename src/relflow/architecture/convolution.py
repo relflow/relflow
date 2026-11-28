@@ -82,7 +82,6 @@ class ConvMixer(torch.nn.Module):
         *,
         present: torch.Tensor | None,
         positions: torch.Tensor | None,
-        steps: torch.Tensor | None,
         packing: Packed | None,
     ) -> torch.Tensor:
         """Convolve over rows; absent rows stay zero and are never read.
@@ -91,7 +90,6 @@ class ConvMixer(torch.nn.Module):
             tokens: Tokens of shape ``(rows, L, d_model)``, one per row of the branch.
             present: Boolean ``(rows, L)`` presence, or ``None`` when every row is live.
             positions: Ignored; the convolution reads row order.
-            steps: Ignored; each token is already one row.
             packing: Ignored; the mixer always receives dense tokens.
 
         Returns:

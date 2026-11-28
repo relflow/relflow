@@ -7,13 +7,10 @@ import torch.nn.functional as F
 
 from relflow.architecture.anchor import anchor
 from relflow.architecture.blocks import norm
+from relflow.architecture.direction import kernel
 from relflow.architecture.packed import Packed, attend
 from relflow.architecture.rotary import RotaryEmbedding
 from relflow.structs.enums import Direction
-
-# Keyword arguments of SDPA by direction; a plain lower triangle is built by the kernel itself.
-# A plain dict, because the compiler cannot trace a read-only mapping with enum keys.
-kernel: dict[Direction, dict[str, bool]] = {Direction.bidirectional: {}, Direction.causal: {"is_causal": True}}
 
 
 def visible(*, allowed: torch.Tensor, padding: torch.Tensor | None) -> torch.Tensor:
