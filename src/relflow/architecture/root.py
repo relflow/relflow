@@ -595,10 +595,11 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
             )
 
     def on_fit_start(self) -> None:
-        if not self.schema.objectives:
+        if not runtime.execution(self).objectives:
             raise RuntimeError(
                 "model has no training objectives. Use predict=True on an active leaf or child branch "
-                "for supervision, or task=rf.reconstruct(...) for beta self-supervised training."
+                "for supervision, or task=rf.reconstruct(...) or task=rf.contrast(...) for beta "
+                "self-supervised training."
             )
         if self.jacobian:
             from relflow.architecture.jacobian import validate

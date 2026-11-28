@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 import torch
 import torch.nn.functional as F
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.direction import causal
 
 SDPA_BATCH_MAX = 65535
@@ -214,6 +215,5 @@ def unpack(
         return output.reshape(-1, inputs.shape[-1]).index_copy(0, packing.indices, values).reshape(inputs.shape)
     if torch.is_grad_enabled():
         for layer in layers:
-            for parameter in layer.parameters():
-                output = output + parameter.sum() * 0.0
+            output = output + anchor(layer)
     return output

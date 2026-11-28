@@ -1,0 +1,103 @@
+"""The contrast task declares its crops and weight on a step branch."""
+
+from textwrap import dedent
+
+import pytest
+
+import relflow as rf
+from relflow.structs.tasks import restore_task
+
+
+def history(**options) -> rf.Branch:
+    options = {"length": 6, "grain": rf.Steps()} | options
+    return rf.Branch(y=rf.Number, x=rf.Number, **options)
+
+
+def model(**options) -> rf.Model:
+    return rf.Model(preset="small", d_model=16, history=history(**options))
+
+
+def test_defaults_and_round_trip_through_every_serializer(tmp_path):
+    task = rf.contrast(width=4, overlap=0.25, mask=0.1, weight=2.0)
+    assert (task.kind, task.width, task.overlap, task.mask, task.weight) == ("contrast", 4, 0.25, 0.1, 2.0)
+    assert rf.contrast() == rf.Contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)
+    assert restore_task(task.model_dump()) == task
+    built = model(task=task)
+    restored = rf.Schema.model_validate_json(built.schema.model_dump_json())
+    assert restored.branches["/history"].task == task
+    path = tmp_path / "model.yaml"
+    path.write_text(
+        dedent(
+            """
+            d_model: 16
+            n_layers: 1
+            n_heads: 2
+            fields:
+              history:
+                type: branch
+                length: 6
+                grain: {type: steps}
+                task: {kind: contrast, width: 4, overlap: 0.25, mask: 0.1, weight: 2.0}
+                fields:
+                  y: {type: number}
+            """
+        ),
+        encoding="utf-8",
+    )
+    assert rf.Model.from_yaml(path).schema.branches["/history"].task == task
+
+
+@pytest.mark.parametrize(
+    ("options", "match"),
+    [
+        ({"width": 0}, "greater than 0"),
+        ({"width": 1.5}, "valid integer"),
+        ({"overlap": 0.0}, "greater than 0"),
+        ({"overlap": 1.0}, "less than 1"),
+        ({"mask": 1.0}, "less than 1"),
+        ({"mask": -0.1}, "greater than or equal to 0"),
+        ({"weight": 0.0}, "greater than 0"),
+    ],
+)
+def test_declaration_errors_name_the_option(options, match):
+    with pytest.raises(ValueError, match=match):
+        rf.contrast(**options)
+
+
+def test_options_are_keyword_only():
+    with pytest.raises(TypeError):
+        rf.contrast(4)  # pyrefly: ignore [bad-argument-count]
+
+
+def test_placement_rejects_a_leaf_and_the_model_root():
+    task = rf.contrast()
+    with pytest.raises(ValueError, match="requires a child branch.*received leaf"):
+        rf.Number(task=task)
+    with pytest.raises(ValueError, match="requires a child branch.*model root"):
+        rf.Model(preset="small", task=task, y=rf.Number)
+
+
+def test_branch_needs_the_steps_grain():
+    with pytest.raises(ValueError, match="branch '/history'.*grain=rf.Steps\\(\\)"):
+        model(task=rf.contrast(), grain=rf.Leaves())
+
+
+def test_a_branch_declares_one_contrast():
+    with pytest.raises(ValueError, match="more than one contrast"):
+        model(task=(rf.contrast(), rf.contrast(width=2)))
+
+
+def test_contrast_compiles_no_field_selection_and_keeps_every_leaf_visible():
+    built = model(task=rf.contrast())
+    assert built.schema.branches["/history"].contrast == rf.contrast()
+    assert built.schema.tasks == () and built.schema.objectives == []
+    assert built.schema.branches["/history"].capacity == 6
+
+
+def test_contrast_combines_with_reconstruction_and_forecast():
+    built = model(
+        overflow="tail",
+        task=(rf.contrast(), rf.reconstruct(ignore="y"), rf.forecast(horizon=2, targets="y")),
+    )
+    kinds = [binding.task.kind for binding in built.schema.tasks]
+    assert sorted(kinds) == ["forecast", "reconstruct"]

@@ -1,0 +1,113 @@
+"""Contrast trains the rows of a chronological branch from two crops of one history."""
+
+import polars as pl
+import pytest
+import torch
+from lightning.pytorch import seed_everything
+
+import relflow as rf
+from relflow.architecture import runtime
+from relflow.structs.enums import Strata, TensorKey
+
+LENGTH = 12
+WEIGHT = 2.0
+SCHEMA = {"h": pl.List(pl.Struct({"t": pl.Int64, "y": pl.Float64, "x": pl.Float64}))}
+
+
+def frame() -> pl.DataFrame:
+    rows = [{"t": index, "y": float(index % 3), "x": float(index)} for index in range(LENGTH)]
+    return pl.DataFrame({"h": [rows, rows[:7], rows, rows[:3]]}, schema=SCHEMA)
+
+
+def build(**options) -> rf.Model:
+    seed_everything(0, workers=True)
+    task = rf.contrast(width=6, mask=0.2, weight=WEIGHT)
+    branch = rf.Branch.chronological(length=LENGTH, task=task, y=rf.Number, x=rf.Number, t=rf.Index, **options)
+    return rf.Model(d_model=16, n_layers=1, n_heads=4, h=branch)
+
+
+def shares(model: rf.Model, strata: Strata) -> torch.Tensor | None:
+    inputs = model.encode(frame(), strata=strata)
+    found = [p for p in model(inputs, strata=strata) if TensorKey.objective in p.payload.keys()]
+    return found[0].payload[TensorKey.objective] if found else None
+
+
+@pytest.mark.parametrize("direction", [rf.Direction.causal, rf.Direction.bidirectional])
+def test_training_shares_are_finite_per_record_and_carry_gradients(direction):
+    model = build(direction=direction).train()
+    value = shares(model, Strata.train)
+    assert value is not None and value.shape == (4, 1) and torch.isfinite(value).all() and value.requires_grad
+    value.sum().backward()
+    assert any(parameter.grad is not None and parameter.grad.any() for parameter in model.parameters())
+
+
+def test_crops_replay_under_a_seed_and_differ_between_draws():
+    model = build().train()
+    seed_everything(1)
+    first, again = shares(model, Strata.train), None
+    seed_everything(1)
+    again = shares(model, Strata.train)
+    other = shares(model, Strata.train)
+    assert first is not None and again is not None and other is not None
+    torch.testing.assert_close(first, again)
+    assert not torch.allclose(first, other)
+
+
+@pytest.mark.parametrize("strata", [Strata.validate, Strata.test, Strata.predict])
+def test_no_loss_outside_training(strata):
+    model = build().eval()
+    assert shares(model, strata) is None
+
+
+def test_a_contrast_only_model_logs_no_validation_loss_and_does_not_crash(monkeypatch):
+    model = build().eval()
+    logged: list[tuple] = []
+    monkeypatch.setattr(model, "track", lambda names, value, **kwargs: logged.append(names) or value)
+    inputs = model.encode(frame(), strata=Strata.validate)
+    result = runtime.step(model, inputs, 0, strata=Strata.validate)
+    assert result["loss"].item() == 0.0 and logged == []
+
+
+def test_the_objective_is_the_weighted_sum_of_shares_logged_at_the_branch_address(monkeypatch):
+    model = build().train()
+    logged: dict[tuple, torch.Tensor] = {}
+
+    def track(names, value, **kwargs):
+        logged[tuple(map(str, names))] = value
+        return value
+
+    monkeypatch.setattr(model, "track", track)
+    inputs = model.encode(frame(), strata=Strata.train)
+    seed_everything(3)
+    loss = runtime.step(model, inputs, 0, strata=Strata.train)["loss"]
+    seed_everything(3)
+    expected = [p for p in model(inputs, strata=Strata.train) if TensorKey.objective in p.payload.keys()]
+    unweighted = expected[0].payload[TensorKey.objective].sum()
+    torch.testing.assert_close(logged[("/h", "train", "loss")], unweighted)
+    torch.testing.assert_close(loss, unweighted * WEIGHT)
+
+
+@pytest.mark.integration
+def test_fit_on_a_chronological_branch_trains_without_a_validation_loss():
+    model = build()
+    datamodule = rf.PolarsDataModule(
+        model=model, train=frame(), validate=frame(), num_workers=0, persistent_workers=False, pin_memory=False
+    )
+    seed_everything(0, workers=True)
+    model.fit(
+        datamodule,
+        max_epochs=1,
+        limit_train_batches=1,
+        limit_val_batches=1,
+        early_stopping=False,
+        rollback=False,
+        logger=False,
+        enable_checkpointing=False,
+    )
+    assert "loss/validate" not in model.trainer.callback_metrics
+    assert "loss/train_epoch" in model.trainer.callback_metrics
+
+
+def test_transformer_mixer_crops_are_contrasted_with_the_same_loss_shape():
+    value = shares(build(mixer=rf.Transformer()).train(), Strata.train)
+    assert value is not None and value.shape == (4, 1) and torch.isfinite(value).all()

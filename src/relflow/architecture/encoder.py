@@ -8,13 +8,16 @@ from typing import TYPE_CHECKING, cast
 import torch
 from tensordict import TensorDict
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.attention import RotaryMultiheadAttention
 from relflow.architecture.blocks import feed_forward, norm
+from relflow.architecture.contrastive import hierarchical
 from relflow.architecture.direction import rules, stepped
 from relflow.architecture.grain import extents, grains
 from relflow.architecture.mixers import TransformerMixer, mixers
 from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customized, pack, unpack
 from relflow.architecture.reducers import Reducer, reducers
+from relflow.architecture.views import crops, pairs
 from relflow.structs.enums import Direction
 from relflow.structs.packages import Parcel
 from relflow.structs.tree import Address, Leaf, Node
@@ -319,6 +322,7 @@ class BranchEncoder(torch.nn.Module):
 
         # Causal rows need the row of every token to decide what each one sees.
         self.stepped = stepped[branch.direction]
+        self.task = branch.contrast
         self.grain = grains[type(branch.grain)](branch.grain, branch=branch, schema=schema)
 
         self.reduction = branch.reduction
@@ -443,6 +447,45 @@ class BranchEncoder(torch.nn.Module):
                 selected = compute(selected, None if unmasked else present)
         return selected
 
+    def contrast(
+        self, tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tensor | None
+    ) -> torch.Tensor | None:
+        """Encode two crops of every record with the branch mixer and contrast them while training.
+
+        The crops share the parameters and the direction rule of the full record, which alone continues to the
+        parent and the decoders.
+
+        Args:
+            tokens: Row tokens before the mixer, shape ``(rows, L, d_model)``.
+            present: Boolean row presence of shape ``(rows, L)``.
+            positions: Row positions of shape ``(rows, L)``, or ``None`` when not positioned.
+
+        Returns:
+            Per-record shares of the loss, shape ``(rows,)``; ``None`` for a branch without a contrast task or
+            outside training.
+        """
+        if self.task is None or not self.training:
+            return None
+        cut = crops(tokens, present=present, positions=positions, task=self.task)
+        # Dense attention over a crop without a live row returns NaN, so only live crops are mixed.
+        indices = cut.present.any(dim=1).nonzero(as_tuple=False).reshape(-1)
+        mixed = tokens.new_zeros(cut.tokens.shape)
+        if indices.numel():
+            live = cut.present.index_select(0, indices)
+            order = torch.arange(cut.tokens.shape[1], device=live.device).expand_as(live)
+            chosen = self.encoder(
+                cut.tokens.index_select(0, indices).masked_fill(~live.unsqueeze(-1), 0.0),
+                present=live,
+                positions=None if cut.positions is None else cut.positions.index_select(0, indices),
+                steps=order if self.stepped else None,
+                packing=None,
+            )
+            mixed = mixed.index_copy(0, indices, chosen.masked_fill(~live.unsqueeze(-1), 0.0).to(dtype=mixed.dtype))
+        elif torch.is_grad_enabled():
+            mixed = mixed + anchor(self)
+        first, second, aligned = pairs(mixed, views=cut)
+        return hierarchical(first.float(), second=second.float(), present=aligned)
+
     def reduce(
         self,
         selected: torch.Tensor,
@@ -522,6 +565,12 @@ class BranchEncoder(torch.nn.Module):
         flat_steps = None if steps is None else steps.reshape(rows, L)
         active = present.any(dim=1)
         indices = active.nonzero(as_tuple=False).reshape(-1)
+        shares = self.contrast(
+            encoded.masked_fill(~present.unsqueeze(-1), 0.0),
+            present=present,
+            positions=flat_positions if positioned else None,
+        )
+        objective = None if shares is None else shares.reshape(N, *dims)
 
         output_width = L if self.n_outputs is None else self.n_outputs
         count = indices.numel()
@@ -577,14 +626,20 @@ class BranchEncoder(torch.nn.Module):
                 reduced = reduced.index_copy(0, indices, selected_output)
                 reduced_present = reduced_present.index_copy(0, indices, selected_output_present)
             elif torch.is_grad_enabled():
-                for parameter in self.parameters():
-                    reduced = reduced + parameter.sum() * 0.0
+                reduced = reduced + anchor(self)
 
         reduced = reduced.reshape(N, *dims, output_width, C)
         reduced_present = reduced_present.reshape(N, *dims, output_width)
         if self.n_outputs is None:
             return self.route(
-                reduced, reduced_present, positions, spans, slots, capacity=self.input_width, geometry=geometry
+                reduced,
+                reduced_present,
+                positions,
+                spans,
+                slots,
+                capacity=self.input_width,
+                geometry=geometry,
+                objective=objective,
             )
 
         summary = self.route(
@@ -595,6 +650,7 @@ class BranchEncoder(torch.nn.Module):
             torch.ones((N, *dims, output_width), device=encoded.device, dtype=torch.bool),
             capacity=self.n_outputs,
             geometry=geometry,
+            objective=objective,
         )
         if not sequenced:
             return summary
@@ -630,6 +686,7 @@ class BranchEncoder(torch.nn.Module):
         capacity: int | None,
         geometry: TensorDict | None,
         destination: Address | None = None,
+        objective: torch.Tensor | None = None,
     ) -> Parcel:
         """Flatten one output per instance onto the parent's item axis, numbering positions item by item."""
         N, *dims, width, C = payload.shape
@@ -665,6 +722,7 @@ class BranchEncoder(torch.nn.Module):
             spans=spans,
             slots=slots,
             widths=widths,
+            objective=objective,
             batch_size=N,
         )
 

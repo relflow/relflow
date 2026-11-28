@@ -330,6 +330,70 @@ def forecast(*, horizon: int, targets: str | tuple[str, ...], known: str | tuple
     return Forecast(horizon=horizon, targets=targets, known=known)
 
 
+@Task.register
+class Contrast(Task):
+    """Learn the rows of a step branch by contrasting two crops of each history during training."""
+
+    kind: Literal["contrast"] = "contrast"
+    width: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 128
+    overlap: Annotated[float, pydantic.Field(gt=0.0, lt=1.0)] = 0.5
+    mask: Annotated[float, pydantic.Field(ge=0.0, lt=1.0)] = 0.5
+    weight: Annotated[float, pydantic.Field(gt=0.0)] = 1.0
+
+    @override
+    def validate_placement(self, *, site: Literal["root", "branch", "leaf"], address: str | None) -> None:
+        if site == "branch":
+            return
+        owner = "the model root" if site == "root" else f"leaf '{address}'"
+        message = (
+            f"contrast(...) requires a child branch with grain=rf.Steps(), received {owner}; "
+            "declare it on a Branch(length=..., grain=rf.Steps()) that holds the history"
+        )
+        raise ValueError(message)
+
+    @override
+    def validate_branch(self, branch: Branch) -> None:
+        from relflow.structs.grain import Steps
+
+        where = f"branch '{branch.address or branch.name}'"
+        if not isinstance(branch.grain, Steps):
+            message = (
+                f"{where} declares contrast(...), which crops one token per row; "
+                f"set grain=rf.Steps(), got grain={branch.grain!r}"
+            )
+            raise ValueError(message)
+        if sum(isinstance(task, Contrast) for task in branch.declared_tasks) > 1:
+            message = f"{where} declares more than one contrast(...); use one contrast per branch"
+            raise ValueError(message)
+
+
+@selection.register
+def contrast_rows(task: Contrast) -> None:
+    """Contrast hides and answers nothing in the data pipeline, so it compiles no field selection."""
+    return None
+
+
+def contrast(*, width: int = 128, overlap: float = 0.5, mask: float = 0.5, weight: float = 1.0) -> Contrast:
+    """Create a task that contrasts two crops of the history of a step branch.
+
+    Training encodes two windows of ``width`` rows of every record through the branch sequence mixer, pulls the
+    same row of both windows together and pushes other rows and other records apart, at every time scale. The full
+    record still reaches the parent branch and decoders. A record shorter than ``width`` is masked, not padded
+    with data. Records are compared only within the batch of each device.
+
+    Args:
+        width: Rows in each crop.
+        overlap: Fraction of rows the two crops share, strictly between 0 and 1.
+        mask: Probability that a step is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
+            steps, so matching rows cannot be found by comparing raw inputs.
+        weight: Factor applied to the loss against the other objectives.
+
+    Returns:
+        The contrast task.
+    """
+    return Contrast(width=width, overlap=overlap, mask=mask, weight=weight)
+
+
 def restore_task(value: Any) -> Task:
     """Restore the concrete declaration from its persisted kind at the schema boundary."""
     if isinstance(value, Task) and DECLARATIONS.get(value.kind) is type(value):

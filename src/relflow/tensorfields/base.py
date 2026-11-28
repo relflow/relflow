@@ -41,6 +41,7 @@ from lightning.pytorch import Callback
 from tensordict import TensorClass, TensorDict, TensorDictBase
 from typing_extensions import TypeVar as DefaultTypeVar
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.grain import RowReadout, readouts
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.architecture.rotary import coordinates, flatten, signal
@@ -302,8 +303,7 @@ class EmbedderBase(torch.nn.Module):
         else:
             payload = self.anchor.new_zeros((math.prod(shape), self.d_model))
             if torch.is_grad_enabled():
-                for parameter in self.parameters():
-                    payload = payload + parameter.sum() * 0.0
+                payload = payload + anchor(self)
             restored = field.present.reshape(-1)
 
         return Parcel(
@@ -598,8 +598,7 @@ class DecoderBase(torch.nn.Module):
                 dtype=self.anchor.dtype,
             )
             if torch.is_grad_enabled():
-                for parameter in self.pool.parameters():
-                    pooled = pooled + parameter.sum() * 0.0
+                pooled = pooled + anchor(self.pool)
         else:
             for parcel in parcels:
                 if parcel.payload.shape[0] != batch_size:

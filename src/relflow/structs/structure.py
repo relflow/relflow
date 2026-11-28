@@ -14,7 +14,7 @@ from relflow.structs.enums import AttentionInput, AttentionMode, Direction, Over
 from relflow.structs.grain import GrainConfig, Leaves, Steps
 from relflow.structs.mixer import Conv, MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
-from relflow.structs.tasks import Names, TaskInput, selection
+from relflow.structs.tasks import Contrast, Names, TaskInput, selection
 from relflow.structs.tree import Field, HideInput, Leaf, Node, Rate, selections
 from relflow.structs.twigs import TWIGS, Twig
 from relflow.tensorfields import extensions as _extensions  # noqa: F401
@@ -288,6 +288,11 @@ class Branch(Field, metaclass=BranchMeta):
         if self.length is None:
             return None
         return self.length + sum(rule.last or 0 for task in self.declared_tasks if (rule := selection(task)))
+
+    @property
+    def contrast(self) -> Contrast | None:
+        """The contrast task declared on this branch, if any."""
+        return next((task for task in self.declared_tasks if isinstance(task, Contrast)), None)
 
     @pydantic.model_validator(mode="after")
     def check_unique_child_names(self) -> Self:

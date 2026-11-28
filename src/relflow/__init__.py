@@ -73,7 +73,7 @@ from relflow.structs.grain import Leaves, Steps
 from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.reduction import Attention, Mean, ReductionConfig
 from relflow.structs.structure import Branch
-from relflow.structs.tasks import Forecast, Reconstruction, Task, forecast, reconstruct
+from relflow.structs.tasks import Contrast, Forecast, Reconstruction, Task, contrast, forecast, reconstruct
 from relflow.structs.tree import Address, HideInput, Leaf
 from relflow.structs.twigs import Index, Twig
 from relflow.tensorfields import (
@@ -188,6 +188,8 @@ __all__ = [
     "reconstruct",
     "Forecast",
     "forecast",
+    "Contrast",
+    "contrast",
     "HideInput",
     "Mean",
     "Model",
