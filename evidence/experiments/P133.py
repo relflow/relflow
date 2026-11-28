@@ -95,13 +95,22 @@ class Arm(StrEnum):
     indexed = "indexed"
 
 
+class Series(rf.Branch):
+    y = rf.Number
+
+
+class Indexed(rf.Branch):
+    t = rf.Index
+    y = rf.Number
+
+
 def branch(arm: Arm) -> rf.Branch:
     """Declare the branch of one arm; every arm forecasts the same leaf."""
     task = rf.forecast(horizon=HORIZON, targets="y")
     designs: dict[Arm, Callable[[], rf.Branch]] = {
-        Arm.conv: lambda: rf.Branch.chronological(length=LENGTH, task=task, mixer=rf.Conv(n_blocks=4), y=rf.Number),
-        Arm.attention: lambda: rf.Branch.chronological(length=LENGTH, task=task, mixer=rf.Transformer(), y=rf.Number),
-        Arm.indexed: lambda: rf.Branch(length=LENGTH, overflow="tail", task=task, t=rf.Index, y=rf.Number),
+        Arm.conv: lambda: Series.chronological(length=LENGTH, task=task, mixer=rf.Conv(n_blocks=4)),
+        Arm.attention: lambda: Series.chronological(length=LENGTH, task=task, mixer=rf.Transformer()),
+        Arm.indexed: lambda: Indexed(length=LENGTH, overflow="tail", task=task),
     }
     return designs[arm]()
 
