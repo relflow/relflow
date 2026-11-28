@@ -393,8 +393,16 @@ Two more tasks work on the rows of a child branch. Both are described in
 | `rf.contrast(width=, overlap=, mask=, weight=)` | Training only. Pull the rows of two crops of one history together on a branch with `grain=rf.Steps()`. It hides and answers no field. |
 
 ```python
-rf.Branch.chronological(length=336, task=rf.forecast(horizon=24, targets="OT"), OT=rf.Number)
-rf.Branch.chronological(length=336, task=rf.contrast(width=128), OT=rf.Number)
+class Load(rf.Branch):
+    OT = rf.Number
+
+
+class Forecaster(rf.Model):
+    ett = Load.chronological(length=336, task=rf.forecast(horizon=24, targets="OT"))
+
+
+class Pretraining(rf.Model):
+    ett = Load.chronological(length=336, task=rf.contrast(width=128))
 ```
 
 A forecast needs a finite `length` with `overflow="tail"` or `"random"`.

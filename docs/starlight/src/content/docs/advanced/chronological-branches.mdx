@@ -12,15 +12,24 @@ relflow does not sort, resample, or join them.
 ```python
 import relflow as rf
 
-model = rf.Model(
-    preset="small",
-    ett=rf.Branch.chronological(
-        length=336,
-        HUFL=rf.Number,
-        OT=rf.Number,
-    ),
-)
+class Load(rf.Branch):
+    """One hourly station reading."""
+
+    HUFL = rf.Number
+    OT = rf.Number
+
+
+class Station(rf.Model):
+    """One station with its recent loads."""
+
+    ett = Load.chronological(length=336)
+
+
+model = Station(preset="small")
 ```
+
+A branch class declares its children once. Calling `Load.chronological(...)`
+configures the branch only; the children come from the class.
 
 ## What the defaults change
 
@@ -49,15 +58,16 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 | `direction` | `rf.Direction.causal` | A row token sees the rows at or before its own. Needs `grain=rf.Steps()`. |
 
 ```python
-rows = rf.Branch(
-    length=336,
-    overflow="tail",
-    grain=rf.Steps(),
-    mixer=rf.Conv(n_blocks=4),
-    direction=rf.Direction.causal,
-    HUFL=rf.Number,
-    OT=rf.Number,
-)
+class Station(rf.Model):
+    """The options of `chronological`, written out on a plain branch."""
+
+    ett = Load(
+        length=336,
+        overflow="tail",
+        grain=rf.Steps(),
+        mixer=rf.Conv(n_blocks=4),
+        direction=rf.Direction.causal,
+    )
 ```
 
 For 336 rows and 7 channels, `Cells` gives the sequence mixer 2352 tokens and
@@ -77,7 +87,7 @@ For 336 rows and 7 channels, `Cells` gives the sequence mixer 2352 tokens and
 :::caution[Whole-series targets need `direction=rf.Direction.bidirectional`]
 A causal branch lets no row token see a later row. That suits forecasting and
 per-row representations. A classifier that reads the whole series should use
-`rf.Branch.chronological(..., direction=rf.Direction.bidirectional)`.
+`Load.chronological(..., direction=rf.Direction.bidirectional)`.
 :::
 
 ## Irregular time
@@ -86,12 +96,15 @@ Rows are positioned by their order. To position them by time, add an
 [`rf.Index`](/concepts/branches/#position-records-by-their-index) child:
 
 ```python
-ett = rf.Branch.chronological(
-    length=336,
-    mixer=rf.Transformer(),
-    date=rf.Index(granularity="hours"),
-    OT=rf.Number,
-)
+class Reading(rf.Branch):
+    """One hourly reading, positioned by its timestamp."""
+
+    date = rf.Index(granularity="hours")
+    OT = rf.Number
+
+
+class Station(rf.Model):
+    ett = Reading.chronological(length=336, mixer=rf.Transformer())
 ```
 
 On a `Steps` branch the index rotates each row token. A `Conv` mixer reads row
@@ -104,7 +117,8 @@ To keep one vector per row, set `reduction=None` on a `Steps` branch and
 `embed=True`:
 
 ```python
-rows = rf.Branch.chronological(length=336, reduction=None, embed=True, HUFL=rf.Number, OT=rf.Number)
+class Station(rf.Model):
+    ett = Load.chronological(length=336, reduction=None, embed=True)
 ```
 
 Prediction then writes one representation per row: `path` names the branch,
@@ -119,17 +133,25 @@ branch keeps one representation per token. See
 of a branch from the rows before them.
 
 ```python
-model = rf.Model(
-    preset="small",
-    ett=rf.Branch.chronological(
+class Reading(rf.Branch):
+    """One hourly reading with a scheduled promotion."""
+
+    date = rf.Index(granularity="hours")
+    promotion = rf.Boolean
+    HUFL = rf.Number
+    OT = rf.Number
+
+
+class Station(rf.Model):
+    """One station with its recent loads."""
+
+    ett = Reading.chronological(
         length=336,
         task=rf.forecast(horizon=24, targets="OT", known="promotion"),
-        date=rf.Index(granularity="hours"),
-        promotion=rf.Boolean,
-        HUFL=rf.Number,
-        OT=rf.Number,
-    ),
-)
+    )
+
+
+model = Station(preset="small")
 ```
 
 - The branch needs a finite `length` and `overflow="tail"` or `"random"`.
@@ -168,12 +190,8 @@ carry `inferred: true`.
 objective that needs no labels. It requires `grain=rf.Steps()`.
 
 ```python
-rows = rf.Branch.chronological(
-    length=336,
-    task=rf.contrast(width=128, overlap=0.5, mask=0.5),
-    HUFL=rf.Number,
-    OT=rf.Number,
-)
+class Station(rf.Model):
+    ett = Load.chronological(length=336, task=rf.contrast(width=128, overlap=0.5, mask=0.5))
 ```
 
 Training cuts two crops of `width` rows from each record. They share at least
@@ -196,10 +214,13 @@ other objectives.
 Pretrain on unlabeled histories, then drop the task and add the target:
 
 ```python
-pretrain = rf.Model(
-    preset="small",
-    ett=rf.Branch.chronological(length=336, task=rf.contrast(width=128), HUFL=rf.Number, OT=rf.Number),
-)
+class Pretraining(rf.Model):
+    """Unlabeled station histories."""
+
+    ett = Load.chronological(length=336, task=rf.contrast(width=128))
+
+
+pretrain = Pretraining(preset="small")
 pretrain.fit(
     rf.ArrowDataModule(train="ett/unlabeled/train.parquet", validate="ett/unlabeled/validation.parquet"),
     early_stopping=False,
