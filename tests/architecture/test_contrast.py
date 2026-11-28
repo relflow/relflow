@@ -1,5 +1,7 @@
 """Contrast trains the rows of a chronological branch from two crops of one history."""
 
+from logging.handlers import BufferingHandler
+
 import polars as pl
 import pytest
 import torch
@@ -7,6 +9,7 @@ from lightning.pytorch import seed_everything
 
 import relflow as rf
 from relflow.architecture import runtime
+from relflow.logging import logger
 from relflow.structs.enums import Strata, TensorKey
 
 LENGTH = 12
@@ -140,3 +143,24 @@ def test_a_contrast_only_fit_rejects_the_default_validation_monitors():
             logger=False,
             enable_checkpointing=True,
         )
+
+
+def skipped_batches(model: rf.Model, data: pl.DataFrame, strata: Strata) -> list[str]:
+    records = BufferingHandler(capacity=100)
+    records.addFilter(lambda record: "no rank selected" in record.getMessage())
+    logger.logger.addHandler(records)
+    try:
+        runtime.step(model, model.encode(data, strata=strata), 0, strata=strata)
+    finally:
+        logger.logger.removeHandler(records)
+    return [record.getMessage() for record in records.buffer]
+
+
+def test_a_contrast_only_validation_step_does_not_warn_about_missing_targets():
+    assert skipped_batches(build().eval(), frame(), Strata.validate) == []
+
+
+def test_a_model_without_targets_still_warns_about_the_batch():
+    model = rf.Model(d_model=16, n_layers=1, n_heads=4, x=rf.Number)
+    data = pl.DataFrame({"x": [1.0, 2.0]})
+    assert len(skipped_batches(model.eval(), data, Strata.validate)) == 1

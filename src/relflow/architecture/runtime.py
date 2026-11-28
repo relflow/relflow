@@ -145,6 +145,12 @@ def participation(
     )
 
 
+def contrast_only(module: Model) -> bool:
+    """Tell whether the model has objectives and every one is a train-only contrast task."""
+    entries = execution(module).objectives
+    return bool(entries) and all(entry.address in module.schema.branches for entry in entries)
+
+
 def check_monitors(module: Model) -> None:
     """Reject a fit that watches the validation loss when only contrast objectives train.
 
@@ -157,7 +163,7 @@ def check_monitors(module: Model) -> None:
     Raises:
         ValueError: A callback monitors ``loss/validate`` although every objective is a contrast task.
     """
-    if not all(entry.address in module.schema.branches for entry in execution(module).objectives):
+    if not contrast_only(module):
         return
     watching = [
         type(callback).__name__
@@ -567,13 +573,14 @@ def step(
             compiled=compiled,
         )
 
-    if not participating:
+    if not participating and not contrast_only(module):
         logger.bind(
             component="runtime",
             strata=strata.value,
             rank=module.global_rank,
             batch=batch_idx,
         ).warning("skipping batch because no rank selected any targets")
+    if not participating:
         if strata == Strata.train:
             return None
         return Output(loss=torch.tensor(0.0, device=inputs.device))
