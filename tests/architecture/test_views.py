@@ -17,7 +17,7 @@ def cut(*, mask: float = 0.0, positions: bool = True):
     # The value of a token is its source row, so aligned rows can be compared.
     tokens = torch.arange(SIZE, dtype=torch.float32).reshape(1, SIZE, 1).expand(ROWS, SIZE, DEPTH) + 1.0
     views = crops(
-        tokens.masked_fill(~present.unsqueeze(-1), 0.0),
+        tokens=tokens.masked_fill(~present.unsqueeze(-1), 0.0),
         present=present,
         positions=torch.arange(SIZE).expand(ROWS, SIZE) if positions else None,
         task=rf.contrast(width=4, overlap=0.5, mask=mask),
@@ -40,7 +40,11 @@ def test_a_record_shorter_than_the_width_is_marked_absent_not_padded():
     present = torch.zeros(1, 8, dtype=torch.bool)
     present[0, :3] = True
     views = crops(
-        torch.ones(1, 8, DEPTH), present=present, positions=None, task=rf.contrast(width=5, mask=0.0), generator=draw()
+        tokens=torch.ones(1, 8, DEPTH),
+        present=present,
+        positions=None,
+        task=rf.contrast(width=5, mask=0.0),
+        generator=draw(),
     )
     assert views.present.sum(dim=1).tolist() == [3, 3]
     assert views.positions is None
@@ -56,7 +60,7 @@ def test_masking_zeroes_tokens_but_keeps_them_present():
 def test_pairs_align_the_crops_on_the_same_source_row():
     _, _, views = cut()
     mixed = views.tokens * views.present.unsqueeze(-1)
-    first, second, aligned = pairs(mixed, views=views)
+    first, second, aligned = pairs(mixed=mixed, views=views)
     assert first.shape == (ROWS, 4, DEPTH) and aligned.shape == (ROWS, 4)
     assert torch.equal(first[aligned], second[aligned])
     assert aligned.sum(dim=1).tolist() == [2, 2, 0]

@@ -58,7 +58,7 @@ def score(
     )
 
 
-def reconstruction(module: "Model", *, address: Address) -> Objective:
+def reconstruction(*, module: "Model", address: Address) -> Objective:
     """Build the objective of a leaf that holds answers.
 
     Args:
@@ -92,7 +92,7 @@ def divergence(
     return cast(torch.Tensor, module.track((address, strata, Metric.loss), value=shares.sum()))
 
 
-def contrast(module: "Model", *, address: Address) -> Objective:
+def contrast(*, module: "Model", address: Address) -> Objective:
     """Build the contrastive objective of a branch.
 
     Args:
@@ -112,7 +112,7 @@ def contrast(module: "Model", *, address: Address) -> Objective:
     )
 
 
-def objectives(module: "Model") -> tuple[Objective, ...]:
+def objectives(*, module: "Model") -> tuple[Objective, ...]:
     """Build every objective of a model in schema order.
 
     Args:
@@ -121,9 +121,9 @@ def objectives(module: "Model") -> tuple[Objective, ...]:
     Returns:
         Weighted leaf and branch objectives in pre-order of the schema.
     """
-    leaves = (reconstruction(module, address=address) for address in module.schema.objectives)
+    leaves = (reconstruction(module=module, address=address) for address in module.schema.objectives)
     branches = (
-        contrast(module, address=address)
+        contrast(module=module, address=address)
         for address, branch in module.schema.branches.items()
         if branch.contrast is not None
     )

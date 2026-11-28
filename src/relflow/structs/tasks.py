@@ -65,7 +65,7 @@ class Selection:
         """Whether ``ignore`` or ``only`` limits the direct children this selection reaches."""
         return bool(self.ignore or self.only)
 
-    def covers(self, name: str | None) -> bool:
+    def covers(self, *, name: str | None) -> bool:
         """Return whether a direct child receives this selection; ``only`` narrows it, ``ignore`` exempts."""
         return name not in self.ignore and (not self.only or name in self.only)
 
@@ -249,6 +249,18 @@ class Forecast(Task):
     @pydantic.field_validator("targets", "known", mode="before")
     @classmethod
     def check_names(cls, value: Any, info: pydantic.ValidationInfo) -> tuple[str, ...]:
+        """Coerce a child name or a sequence of names to a tuple of names.
+
+        Args:
+            value: One name or a tuple or list of names.
+            info: Validation context that names the field.
+
+        Returns:
+            The names as a tuple.
+
+        Raises:
+            ValueError: A name is not a nonempty string.
+        """
         names = (value,) if isinstance(value, str) else value
         if not isinstance(names, (tuple, list)) or any(not isinstance(name, str) or not name for name in names):
             message = f"forecast({info.field_name}=...) requires a direct child name or tuple of names, got {value!r}"
@@ -257,6 +269,14 @@ class Forecast(Task):
 
     @pydantic.model_validator(mode="after")
     def check_roles(self) -> Self:
+        """Require at least one target and children that appear in one role only.
+
+        Returns:
+            The validated task.
+
+        Raises:
+            ValueError: ``targets`` is empty, a role repeats a name, or a name is both a target and known.
+        """
         if not self.targets:
             message = "forecast(targets=...) requires at least one direct child name to predict"
             raise ValueError(message)
@@ -336,11 +356,27 @@ class Forecast(Task):
 
 @selection.register
 def forecast_rows(task: Forecast) -> Selection:
+    """Compile the reconstruct rule that answers the targets in the trailing ``horizon`` rows.
+
+    Args:
+        task: Forecast declaration.
+
+    Returns:
+        The selection of the answers.
+    """
     return Selection("reconstruct", only=task.targets, last=task.horizon, known=task.known)
 
 
 @hidden.register
 def forecast_context(task: Forecast) -> Selection:
+    """Compile the hide rule for the trailing ``horizon`` rows, sparing the targets and known children.
+
+    Args:
+        task: Forecast declaration.
+
+    Returns:
+        The selection of the hidden observations.
+    """
     return Selection("hide", ignore=(*task.targets, *task.known), last=task.horizon)
 
 

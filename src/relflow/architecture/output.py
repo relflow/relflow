@@ -46,12 +46,12 @@ LIST_MAX = np.iinfo(np.int32).max
 TOKENWISE: Mapping[type, bool] = MappingProxyType({Cells: True, Steps: False})
 
 
-def passthrough(branch: Branch) -> bool:
+def passthrough(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per token."""
     return branch.reduction is None and TOKENWISE[type(branch.grain)]
 
 
-def rowwise(branch: Branch) -> bool:
+def rowwise(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per row."""
     return branch.reduction is None and not TOKENWISE[type(branch.grain)]
 
@@ -332,7 +332,7 @@ def axes(module: Model, address: Address) -> tuple[int | None, ...]:
         lengths = tuple(
             node.capacity for node in module.schema.branches[address].path if getattr(node, "type", None) == "branch"
         )
-        if rowwise(module.schema.branches[address]):
+        if rowwise(branch=module.schema.branches[address]):
             return lengths[1:]
         structural = lengths[1:-1]
         outputs = module.schema.branch_outputs[address]
@@ -438,10 +438,10 @@ def plan(module: Model, retain: Retain = (), *, refresh: bool = False) -> Output
                     and (
                         address in module.schema.requests
                         or owner.address != address
-                        or rowwise(module.schema.branches[address])
+                        or rowwise(branch=module.schema.branches[address])
                     )
                 ),
-                passthrough=address in module.schema.branches and passthrough(module.schema.branches[address]),
+                passthrough=address in module.schema.branches and passthrough(branch=module.schema.branches[address]),
                 decoded=decoded,
                 writer=writer,
                 embed=address in embeds,

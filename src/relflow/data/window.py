@@ -41,7 +41,7 @@ def trailing(*, observed: np.ndarray, offsets: np.ndarray) -> np.ndarray:
     return np.where((index >= 0) & (latest >= offsets[:-1]), offsets[1:] - 1 - latest, lengths)
 
 
-def present(children: pa.Array, *, leaf: Leaf) -> np.ndarray:
+def present(*, children: pa.Array, leaf: Leaf) -> np.ndarray:
     """Mark the rows in which a direct leaf child holds a value in any of its sources.
 
     Args:
@@ -63,9 +63,9 @@ def present(children: pa.Array, *, leaf: Leaf) -> np.ndarray:
 
 
 def future(
+    *,
     children: pa.Array,
     offsets: np.ndarray,
-    *,
     branch: Branch,
     rule: Selection,
     available: np.ndarray,
@@ -92,7 +92,7 @@ def future(
     leaves = {leaf.name: leaf for leaf in branch.fields if isinstance(leaf, Leaf)}
     observed = np.zeros(len(children), dtype=bool)
     for name in rule.only:
-        observed |= present(children, leaf=leaves[name])
+        observed |= present(children=children, leaf=leaves[name])
     counts = np.where(available, trailing(observed=observed, offsets=offsets), 0)
 
     excess = counts > rule.last
@@ -110,7 +110,7 @@ def future(
     np.add.at(starts, offsets[1:], -1)
     rows = np.cumsum(starts[:-1]) > 0
     for name in rule.known:
-        missing = rows & ~present(children, leaf=leaves[name])
+        missing = rows & ~present(children=children, leaf=leaves[name])
         if missing.any():
             row = int(np.flatnonzero(missing)[0])
             index = int(np.searchsorted(offsets[1:], row, side="right"))
@@ -123,9 +123,9 @@ def future(
 
 
 def reach(
+    *,
     children: pa.Array,
     offsets: np.ndarray,
-    *,
     branch: Branch,
     rule: Selection,
     strata: Strata,
@@ -156,5 +156,5 @@ def reach(
     if strata != Strata.predict or not last:
         counts = np.where(available, np.minimum(lengths, limit + last), 0)
         return counts, np.minimum(last, np.maximum(counts - 1, 0))
-    rows = future(children, offsets, branch=branch, rule=rule, available=available, owners=owners)
+    rows = future(children=children, offsets=offsets, branch=branch, rule=rule, available=available, owners=owners)
     return np.where(available, np.minimum(lengths, limit + rows), 0), rows

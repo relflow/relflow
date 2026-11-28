@@ -579,8 +579,8 @@ def descend(
             raise ValueError(f"branch overflow at dimension {axis} for {address}: capacity is {branch.length}")
 
         counts, final[parent_placement] = reach(
-            children,
-            list_offsets,
+            children=children,
+            offsets=list_offsets,
             branch=branch,
             rule=window,
             strata=strata,
@@ -925,7 +925,7 @@ def resolve(
         )
         for rule in selections(node)
         if active(rule, strata)
-        and (not rule.scoped or any(rule.covers(child.name) for child in node.fields))
+        and (not rule.scoped or any(rule.covers(name=child.name) for child in node.fields))
         and (rule.fields is None or (node.address, rule) in sampled)
     )
 
@@ -1074,7 +1074,7 @@ def coalesce(
             # Twigs shape their branch's geometry above; they are never coalesced as fields.
             if isinstance(child, Twig):
                 continue
-            scoped = (*inherited, *(decision for decision in owned if decision.rule.covers(child.name)))
+            scoped = (*inherited, *(decision for decision in owned if decision.rule.covers(name=child.name)))
             if getattr(child, "type", None) == "branch":
                 child = cast("Branch", child)
                 active = descendants.get(child.address, [])

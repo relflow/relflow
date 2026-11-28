@@ -256,7 +256,7 @@ class Schema(Node):
                     targets = tuple(
                         leaf.address
                         for child in node.fields
-                        if rule.covers(child.name)
+                        if rule.covers(name=child.name)
                         for leaf in PreOrderIter(child)
                         if isinstance(leaf, Leaf) and leaf.active
                     )

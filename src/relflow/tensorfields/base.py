@@ -303,7 +303,7 @@ class EmbedderBase(torch.nn.Module):
         else:
             payload = self.anchor.new_zeros((math.prod(shape), self.d_model))
             if torch.is_grad_enabled():
-                payload = payload + anchor(self)
+                payload = payload + anchor(module=self)
             restored = field.present.reshape(-1)
 
         return Parcel(
@@ -599,7 +599,7 @@ class DecoderBase(torch.nn.Module):
                 dtype=self.anchor.dtype,
             )
             if torch.is_grad_enabled():
-                pooled = pooled + anchor(self.pool)
+                pooled = pooled + anchor(module=self.pool)
         else:
             for parcel in parcels:
                 if parcel.payload.shape[0] != batch_size:

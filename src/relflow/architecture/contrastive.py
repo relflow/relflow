@@ -6,7 +6,7 @@ import torch.nn.functional as F
 __all__ = ["hierarchical"]
 
 
-def candidates(z: torch.Tensor, *, valid: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
+def candidates(*, z: torch.Tensor, valid: torch.Tensor, target: torch.Tensor) -> torch.Tensor:
     """Score every valid vector against the others in its group.
 
     Args:
@@ -26,7 +26,7 @@ def candidates(z: torch.Tensor, *, valid: torch.Tensor, target: torch.Tensor) ->
     return nll.view_as(valid) * valid
 
 
-def instance(first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+def instance(*, first: torch.Tensor, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
     """Contrast each row with the same row of the other view against other records.
 
     Args:
@@ -41,11 +41,11 @@ def instance(first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor
     z = torch.cat((first, second)).transpose(0, 1)
     valid = torch.cat((present, present)).transpose(0, 1)
     target = (torch.arange(2 * rows, device=z.device) + rows) % (2 * rows)
-    per_view = candidates(z, valid=valid, target=target).sum(dim=0)
+    per_view = candidates(z=z, valid=valid, target=target).sum(dim=0)
     return (per_view[:rows] + per_view[rows:]) / valid.sum().clamp_min(1)
 
 
-def temporal(first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+def temporal(*, first: torch.Tensor, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
     """Contrast each row with the same row of the other view against other rows of its record.
 
     Args:
@@ -60,11 +60,11 @@ def temporal(first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor
     z = torch.cat((first, second), dim=1)
     valid = torch.cat((present, present), dim=1)
     target = (torch.arange(2 * steps, device=z.device) + steps) % (2 * steps)
-    return candidates(z, valid=valid, target=target).sum(dim=1) / valid.sum().clamp_min(1)
+    return candidates(z=z, valid=valid, target=target).sum(dim=1) / valid.sum().clamp_min(1)
 
 
 def coarsen(
-    first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor
+    *, first: torch.Tensor, second: torch.Tensor, present: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Halve the time axis by max-pooling pairs of rows, ignoring absent rows.
 
@@ -78,15 +78,15 @@ def coarsen(
     """
     kept = torch.max_pool1d(present.unsqueeze(1).float(), kernel_size=2, ceil_mode=True).squeeze(1) > 0
 
-    def pool(values: torch.Tensor) -> torch.Tensor:
+    def pool(*, values: torch.Tensor) -> torch.Tensor:
         floor = values.masked_fill(~present.unsqueeze(-1), torch.finfo(values.dtype).min)
         pooled = torch.max_pool1d(floor.transpose(1, 2), kernel_size=2, ceil_mode=True).transpose(1, 2)
         return pooled.masked_fill(~kept.unsqueeze(-1), 0.0)
 
-    return pool(first), pool(second), kept
+    return pool(values=first), pool(values=second), kept
 
 
-def hierarchical(first: torch.Tensor, *, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+def hierarchical(*, first: torch.Tensor, second: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
     """Contrast two views of the same records at every time scale.
 
     Matching rows of the two views are positives. Rows of other records and
@@ -107,9 +107,10 @@ def hierarchical(first: torch.Tensor, *, second: torch.Tensor, present: torch.Te
         first, second = first.float(), second.float()
         while True:
             shares.append(
-                instance(first, second=second, present=present) + temporal(first, second=second, present=present)
+                instance(first=first, second=second, present=present)
+                + temporal(first=first, second=second, present=present)
             )
             if first.shape[1] == 1:
                 break
-            first, second, present = coarsen(first, second=second, present=present)
+            first, second, present = coarsen(first=first, second=second, present=present)
         return torch.stack(shares).mean(dim=0)

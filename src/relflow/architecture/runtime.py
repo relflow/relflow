@@ -84,7 +84,7 @@ class ExecutionPlan:
     sequenced: frozenset[Address]
 
 
-def row_branch(module: Model, address: Address) -> Address | None:
+def row_branch(*, module: Model, address: Address) -> Address | None:
     """Return the parent branch of a leaf when its decoder reads that branch row tokens."""
     parent = cast("Branch", module.schema.requests[address].parent)
     return parent.address if readouts[type(parent.grain)] is not None else None
@@ -98,14 +98,16 @@ def execution(module: Model) -> ExecutionPlan:
 
     requests = tuple(module.schema.active_requests)
     embeds = frozenset(module.schema.embed)
-    entries = objectives(module)
+    entries = objectives(module=module)
     decodes = frozenset(module.schema.decodes)
     selected = {entry.address for entry in entries} | decodes | embeds
     decoders = tuple(
         DecoderRoute(
             address=address,
-            heritage=() if row_branch(module, address) else tuple(module.schema.requests[address].heritage),
-            readout=row_branch(module, address),
+            heritage=()
+            if row_branch(module=module, address=address)
+            else tuple(module.schema.requests[address].heritage),
+            readout=row_branch(module=module, address=address),
             embed=address in embeds,
             decode=address in decodes,
         )
@@ -145,13 +147,13 @@ def participation(
     )
 
 
-def contrast_only(module: Model) -> bool:
+def contrast_only(*, module: Model) -> bool:
     """Tell whether the model has objectives and every one is a train-only contrast task."""
     entries = execution(module).objectives
     return bool(entries) and all(entry.address in module.schema.branches for entry in entries)
 
 
-def check_monitors(module: Model) -> None:
+def check_monitors(*, module: Model) -> None:
     """Reject a fit that watches the validation loss when only contrast objectives train.
 
     A contrast objective is scored on the train stratum alone, so ``loss/validate`` is never logged and a
@@ -163,7 +165,7 @@ def check_monitors(module: Model) -> None:
     Raises:
         ValueError: A callback monitors ``loss/validate`` although every objective is a contrast task.
     """
-    if not contrast_only(module):
+    if not contrast_only(module=module):
         return
     watching = [
         type(callback).__name__
@@ -353,7 +355,7 @@ def compute(
             if address in plan.embeds:
                 positions, spans, slots = (
                     sequence(processed[address], order=encoder.child_order)
-                    if output.passthrough(module.schema.branches[address])
+                    if output.passthrough(branch=module.schema.branches[address])
                     else (None, None, None)
                 )
                 predictions.append(
@@ -573,7 +575,7 @@ def step(
             compiled=compiled,
         )
 
-    if not participating and not contrast_only(module):
+    if not participating and not contrast_only(module=module):
         logger.bind(
             component="runtime",
             strata=strata.value,

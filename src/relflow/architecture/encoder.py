@@ -313,7 +313,7 @@ class BranchEncoder(torch.nn.Module):
         )
         self.n_outputs: int | None = None if self.pool is None else self.pool.n_context
 
-    def admit(self, parcels: list[Parcel]) -> list[Parcel]:
+    def admit(self, *, parcels: list[Parcel]) -> list[Parcel]:
         """Check that every parcel comes from a child and order them by field order.
 
         Args:
@@ -337,7 +337,7 @@ class BranchEncoder(torch.nn.Module):
         return sorted(parcels, key=lambda parcel: self.child_order[parcel.origin])
 
     def inform(
-        self, parcels: list[Parcel], *, context: list[Parcel] | None
+        self, *, parcels: list[Parcel], context: list[Parcel] | None
     ) -> tuple[list[Parcel], torch.Tensor | None]:
         """Add the projected parent record to every token of every parcel.
 
@@ -442,7 +442,7 @@ class BranchEncoder(torch.nn.Module):
         """
         if self.task is None or generator is None:
             return None
-        cut = crops(tokens, present=present, positions=positions, task=self.task, generator=generator)
+        cut = crops(tokens=tokens, present=present, positions=positions, task=self.task, generator=generator)
         # Dense attention over a crop without a live row returns NaN, so only live crops are mixed.
         indices = cut.present.any(dim=1).nonzero(as_tuple=False).reshape(-1)
         mixed = tokens.new_zeros(cut.tokens.shape)
@@ -455,9 +455,9 @@ class BranchEncoder(torch.nn.Module):
             )
             mixed = mixed.index_copy(0, indices, chosen.masked_fill(~live.unsqueeze(-1), 0.0).to(dtype=mixed.dtype))
         elif torch.is_grad_enabled():
-            mixed = mixed + anchor(self)
-        first, second, aligned = pairs(mixed, views=cut)
-        return hierarchical(first, second=second, present=aligned)
+            mixed = mixed + anchor(module=self)
+        first, second, aligned = pairs(mixed=mixed, views=cut)
+        return hierarchical(first=first, second=second, present=aligned)
 
     def reduce(
         self,
@@ -507,8 +507,8 @@ class BranchEncoder(torch.nn.Module):
         ``generator`` is set exactly on the train stratum and feeds the contrast task of the branch.
         """
 
-        parcels = self.admit(parcels)
-        parcels, conditioned = self.inform(parcels, context=context)
+        parcels = self.admit(parcels=parcels)
+        parcels, conditioned = self.inform(parcels=parcels, context=context)
         parcels = self.grain(self.contextualize(parcels))
         positions, spans, slots = sequence(parcels)
         positioned = self.indexed or any(parcel.positions is not None for parcel in parcels)
@@ -559,14 +559,14 @@ class BranchEncoder(torch.nn.Module):
             selected = encoded if complete else encoded.index_select(0, indices)
             selected_present = present.index_select(0, indices)
 
-            def take(value: torch.Tensor | None) -> torch.Tensor | None:
+            def take(*, value: torch.Tensor | None) -> torch.Tensor | None:
                 """Keep the live records of an optional per-record tensor."""
                 return value if value is None or complete else value.index_select(0, indices)
 
-            selected_positions = cast(torch.Tensor, take(flat_positions))
+            selected_positions = cast(torch.Tensor, take(value=flat_positions))
             selected = selected.masked_fill(~selected_present.unsqueeze(-1), 0.0)
             evidence = selected
-            selected_context = take(conditioned)
+            selected_context = take(value=conditioned)
 
             selected = self.mix(
                 selected,
@@ -601,7 +601,7 @@ class BranchEncoder(torch.nn.Module):
                 reduced = reduced.index_copy(0, indices, selected_output)
                 reduced_present = reduced_present.index_copy(0, indices, selected_output_present)
             elif torch.is_grad_enabled():
-                reduced = reduced + anchor(self)
+                reduced = reduced + anchor(module=self)
 
         reduced = reduced.reshape(N, *dims, output_width, C)
         reduced_present = reduced_present.reshape(N, *dims, output_width)

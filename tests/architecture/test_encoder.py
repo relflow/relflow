@@ -520,7 +520,7 @@ def test_admit_orders_parcels_by_field_order_and_rejects_strangers():
         destination=rf.Address("items"),
         batch_size=1,
     )
-    assert encoder.admit([category]) == [category]
+    assert encoder.admit(parcels=[category]) == [category]
     stranger = Parcel(
         payload=torch.zeros(1, 2, 16),
         present=torch.ones(1, 2, dtype=torch.bool),
@@ -529,7 +529,7 @@ def test_admit_orders_parcels_by_field_order_and_rejects_strangers():
         batch_size=1,
     )
     with pytest.raises(ValueError, match="non-child address"):
-        encoder.admit([category, stranger])
+        encoder.admit(parcels=[category, stranger])
 
 
 def test_mix_without_sequence_layers_returns_its_inputs():

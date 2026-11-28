@@ -5,7 +5,7 @@ import torch
 __all__ = ["anchor"]
 
 
-def anchor(module: torch.nn.Module) -> torch.Tensor | int:
+def anchor(*, module: torch.nn.Module) -> torch.Tensor | int:
     """Return a zero scalar that depends on every parameter of ``module``.
 
     A batch with no live token still has to backpropagate through the same parameters

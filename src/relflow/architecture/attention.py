@@ -125,7 +125,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             if key.shape[1] == 0:
                 output = query.new_zeros(query.shape)
                 if torch.is_grad_enabled():
-                    output = output + anchor(self)
+                    output = output + anchor(module=self)
                 return output
 
             # Give an empty row one safe placeholder key for SDPA, then erase its

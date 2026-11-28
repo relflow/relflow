@@ -168,7 +168,7 @@ class LearnedQueryCrossAttention(Pool):
         if not indices.numel():
             pooled = memory.new_zeros(shape)
             if torch.is_grad_enabled():
-                pooled = pooled + anchor(self)
+                pooled = pooled + anchor(module=self)
             return pooled
 
         complete = indices.numel() == N

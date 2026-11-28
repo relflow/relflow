@@ -50,8 +50,8 @@ def draws(*, seed: int, epoch: int, ordinal: int, address: Address, device: torc
 
 
 def crops(
-    tokens: torch.Tensor,
     *,
+    tokens: torch.Tensor,
     present: torch.Tensor,
     positions: torch.Tensor | None,
     task: Contrast,
@@ -88,19 +88,19 @@ def crops(
 
     source = torch.arange(rows, device=device).repeat(2).unsqueeze(1)
 
-    def take(values: torch.Tensor) -> torch.Tensor:
+    def take(*, values: torch.Tensor) -> torch.Tensor:
         return values[source, index]
 
     hidden = torch.rand(index.shape, generator=generator, device=device) < task.mask
     return Views(
-        tokens=take(tokens).masked_fill(hidden.unsqueeze(-1), 0.0),
-        present=take(present) & inside,
-        positions=None if positions is None else take(positions),
+        tokens=take(values=tokens).masked_fill(hidden.unsqueeze(-1), 0.0),
+        present=take(values=present) & inside,
+        positions=None if positions is None else take(values=positions),
         shift=shift,
     )
 
 
-def pairs(mixed: torch.Tensor, *, views: Views) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def pairs(*, mixed: torch.Tensor, views: Views) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Align the two crops on the same source row.
 
     Args:

@@ -203,5 +203,5 @@ def unpack(
         return output.reshape(-1, inputs.shape[-1]).index_copy(0, packing.indices, values).reshape(inputs.shape)
     if torch.is_grad_enabled():
         for layer in layers:
-            output = output + anchor(layer)
+            output = output + anchor(module=layer)
     return output
