@@ -79,7 +79,7 @@ def test_placement_rejects_a_leaf_and_the_model_root():
 
 def test_branch_needs_the_steps_grain():
     with pytest.raises(ValueError, match="branch '/history'.*grain=rf.Steps\\(\\)"):
-        model(task=rf.contrast(), grain=rf.Leaves())
+        model(task=rf.contrast(), grain=rf.Cells())
 
 
 def test_a_branch_declares_one_contrast():

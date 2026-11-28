@@ -63,7 +63,7 @@ def causal_stack(*, steps_grain: bool) -> TransformerMixer:
         events=rf.Branch(
             length=4,
             n_layers=3,
-            grain=rf.Steps() if steps_grain else rf.Leaves(),
+            grain=rf.Steps() if steps_grain else rf.Cells(),
             direction=rf.Direction.causal,
             a=rf.Number,
         ),

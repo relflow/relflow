@@ -26,7 +26,7 @@ model = rf.Model(
 
 | Option | `Branch(...)` | `Branch.chronological(...)` |
 | --- | --- | --- |
-| `grain` | `rf.Leaves()` | `rf.Steps()` |
+| `grain` | `rf.Cells()` | `rf.Steps()` |
 | `mixer` | `rf.Transformer()` | `rf.Conv()` |
 | `direction` | `rf.Direction.bidirectional` | `rf.Direction.causal` |
 | `overflow` | `"head"` when `length` is set | `"tail"` when `length` is set: keep the latest rows |
@@ -41,7 +41,7 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 
 | Option | Value | Effect |
 | --- | --- | --- |
-| `grain` | `rf.Leaves()` | One token per leaf of every row. |
+| `grain` | `rf.Cells()` | One token per leaf of every row. |
 | `grain` | `rf.Steps()` | One token per row. A learned query pools the leaves of the row. |
 | `mixer` | `rf.Transformer()` | Rotary self-attention layers. |
 | `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
@@ -60,7 +60,7 @@ rows = rf.Branch(
 )
 ```
 
-For 336 rows and 7 channels, `Leaves` gives the sequence mixer 2352 tokens and
+For 336 rows and 7 channels, `Cells` gives the sequence mixer 2352 tokens and
 `Steps` gives 336. Attention cost grows with the square of that width.
 
 - `rf.Conv()` requires `grain=rf.Steps()`. `Conv` pads only the past when the
@@ -105,7 +105,7 @@ rows = rf.Branch.chronological(length=336, reduction=None, embed=True, HUFL=rf.N
 
 Prediction then writes one representation per row: `path` names the branch,
 `parents` ends with the row ordinal, and `output_index` is `0`. With the causal
-direction, the vector of row `t` depends on rows up to `t` only. A `Leaves`
+direction, the vector of row `t` depends on rows up to `t` only. A `Cells`
 branch keeps one representation per token. See
 [Embeddings](/advanced/embeddings/).
 

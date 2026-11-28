@@ -14,7 +14,7 @@ from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
 from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
-from relflow.structs.grain import GrainConfig, Leaves, Steps
+from relflow.structs.grain import Cells, GrainConfig, Steps
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -76,7 +76,7 @@ def step_width(widths: list[int | None]) -> int | None:
 
 # Tokens a row of a branch contributes, by grain; the encoder reads the same table so widths never disagree.
 ROW_WIDTHS: Mapping[type, Callable[[list[int | None]], int | None]] = MappingProxyType(
-    {Leaves: leaf_width, Steps: step_width}
+    {Cells: leaf_width, Steps: step_width}
 )
 
 

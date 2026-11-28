@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any, Protocol, override
 import torch
 
 from relflow.architecture.pool import LearnedQueryCrossAttention
-from relflow.structs.grain import Leaves, Steps
+from relflow.structs.grain import Cells, Steps
 from relflow.structs.packages import Parcel
 
 if TYPE_CHECKING:
@@ -44,11 +44,11 @@ def keep(parcels: list[Parcel]) -> list[Parcel]:
     return parcels
 
 
-def leaves(grain: Leaves, *, branch: Branch, schema: Schema) -> Grain:
-    """Build the leaves grain, which has no weights and so is a plain function.
+def cells(grain: Cells, *, branch: Branch, schema: Schema) -> Grain:
+    """Build the cells grain, which has no weights and so is a plain function.
 
     Args:
-        grain: The leaves setting.
+        grain: The cells setting.
         branch: Branch that owns the sequence.
         schema: Schema that owns the branch.
 
@@ -73,7 +73,7 @@ def extents(parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
     first = parcels[0]
     shape = tuple(first.payload.shape[:-2])
     declared = next((parcel.widths for parcel in parcels if parcel.widths is not None), None)
-    # Leaves hold one token per item, so the narrowest undeclared parcel sets the item count.
+    # Cells hold one token per item, so the narrowest undeclared parcel sets the item count.
     items = declared.shape[-1] if declared is not None else min(parcel.payload.shape[-2] for parcel in parcels)
     widths: list[torch.Tensor] = []
     for parcel in parcels:
@@ -224,16 +224,16 @@ class RowReadout(torch.nn.Module):
 
 
 # The decoder pool of a leaf by the grain of its parent branch; ``None`` keeps the leaf pooling.
-readouts: Mapping[type, type[RowReadout] | None] = MappingProxyType({Leaves: None, Steps: RowReadout})
+readouts: Mapping[type, type[RowReadout] | None] = MappingProxyType({Cells: None, Steps: RowReadout})
 
-grains: Mapping[type, GrainBuilder[Any]] = MappingProxyType({Leaves: leaves, Steps: steps})
+grains: Mapping[type, GrainBuilder[Any]] = MappingProxyType({Cells: cells, Steps: steps})
 
 __all__ = [
     "Grain",
     "GrainBuilder",
     "RowReadout",
     "StepStage",
-    "leaves",
+    "cells",
     "extents",
     "grains",
     "keep",

@@ -201,7 +201,7 @@ model = rf.Model(
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
 - `Branch(grain=, mixer=, direction=)` choose the sequence of a child branch:
-  `rf.Leaves()` (default) keeps a token per row-field cell and `rf.Steps()` one
+  `rf.Cells()` (default) keeps a token per row-field cell and `rf.Steps()` one
   per row; `rf.Transformer()` (default) or `rf.Conv(n_blocks=6)`, which needs
   `Steps` and reads row order, not `Index`; `rf.Direction.bidirectional`
   (default) or `causal`, rejected on the root. `Branch.chronological(length=...)`

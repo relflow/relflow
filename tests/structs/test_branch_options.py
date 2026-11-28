@@ -7,7 +7,7 @@ from relflow.structs.enums import Overflow
 
 def test_branch_defaults_keep_coordinates_transformer_and_bidirectional():
     branch = rf.Branch(length=4, value=rf.Number)
-    assert branch.grain == rf.Leaves()
+    assert branch.grain == rf.Cells()
     assert branch.mixer == rf.Transformer()
     assert branch.direction is rf.Direction.bidirectional
 
@@ -52,7 +52,7 @@ def test_direction_is_rejected_on_the_model_root():
 def test_option_named_children_go_through_fields():
     branch = rf.Branch(length=2, fields={"grain": rf.Category, "direction": rf.Number})
     assert [field.name for field in branch.fields] == ["grain", "direction"]
-    assert branch.grain == rf.Leaves()
+    assert branch.grain == rf.Cells()
 
 
 def test_chronological_fills_defaults():
@@ -77,4 +77,4 @@ def test_chronological_explicit_options_win():
 
 def test_chronological_rejects_conv_with_coordinates():
     with pytest.raises(ValueError, match="mixer=Conv.*requires grain=Steps"):
-        rf.Branch.chronological(length=8, grain=rf.Leaves(), value=rf.Number)
+        rf.Branch.chronological(length=8, grain=rf.Cells(), value=rf.Number)

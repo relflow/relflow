@@ -69,7 +69,7 @@ from relflow.structs.experiment import (
     predicate,
     where,
 )
-from relflow.structs.grain import Leaves, Steps
+from relflow.structs.grain import Cells, Steps
 from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.reduction import Attention, Mean, ReductionConfig
 from relflow.structs.structure import Branch
@@ -181,7 +181,7 @@ __all__ = [
     "Index",
     "Jitter",
     "Leaf",
-    "Leaves",
+    "Cells",
     "Metric",
     "Task",
     "Reconstruction",

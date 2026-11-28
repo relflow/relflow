@@ -6,18 +6,18 @@ from typing import Annotated, Literal, TypeAlias
 
 import pydantic
 
-__all__ = ["Leaves", "GrainConfig", "Steps"]
+__all__ = ["Cells", "GrainConfig", "Steps"]
 
 
-class Leaves(pydantic.BaseModel):
-    """Keep one sequence token for every leaf of every row.
+class Cells(pydantic.BaseModel):
+    """Keep one sequence token for every cell: one leaf of one row.
 
     This is the standard grain and the default of ``Branch(grain=...)``.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", frozen=True)
 
-    type: Literal["leaves"] = "leaves"
+    type: Literal["cells"] = "cells"
 
 
 class Steps(pydantic.BaseModel):
@@ -34,4 +34,4 @@ class Steps(pydantic.BaseModel):
     type: Literal["steps"] = "steps"
 
 
-GrainConfig: TypeAlias = Annotated[Leaves | Steps, pydantic.Field(discriminator="type")]
+GrainConfig: TypeAlias = Annotated[Cells | Steps, pydantic.Field(discriminator="type")]

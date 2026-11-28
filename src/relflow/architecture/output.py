@@ -15,7 +15,7 @@ import torch
 
 from relflow.data.arrow import Geometry, Retain, retention
 from relflow.structs.enums import TensorKey, Tokens
-from relflow.structs.grain import Leaves, Steps
+from relflow.structs.grain import Cells, Steps
 from relflow.structs.packages import Prediction
 from relflow.structs.tree import Address, Node
 from relflow.tensorfields.base import TENSORFIELDS, Write
@@ -43,7 +43,7 @@ RESERVED = frozenset({TensorKey.state.name, TensorKey.inferred.name})
 LIST_MAX = np.iinfo(np.int32).max
 
 # Whether an unreduced branch writes one coordinate per token or one per row.
-TOKENWISE: Mapping[type, bool] = MappingProxyType({Leaves: True, Steps: False})
+TOKENWISE: Mapping[type, bool] = MappingProxyType({Cells: True, Steps: False})
 
 
 def passthrough(branch: Branch) -> bool:

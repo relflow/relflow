@@ -11,7 +11,7 @@ import pydantic
 
 from relflow.structs import declaration
 from relflow.structs.enums import AttentionInput, AttentionMode, Direction, Overflow, OverflowInput
-from relflow.structs.grain import GrainConfig, Leaves, Steps
+from relflow.structs.grain import Cells, GrainConfig, Steps
 from relflow.structs.mixer import Conv, MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.tasks import Contrast, Names, TaskInput, selection
@@ -29,7 +29,7 @@ OMITTED = object()
 # Options left at these values are omitted from dumps, so a plain branch keeps
 # the schema, YAML and checkpoint text it had before the options existed.
 IMPLICIT: Mapping[str, object] = MappingProxyType(
-    {"grain": Leaves(), "mixer": Transformer(), "direction": Direction.bidirectional}
+    {"grain": Cells(), "mixer": Transformer(), "direction": Direction.bidirectional}
 )
 
 
@@ -77,7 +77,7 @@ class Branch(Field, metaclass=BranchMeta):
     compute. Use finite branch lengths and enforce request-size limits before
     parsing public requests. Batch size alone does not bound nested collections.
 
-    ``grain`` chooses what one sequence token stands for: ``rf.Leaves()`` keeps a
+    ``grain`` chooses what one sequence token stands for: ``rf.Cells()`` keeps a
     token per leaf of every row and ``rf.Steps()`` pools each row to one token.
     ``mixer`` chooses how the sequence mixes: ``rf.Transformer()`` or
     ``rf.Conv()``, which needs ``grain=rf.Steps()``. ``direction`` sets which
@@ -108,7 +108,7 @@ class Branch(Field, metaclass=BranchMeta):
     overflow: Overflow | None = None
     n_layers: Annotated[int, pydantic.Field(gt=0, default=1)] = 1
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
-    grain: GrainConfig = pydantic.Field(default_factory=Leaves)
+    grain: GrainConfig = pydantic.Field(default_factory=Cells)
     mixer: MixerConfig = pydantic.Field(default_factory=Transformer)
     direction: Direction = Direction.bidirectional
     ignore: Names = ()
