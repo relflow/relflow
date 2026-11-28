@@ -11,8 +11,12 @@ from relflow.architecture.packed import Packed, attend
 from relflow.architecture.rotary import RotaryEmbedding
 from relflow.structs.enums import Direction
 
+# Keyword arguments of SDPA by direction; a plain lower triangle is built by the kernel itself.
+# A plain dict, because the compiler cannot trace a read-only mapping with enum keys.
+kernel: dict[Direction, dict[str, bool]] = {Direction.bidirectional: {}, Direction.causal: {"is_causal": True}}
 
-def visible(allowed: torch.Tensor, *, padding: torch.Tensor | None) -> torch.Tensor:
+
+def visible(*, allowed: torch.Tensor, padding: torch.Tensor | None) -> torch.Tensor:
     """Combine a ``(B, L, L)`` visibility mask with key padding ``(B, 1, 1, L)``.
 
     A query with no visible key attends to itself: its zero-filled key keeps SDPA
@@ -23,7 +27,7 @@ def visible(allowed: torch.Tensor, *, padding: torch.Tensor | None) -> torch.Ten
     return mask | (~mask.any(dim=-1, keepdim=True) & torch.eye(size, dtype=torch.bool, device=mask.device))
 
 
-def merge(allowed: torch.Tensor, *, present: torch.Tensor) -> torch.Tensor:
+def merge(*, allowed: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
     """Build the ``(B, 1, L, L)`` attention mask of ``allowed`` and token presence once for every layer.
 
     Args:
@@ -35,7 +39,7 @@ def merge(allowed: torch.Tensor, *, present: torch.Tensor) -> torch.Tensor:
     """
     live = present.clone()
     live[:, 0] |= ~present.any(dim=1)
-    return visible(allowed, padding=live[:, None, None, :])
+    return visible(allowed=allowed, padding=live[:, None, None, :])
 
 
 class RotaryMultiheadAttention(torch.nn.Module):
@@ -151,7 +155,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             attn_mask=attn_mask,
             dropout_p=self.dropout_p if self.training else 0.0,
             enable_gqa=self.n_kv_heads != self.nhead,
-            **({"is_causal": True} if direction is Direction.causal else {}),
+            **kernel[direction],
         )
         context = context.transpose(1, 2).reshape(query.shape[0], query.shape[1], self.d_model)
 

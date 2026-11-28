@@ -412,7 +412,8 @@ class DecoderBase(torch.nn.Module):
 
         # A leaf under a row-token grain reads its own row, so no sibling conditions it.
         readout = readouts[type(cast("Branch", request.parent).grain)]
-        if readout is not None:
+        self.row_readout = readout is not None
+        if self.row_readout:
             self.context_addresses = ()
         self.aligned_addresses = frozenset(item for item in self.context_addresses if aligns(item))
 
@@ -428,7 +429,7 @@ class DecoderBase(torch.nn.Module):
         )
         self.pool: LearnedQueryCrossAttention | MeanPool | RowReadout
         match request.pooling:
-            case _ if readout is not None:
+            case _ if readout:
                 self.pool = readout()
             case "query":
                 self.pool = LearnedQueryCrossAttention(
@@ -625,7 +626,7 @@ class DecoderBase(torch.nn.Module):
             memory_positions = []
             offset = torch.zeros(batch_size, dtype=torch.int64, device=device)
             # A row readout hands each target its own row token, so memory has no positions to rank.
-            for parcel in () if isinstance(self.pool, RowReadout) else parcels:
+            for parcel in () if self.row_readout else parcels:
                 size = math.prod(parcel.present.shape[1:])
                 if parcel.positions is None or parcel.spans is None:
                     ranks = torch.arange(size, device=device).expand(batch_size, size)
@@ -649,7 +650,9 @@ class DecoderBase(torch.nn.Module):
                     )
                 memory_positions.append(ranks + offset.unsqueeze(-1))
                 offset = offset + span
-            memory_positions = torch.cat(memory_positions, dim=1) if memory_positions else None
+            memory_positions = (
+                torch.cat(memory_positions, dim=1) if memory_positions else torch.zeros_like(present, dtype=torch.int64)
+            )
             context = (
                 self.context(contexts or (), batch_size=batch_size, n_context=original_count)
                 if selected_indices is None
@@ -660,7 +663,7 @@ class DecoderBase(torch.nn.Module):
             if selected_rows is not None:
                 stacked = stacked.index_select(0, selected_rows)
                 present = present.index_select(0, selected_rows)
-                memory_positions = None if memory_positions is None else memory_positions.index_select(0, selected_rows)
+                memory_positions = memory_positions.index_select(0, selected_rows)
                 positions = positions.index_select(0, selected_rows)
                 if queries is not None:
                     queries = queries.index_select(0, selected_rows)
@@ -677,13 +680,13 @@ class DecoderBase(torch.nn.Module):
                 )
             else:
                 pooled = self.pool(stacked, present=present)
-                if pooled.shape[1] != count and isinstance(self.pool, RowReadout):
+                if self.row_readout and pooled.shape[1] != count:
                     message = (
                         f"decoder '{self.address}' reads {pooled.shape[1]} row tokens for {count} target coordinates; "
                         "its branch must hold one row token per target row"
                     )
                     raise ValueError(message)
-                if count != self.n_context:
+                if count != self.n_context and not self.row_readout:
                     pooled = pooled[:, :1].expand(decoded_rows, count, self.d_model)
             if context is not None:
                 pooled = pooled + context * 0.0

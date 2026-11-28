@@ -14,7 +14,7 @@ from relflow.architecture.convolution import ConvMixer
 from relflow.architecture.direction import Rule, bidirectional
 from relflow.architecture.packed import Packed
 from relflow.structs.enums import Direction
-from relflow.structs.grain import Steps
+from relflow.structs.grain import Cells, Steps
 from relflow.structs.mixer import Conv, Transformer
 
 if TYPE_CHECKING:
@@ -57,8 +57,8 @@ class TransformerMixer(torch.nn.ModuleList):
 
     Attributes:
         rule: Direction rule fixed when the branch is built.
-        fastpath: ``Direction.causal`` when the rule on one token per row is a plain lower triangle, which
-            SDPA builds itself; ``Direction.bidirectional`` otherwise.
+        fastpath: Attention keywords that replace the rule mask when it is a plain lower triangle, which
+            SDPA builds itself; empty otherwise.
     """
 
     def __init__(
@@ -66,11 +66,11 @@ class TransformerMixer(torch.nn.ModuleList):
         layers: Iterable[torch.nn.Module] = (),
         *,
         rule: Rule = bidirectional,
-        fastpath: Direction = Direction.bidirectional,
+        fastpath: Mapping[str, Any] = MappingProxyType({}),
     ) -> None:
         super().__init__(layers)
         self.rule = rule
-        self.fastpath = fastpath
+        self.fastpath = dict(fastpath)
 
     @override
     def forward(
@@ -98,13 +98,13 @@ class TransformerMixer(torch.nn.ModuleList):
         """
         extra: dict[str, Any] = {}
         # Padding-free rows need no explicit mask; the check is one host sync per forward.
-        if packing is None and self.fastpath is Direction.causal and (present is None or bool(present.all())):
-            present, extra = None, {"direction": Direction.causal}
+        if packing is None and self.fastpath and (present is None or bool(present.all())):
+            present, extra = None, dict(self.fastpath)
         elif packing is None:
             allowed = self.rule(steps=steps)
             live = torch.ones(tokens.shape[:2], dtype=torch.bool, device=tokens.device) if present is None else present
             # Built once here: every layer would otherwise rebuild the same (rows, L, L) mask.
-            extra = {} if allowed is None else {"mask": merge(allowed, present=live)}
+            extra = {} if allowed is None else {"mask": merge(allowed=allowed, present=live)}
         for layer in cast("Iterable[RotaryTransformerEncoderLayer]", self):
             # Layers see the keywords only when they apply, so replaced layers keep their arity.
             apply = partial(layer, **extra) if extra else layer
@@ -115,6 +115,19 @@ class TransformerMixer(torch.nn.ModuleList):
             else:
                 tokens = apply(tokens, present=present)
         return tokens
+
+
+# Attention keywords a transformer passes instead of a mask, by grain and direction. Only one token per row
+# lines up with step order, so only the steps grain can skip the mask.
+fastpaths: Mapping[type, Mapping[Direction, Mapping[str, Any]]] = MappingProxyType(
+    {
+        Cells: MappingProxyType({Direction.bidirectional: {}, Direction.causal: {}}),
+        Steps: MappingProxyType({Direction.bidirectional: {}, Direction.causal: {"direction": Direction.causal}}),
+    }
+)
+
+# Whether the compiler and packing may treat a mixer as a stack of rotary layers.
+packable: Mapping[type, bool] = MappingProxyType({Transformer: True, Conv: False})
 
 
 def transformer(mixer: Transformer, *, branch: Branch, schema: Schema, dropout: float, rule: Rule) -> TransformerMixer:
@@ -148,7 +161,7 @@ def transformer(mixer: Transformer, *, branch: Branch, schema: Schema, dropout: 
     return TransformerMixer(
         layers,
         rule=rule,
-        fastpath=branch.direction if isinstance(branch.grain, Steps) else Direction.bidirectional,
+        fastpath=fastpaths[type(branch.grain)][branch.direction],
     )
 
 
@@ -170,4 +183,4 @@ def conv(mixer: Conv, *, branch: Branch, schema: Schema, dropout: float, rule: R
 
 mixers: Mapping[type, MixerBuilder[Any]] = MappingProxyType({Transformer: transformer, Conv: conv})
 
-__all__ = ["Mixer", "MixerBuilder", "TransformerMixer", "conv", "mixers", "transformer"]
+__all__ = ["Mixer", "MixerBuilder", "TransformerMixer", "conv", "fastpaths", "mixers", "packable", "transformer"]

@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from collections.abc import Iterable
 from functools import partial
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from tensordict import TensorDict
@@ -14,7 +14,7 @@ from relflow.architecture.blocks import feed_forward, norm
 from relflow.architecture.contrastive import hierarchical
 from relflow.architecture.direction import rules, stepped
 from relflow.architecture.grain import extents, grains
-from relflow.architecture.mixers import TransformerMixer, mixers
+from relflow.architecture.mixers import mixers, packable
 from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customized, pack, unpack
 from relflow.architecture.reducers import Reducer, reducers
 from relflow.architecture.views import crops, pairs
@@ -65,7 +65,7 @@ def sequence(
     first = parcels[0]
     device = first.payload.device
     shape = tuple(first.payload.shape[:-2])
-    items, widths = extents(parcels)
+    items, widths = extents(parcels=parcels)
     stride = torch.stack(widths).sum(dim=0)
     start = stride.cumsum(dim=-1) - stride
     lead = torch.zeros_like(stride)
@@ -85,27 +85,31 @@ def sequence(
     return torch.cat(positions, dim=-1), spans, torch.cat(slots, dim=-1)
 
 
-def stepwise(parcels: list[Parcel], *, order: dict[Address, int] | None = None) -> torch.Tensor:
+def stepwise(*, parcels: list[Parcel]) -> torch.Tensor:
     """Number each token by the row of its item, in the token order of ``sequence``.
+
+    Every parcel lays its tokens out item by item with an equal count per item, as ``spread`` reads them,
+    so the row of a token follows the physical layout even where a declared width says an item is empty.
 
     Args:
         parcels: Parcels of one branch instance grid.
-        order: Field order by origin, as for ``sequence``.
 
     Returns:
-        An int64 tensor of shape ``(*instance dims, L)``; padding tokens take the last row.
+        An int64 tensor of shape ``(*instance dims, L)``.
     """
-    if order is not None:
-        parcels = sorted(parcels, key=lambda parcel: order[parcel.origin])
-    _, widths = extents(parcels)
-    steps = []
-    for parcel, width in zip(parcels, widths, strict=True):
-        count = parcel.payload.shape[-2]
-        tokens = torch.arange(count, device=width.device).expand(*width.shape[:-1], count).contiguous()
-        row = torch.searchsorted(width.cumsum(dim=-1).contiguous(), tokens, right=True)
-        # Padding tokens lie past the last item and would index beyond the rows; they join the last row.
-        steps.append(row.clamp_max(max(width.shape[-1] - 1, 0)))
-    return torch.cat(steps, dim=-1)
+    items, _ = extents(parcels=parcels)
+    first = parcels[0]
+    shape = tuple(first.payload.shape[:-2])
+    rows = torch.arange(items, device=first.payload.device)
+    return torch.cat(
+        [
+            rows.repeat_interleave(parcel.payload.shape[-2] // items if items else 0).expand(
+                *shape, parcel.payload.shape[-2]
+            )
+            for parcel in parcels
+        ],
+        dim=-1,
+    )
 
 
 def spread(parcels: list[Parcel], positions: torch.Tensor) -> torch.Tensor:
@@ -238,6 +242,7 @@ class BranchEncoder(torch.nn.Module):
         self.destination: Address = cast(Node, branch.parent).address
 
         attention = branch.attention
+        self.packable = packable[type(branch.mixer)]
         self.encoder = mixers[type(branch.mixer)](
             branch.mixer, branch=branch, schema=schema, dropout=dropout, rule=rules[branch.direction]
         )
@@ -323,7 +328,7 @@ class BranchEncoder(torch.nn.Module):
         # Causal rows need the row of every token to decide what each one sees.
         self.stepped = stepped[branch.direction]
         self.task = branch.contrast
-        self.grain = grains[type(branch.grain)](branch.grain, branch=branch, schema=schema)
+        self.grain = grains[type(branch.grain)](branch.grain, branch=branch, schema=schema, dropout=dropout)
 
         self.reduction = branch.reduction
         # An unbounded visible width leaves the lanes to the capacity observed while training.
@@ -417,35 +422,33 @@ class BranchEncoder(torch.nn.Module):
         """
         from relflow.architecture.compiler import canonical
 
-        prepared = type(self.encoder) is TransformerMixer and bool(self.encoder) and not customized(self.encoder)
+        # A packable mixer is a stack of layers by construction of the table, so iterating it is safe.
+        prepared = (
+            self.packable and bool(self.encoder) and not customized(cast(Iterable[torch.nn.Module], self.encoder))
+        )
         full = prepared and bool(present.all())
         # Plain branches keep the exact compute call forms they had before rows could be causal.
         compute = self.compute if steps is None else partial(self.compute, steps=steps)
         if prepared and not full:
             values, packing = pack(selected, present, positions, steps=steps)
             values = compute(values, present, packing=packing)
-            selected = unpack(
+            return unpack(
                 values,
                 packing,
                 selected,
                 present,
                 cast(Iterable[RotaryTransformerEncoderLayer], self.encoder),
             )
-        else:
-            # FlashAttention uses a CUDA grid dimension for sequence batches.
-            unmasked = (
-                full
-                and type(self.encoder) is TransformerMixer
-                and selected.is_cuda
-                and selected.shape[0] <= SDPA_BATCH_MAX
-                and type(self) is BranchEncoder
-                and canonical(self, self.compute)
-            )
-            if positions is not None:
-                selected = compute(selected, None if unmasked else present, positions=positions)
-            else:
-                selected = compute(selected, None if unmasked else present)
-        return selected
+        # FlashAttention uses a CUDA grid dimension for sequence batches.
+        unmasked = (
+            full
+            and selected.is_cuda
+            and selected.shape[0] <= SDPA_BATCH_MAX
+            and type(self) is BranchEncoder
+            and canonical(self, self.compute)
+        )
+        extra: dict[str, Any] = {} if positions is None else {"positions": positions}
+        return compute(selected, None if unmasked else present, **extra)
 
     def contrast(
         self, tokens: torch.Tensor, *, present: torch.Tensor, positions: torch.Tensor | None
@@ -534,7 +537,7 @@ class BranchEncoder(torch.nn.Module):
         parcels, conditioned = self.inform(parcels, context=context)
         parcels = self.grain(self.contextualize(parcels))
         positions, spans, slots = sequence(parcels)
-        steps = stepwise(parcels) if self.stepped else None
+        steps = stepwise(parcels=parcels) if self.stepped else None
         positioned = self.indexed or any(parcel.positions is not None for parcel in parcels)
         # Index positions steer only this branch's attention and pool; routed
         # sequences keep structural positions for their parent and decoders.
@@ -582,15 +585,16 @@ class BranchEncoder(torch.nn.Module):
         if count:
             selected = encoded if complete else encoded.index_select(0, indices)
             selected_present = present.index_select(0, indices)
-            selected_positions = flat_positions if complete else flat_positions.index_select(0, indices)
-            selected_steps = (
-                None if flat_steps is None else flat_steps if complete else flat_steps.index_select(0, indices)
-            )
+
+            def take(value: torch.Tensor | None) -> torch.Tensor | None:
+                """Keep the live records of an optional per-record tensor."""
+                return value if value is None or complete else value.index_select(0, indices)
+
+            selected_positions = cast(torch.Tensor, take(flat_positions))
+            selected_steps = take(flat_steps)
             selected = selected.masked_fill(~selected_present.unsqueeze(-1), 0.0)
             evidence = selected
-            selected_context = (
-                None if conditioned is None else conditioned if complete else conditioned.index_select(0, indices)
-            )
+            selected_context = take(conditioned)
 
             selected = self.mix(
                 selected,

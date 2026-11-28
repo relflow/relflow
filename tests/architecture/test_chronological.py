@@ -240,3 +240,56 @@ def test_causal_rows_stay_causal_when_records_have_different_lengths(mixer):
     first, second = rows([BASE[0], short]), rows([CHANGED[0], short])
     assert first[0][:4] == second[0][:4] and first[0][4:] != second[0][4:]
     assert first[1] == second[1]
+
+
+def test_row_readout_keeps_each_row_token_when_the_batch_is_narrower_than_the_cap():
+    seed_everything(0, workers=True)
+    branch = rf.Branch(
+        length=8,
+        reduction=None,
+        grain=rf.Steps(),
+        direction=rf.Direction.causal,
+        a=rf.Number,
+        y=rf.Number(predict=True),
+    )
+    model = rf.Model(d_model=16, n_layers=1, n_heads=2, ett=branch).eval()
+    rows = [[{"a": float(i + j), "y": None} for j in range(size)] for i, size in enumerate([3, 5, 6, 2])]
+    schema = pl.List(pl.Struct({"a": pl.Float64, "y": pl.Float64}))
+    records = model.predict(pl.DataFrame({"ett": rows}, schema={"ett": schema}))["predictions"].struct.field("ett")
+    contents = [row["y"]["content"] for row in records.to_list()[2]]
+    assert len(set(contents)) == len(contents)
+
+
+def test_causal_rows_ignore_later_rows_around_a_null_parent_item():
+    seed_everything(0, workers=True)
+    child = rf.Branch(length=2, reduction=rf.Mean(), b=rf.Number)
+    parent = rf.Branch(length=3, reduction=None, embed=True, direction=rf.Direction.causal, a=rf.Number, sub=child)
+    model = rf.Model(d_model=16, n_layers=1, n_heads=2, ev=parent).eval()
+    schema = pl.List(pl.Struct({"a": pl.Float64, "sub": pl.List(pl.Struct({"b": pl.Float64}))}))
+
+    def tokens(last: float) -> list[list[float]]:
+        events = [{"a": 0.5, "sub": [{"b": 0.1}]}, None, {"a": last, "sub": [{"b": last}, {"b": last}]}]
+        frame = pl.DataFrame({"ev": [events]}, schema={"ev": schema})
+        return [row["embedding"] for row in model.predict(frame)["representations"].to_list()[0]]
+
+    # Tokens are numbered row by row; the first row holds the first two tokens.
+    assert tokens(0.2)[:2] == tokens(9.0)[:2]
+    assert tokens(0.2)[2:] != tokens(9.0)[2:]
+
+
+def test_stepwise_follows_the_physical_layout_not_the_declared_widths():
+    from relflow.architecture.encoder import stepwise
+    from relflow.structs.packages import Parcel
+
+    def parcel(origin: str, widths: torch.Tensor | None) -> Parcel:
+        return Parcel(
+            payload=torch.zeros(1, 3, 4),
+            present=torch.ones(1, 3, dtype=torch.bool),
+            origin=origin,
+            destination="/ev",
+            widths=widths,
+            batch_size=[1],
+        )
+
+    parcels = [parcel("/ev/a", None), parcel("/ev/sub", torch.tensor([[2, 0, 1]]))]
+    assert stepwise(parcels=parcels).tolist() == [[0, 1, 2, 0, 1, 2]]

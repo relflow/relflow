@@ -29,7 +29,7 @@ class Grain(Protocol):
 class GrainBuilder[S](Protocol):
     """Build the grain stage of one branch from its grain setting."""
 
-    def __call__(self, grain: S, *, branch: Branch, schema: Schema) -> Grain: ...
+    def __call__(self, grain: S, *, branch: Branch, schema: Schema, dropout: float) -> Grain: ...
 
 
 def keep(parcels: list[Parcel]) -> list[Parcel]:
@@ -44,13 +44,14 @@ def keep(parcels: list[Parcel]) -> list[Parcel]:
     return parcels
 
 
-def cells(grain: Cells, *, branch: Branch, schema: Schema) -> Grain:
+def cells(grain: Cells, *, branch: Branch, schema: Schema, dropout: float) -> Grain:
     """Build the cells grain, which has no weights and so is a plain function.
 
     Args:
         grain: The cells setting.
         branch: Branch that owns the sequence.
         schema: Schema that owns the branch.
+        dropout: Unused; the stage has no weights.
 
     Returns:
         The stage that keeps every leaf token.
@@ -58,7 +59,7 @@ def cells(grain: Cells, *, branch: Branch, schema: Schema) -> Grain:
     return keep
 
 
-def extents(parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
+def extents(*, parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
     """Return the item count of a branch instance and the tokens each parcel holds per item.
 
     Args:
@@ -95,7 +96,7 @@ def extents(parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
     return items, widths
 
 
-def rows(parcels: list[Parcel]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def rows(*, parcels: list[Parcel]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Number the rows of a branch instance, one position per row.
 
     Args:
@@ -105,7 +106,7 @@ def rows(parcels: list[Parcel]) -> tuple[torch.Tensor, torch.Tensor, torch.Tenso
         Row positions, instance spans and row slots, read from the first parcel with
         its tokens per row divided out.
     """
-    items, _ = extents(parcels)
+    items, _ = extents(parcels=parcels)
     first = parcels[0]
     device = first.payload.device
     shape = tuple(first.payload.shape[:-2])
@@ -129,14 +130,14 @@ class StepStage(torch.nn.Module):
     runs coordinate attention again.
     """
 
-    def __init__(self, grain: Steps, *, branch: Branch, schema: Schema) -> None:
+    def __init__(self, grain: Steps, *, branch: Branch, schema: Schema, dropout: float) -> None:
         super().__init__()
         self.origin = branch.address
         self.pool = LearnedQueryCrossAttention(
             n_context=1,
             d_model=schema.d_model,
             nhead=branch.n_heads,
-            dropout=float(branch.dropout or 0.0),
+            dropout=dropout,
             position=False,
             ffnx=branch.ffnx,
         )
@@ -152,7 +153,7 @@ class StepStage(torch.nn.Module):
             One parcel of shape ``(N, *dims, L, d_model)`` whose row is present when any of
             its tokens is present and its slot exists.
         """
-        items, _ = extents(parcels)
+        items, _ = extents(parcels=parcels)
         first = parcels[0]
         shape = tuple(first.payload.shape[:-2])
         channels = first.payload.shape[-1]
@@ -166,7 +167,7 @@ class StepStage(torch.nn.Module):
         count = math.prod(shape) * items
         width = tokens.shape[-2]
         pooled = self.pool(tokens.reshape(count, width, channels), present=present.reshape(count, width))
-        positions, spans, slots = rows(parcels)
+        positions, spans, slots = rows(parcels=parcels)
         live = present.any(dim=-1) & slots
         return [
             Parcel(
@@ -185,18 +186,19 @@ class StepStage(torch.nn.Module):
         __call__ = forward
 
 
-def steps(grain: Steps, *, branch: Branch, schema: Schema) -> Grain:
+def steps(grain: Steps, *, branch: Branch, schema: Schema, dropout: float) -> Grain:
     """Build the stage that pools every row of a branch to one token.
 
     Args:
         grain: The steps setting.
         branch: Branch that owns the sequence.
         schema: Schema that owns the branch.
+        dropout: Dropout inherited from the branch.
 
     Returns:
         The pooling stage.
     """
-    return StepStage(grain, branch=branch, schema=schema)
+    return StepStage(grain, branch=branch, schema=schema, dropout=dropout)
 
 
 class RowReadout(torch.nn.Module):
