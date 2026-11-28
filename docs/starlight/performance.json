@@ -60,7 +60,7 @@
     {
       "route": "/api-map/",
       "htmlKiB": 185,
-      "htmlGzipKiB": 25,
+      "htmlGzipKiB": 26,
       "elements": 2100
     },
     {

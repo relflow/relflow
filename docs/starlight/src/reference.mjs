@@ -103,6 +103,14 @@ export const reference = {
       title: 'Reconstruction selection',
       text: 'Choose which observed values become pretraining answers. A rate samples answers, a query reads a Boolean selector, and a span groups consecutive branch rows.',
     },
+    forecast: {
+      title: 'Forecast selection',
+      text: 'Predict the latest horizon rows of a branch from the rows before them. Targets are answers and known covariates stay visible in those rows.',
+    },
+    contrast: {
+      title: 'Contrastive objective',
+      text: 'Pull the rows of two crops of one history together during training. The branch needs grain=rf.Steps().',
+    },
     Jitter: {
       title: 'Training augmentation',
       text: 'Perturb eligible continuous inputs during training while preserving the original targets. Each field applies jitter in its own representation.',
@@ -289,7 +297,7 @@ export const reference = {
     },
     task: {
       title: 'Learning task',
-      text: 'Declare a task on a leaf or branch. rf.reconstruct selects observations to hide and use as answers.',
+      text: 'Declare a task on a leaf or branch. rf.reconstruct selects observations to hide and use as answers; rf.forecast predicts the latest rows of a branch; rf.contrast contrasts crops of a step branch.',
     },
     hide: {
       title: 'Hide training inputs',
