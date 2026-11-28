@@ -80,10 +80,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lightning.pytorch as lit
 import numpy as np
 import polars as pl
+import relflow as rf
 from policies import CONTROL
 from reporting import experiment, report
-
-import relflow as rf
 
 LENGTH = 48
 HORIZON = 6
