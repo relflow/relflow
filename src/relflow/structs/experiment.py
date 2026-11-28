@@ -6,6 +6,7 @@ import functools
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, cast
 
 import pydantic
@@ -13,6 +14,7 @@ from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
 from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
+from relflow.structs.grain import GrainConfig, Leaves, Steps
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -60,6 +62,27 @@ class Roles:
     def reconstruction_targets(self) -> frozenset[Address]:
         """Membership for reconstruction predicates composed with other selectors."""
         return frozenset(self.reconstruct)
+
+
+def leaf_width(widths: list[int | None]) -> int | None:
+    """Sum the child widths of one row, or ``None`` when any depends on the observed collections."""
+    return None if any(width is None for width in widths) else sum(cast(list[int], widths))
+
+
+def step_width(widths: list[int | None]) -> int | None:
+    """Return one token for a row that holds any token, else none."""
+    return int(any(width != 0 for width in widths))
+
+
+# Tokens a row of a branch contributes, by grain; the encoder reads the same table so widths never disagree.
+ROW_WIDTHS: Mapping[type, Callable[[list[int | None]], int | None]] = MappingProxyType(
+    {Leaves: leaf_width, Steps: step_width}
+)
+
+
+def row_width(grain: GrainConfig, widths: list[int | None]) -> int | None:
+    """Count the tokens one row of a branch contributes, or ``None`` when it depends on the observed collections."""
+    return ROW_WIDTHS[type(grain)](widths)
 
 
 def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | None = None) -> SchemaField:
@@ -337,11 +360,8 @@ class Schema(Node):
                 if not any(width != 0 for width in widths):
                     outputs[address] = 0
                 elif branch.reduction is None:
-                    outputs[address] = (
-                        None
-                        if branch.length is None or any(width is None for width in widths)
-                        else branch.length * sum(cast(int, width) for width in widths)
-                    )
+                    per_row = row_width(branch.grain, widths)
+                    outputs[address] = None if branch.length is None or per_row is None else branch.length * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
                 else:
@@ -361,11 +381,8 @@ class Schema(Node):
                 for child in branch.fields
                 if not isinstance(child, Twig)
             ]
-            widths[address] = (
-                None
-                if branch.length is None or any(part is None for part in parts)
-                else branch.length * sum(cast(int, part) for part in parts)
-            )
+            per_row = row_width(branch.grain, parts)
+            widths[address] = None if branch.length is None or per_row is None else branch.length * per_row
         return widths
 
     def overflows(self, address: Address) -> tuple[Overflow | None, ...]:

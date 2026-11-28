@@ -1,11 +1,9 @@
 import typing
 
-import pytest
-
 import relflow as rf
 from relflow.architecture.encoder import BranchEncoder
 from relflow.architecture.grain import grains
-from relflow.structs.grain import GrainConfig, Steps
+from relflow.structs.grain import GrainConfig
 
 
 def test_every_grain_setting_has_a_builder():
@@ -19,8 +17,3 @@ def test_leaves_grain_keeps_parcels_and_adds_no_state():
     parcels = [object()]
     assert encoder.grain(parcels) is parcels
     assert not any(name.startswith("grain") for name, _ in encoder.named_modules())
-
-
-def test_steps_grain_is_rejected_at_build_until_implemented():
-    with pytest.raises(ValueError, match=r"branch '/events' sets grain=Steps"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, events=rf.Branch(grain=Steps(), a=rf.Number))

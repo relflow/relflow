@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping
+from collections.abc import Iterable, Mapping
+from functools import partial
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, NoReturn, Protocol, cast, override
+from typing import TYPE_CHECKING, Any, Protocol, cast, override
 
 import torch
 
+from relflow.architecture.attention import merge
+from relflow.architecture.convolution import ConvMixer
 from relflow.architecture.direction import Rule, bidirectional
 from relflow.architecture.packed import Packed
+from relflow.structs.enums import Direction
+from relflow.structs.grain import Steps
 from relflow.structs.mixer import Conv, Transformer
 
 if TYPE_CHECKING:
@@ -21,17 +26,9 @@ if TYPE_CHECKING:
 class Mixer(Protocol):
     """Mix the tokens of every branch sequence.
 
-    A mixer is a stack of layers: the compiler reads its length and packing
-    iterates over its layers.
+    Transformer stacks are the one mixer the compiler and packing know by type;
+    every other mixer only has to be called.
     """
-
-    def __len__(self) -> int:
-        """Number of layers in the stack."""
-        ...
-
-    def __iter__(self) -> Iterator[torch.nn.Module]:
-        """Iterate over the layers in order."""
-        ...
 
     def __call__(
         self,
@@ -60,11 +57,20 @@ class TransformerMixer(torch.nn.ModuleList):
 
     Attributes:
         rule: Direction rule fixed when the branch is built.
+        fastpath: ``Direction.causal`` when the rule on one token per row is a plain lower triangle, which
+            SDPA builds itself; ``Direction.bidirectional`` otherwise.
     """
 
-    def __init__(self, layers: Iterable[torch.nn.Module] = (), *, rule: Rule = bidirectional) -> None:
+    def __init__(
+        self,
+        layers: Iterable[torch.nn.Module] = (),
+        *,
+        rule: Rule = bidirectional,
+        fastpath: Direction = Direction.bidirectional,
+    ) -> None:
         super().__init__(layers)
         self.rule = rule
+        self.fastpath = fastpath
 
     @override
     def forward(
@@ -84,19 +90,30 @@ class TransformerMixer(torch.nn.ModuleList):
             tokens: Tokens of shape ``(rows, L, d_model)``, or packed live tokens.
             present: Boolean presence of shape ``(rows, L)``, or ``None`` for all live.
             positions: Structural positions, or ``None`` when the branch has none.
-            steps: Row index of each token; unused by the bidirectional rule.
+            steps: Row index of each token, read by the direction rule; ``None`` for bidirectional.
             packing: Layout of packed live tokens, or ``None`` for dense input.
 
         Returns:
             Mixed tokens shaped like ``tokens``.
         """
+        extra: dict[str, Any] = {}
+        # Padding-free rows need no explicit mask; the check is one host sync per forward.
+        if packing is None and self.fastpath is Direction.causal and (present is None or bool(present.all())):
+            present, extra = None, {"direction": Direction.causal}
+        elif packing is None:
+            allowed = self.rule(steps=steps)
+            live = torch.ones(tokens.shape[:2], dtype=torch.bool, device=tokens.device) if present is None else present
+            # Built once here: every layer would otherwise rebuild the same (rows, L, L) mask.
+            extra = {} if allowed is None else {"mask": merge(allowed, present=live)}
         for layer in cast("Iterable[RotaryTransformerEncoderLayer]", self):
+            # Layers see the keywords only when they apply, so replaced layers keep their arity.
+            apply = partial(layer, **extra) if extra else layer
             if packing is not None:
                 tokens = layer(tokens, present=present, packing=packing)
             elif positions is not None:
-                tokens = layer(tokens, present=present, positions=positions)
+                tokens = apply(tokens, present=present, positions=positions)
             else:
-                tokens = layer(tokens, present=present)
+                tokens = apply(tokens, present=present)
         return tokens
 
 
@@ -128,29 +145,29 @@ def transformer(mixer: Transformer, *, branch: Branch, schema: Schema, dropout: 
         )
         for _ in range(branch.n_layers)
     ]
-    return TransformerMixer(layers, rule=rule)
+    return TransformerMixer(
+        layers,
+        rule=rule,
+        fastpath=branch.direction if isinstance(branch.grain, Steps) else Direction.bidirectional,
+    )
 
 
-def pending(mixer: Conv, *, branch: Branch, schema: Schema, dropout: float, rule: Rule) -> NoReturn:
-    """Reject a mixer this relflow version does not build.
+def conv(mixer: Conv, *, branch: Branch, schema: Schema, dropout: float, rule: Rule) -> ConvMixer:
+    """Build the dilated convolution mixer of a branch that holds one token per row.
 
     Args:
-        mixer: The unsupported setting.
-        branch: Branch that owns the sequence.
+        mixer: The convolution setting.
+        branch: Branch that owns the sequence; its direction sets the padding.
         schema: Schema that owns the branch.
-        dropout: Dropout inherited from the branch.
-        rule: Direction rule of the branch.
+        dropout: Unused; the convolution has no dropout.
+        rule: Unused; the convolution pads by direction instead of masking.
 
-    Raises:
-        ValueError: Always, naming the branch and the supported mixers.
+    Returns:
+        A convolution mixer of ``mixer.n_blocks`` blocks.
     """
-    message = (
-        f"branch '{branch.address}' sets mixer={mixer!r}, which this relflow version does not build yet; "
-        "use rf.Transformer()"
-    )
-    raise ValueError(message)
+    return ConvMixer(width=schema.d_model, n_blocks=mixer.n_blocks, direction=branch.direction)
 
 
-mixers: Mapping[type, MixerBuilder[Any]] = MappingProxyType({Transformer: transformer, Conv: pending})
+mixers: Mapping[type, MixerBuilder[Any]] = MappingProxyType({Transformer: transformer, Conv: conv})
 
-__all__ = ["Mixer", "MixerBuilder", "TransformerMixer", "mixers", "pending", "transformer"]
+__all__ = ["Mixer", "MixerBuilder", "TransformerMixer", "conv", "mixers", "transformer"]
