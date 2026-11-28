@@ -342,7 +342,7 @@ class Branch(Field, metaclass=BranchMeta):
         self.validate_exemptions()
         for task in self.declared_tasks:
             task.validate_placement(site="root" if self.address == "/" else "branch", address=self.address)
-            task.validate_branch(self)
+            task.validate_branch(branch=self)
         if self.ablate and self.address == "/":
             raise ValueError("ablate applies to a leaf or child branch; the model root is always present")
         if self.direction != Direction.bidirectional and self.address == "/":

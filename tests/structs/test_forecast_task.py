@@ -120,3 +120,11 @@ def test_roles_cannot_be_deleted_from_the_branch():
     for name in ("y", "k"):
         with pytest.raises(ValueError, match="ignored child"):
             built.delete(rf.where("address") == f"/history/{name}")
+
+
+@pytest.mark.parametrize("role", ["targets", "known"])
+def test_roles_cannot_read_an_ancestor_row(role):
+    task = rf.forecast(horizon=2, **({"targets": "y"} | {role: "k"}))
+    ancestral = rf.Branch(length=6, overflow="tail", task=task, y=rf.Number, k=rf.Number(query="../k"))
+    with pytest.raises(ValueError, match=r"leaf '/history/k' reads '\.\./k' from an ancestor row"):
+        rf.Model(preset="small", history=ancestral)

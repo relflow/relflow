@@ -46,23 +46,14 @@ def present(children: pa.Array, *, leaf: Leaf) -> np.ndarray:
 
     Args:
         children: Flat child rows of one Arrow chunk.
-        leaf: Direct leaf child to read.
+        leaf: Direct leaf child to read; a forecast declaration has checked that it reads its own row.
 
     Returns:
         Boolean per child row.
-
-    Raises:
-        ValueError: A source query reads an ancestor row.
     """
     found = np.zeros(len(children), dtype=bool)
     for expression in leaf.queries():
-        depth, path = origin(expression, address=str(leaf.address))
-        if depth:
-            message = (
-                f"leaf '{leaf.address}' reads {expression!r} from an ancestor row; a forecast target or known "
-                "covariate must read its own row, so derive the value in a Preprocessor"
-            )
-            raise ValueError(message)
+        _, path = origin(expression, address=str(leaf.address))
         try:
             values = query(children, path, address=str(leaf.address)).values
         except MissingFieldError:

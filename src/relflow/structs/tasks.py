@@ -114,8 +114,15 @@ class Task(pydantic.BaseModel):
         Building or editing the tree checks each declaration at its full address.
         """
 
-    def validate_branch(self, branch: Branch) -> None:
-        """Check the bounds and direct children of the branch that declares this task."""
+    def validate_branch(self, *, branch: Branch) -> None:
+        """Check the bounds and direct children of the branch that declares this task.
+
+        Args:
+            branch: The branch that declares this task.
+
+        Raises:
+            ValueError: The branch or its children cannot carry the task.
+        """
 
     @property
     def extra_rows(self) -> int:
@@ -284,7 +291,8 @@ class Forecast(Task):
         return self.horizon
 
     @override
-    def validate_branch(self, branch: Branch) -> None:
+    def validate_branch(self, *, branch: Branch) -> None:
+        from relflow.data.query import origin
         from relflow.structs.enums import Overflow
         from relflow.structs.tree import Leaf
 
@@ -306,6 +314,20 @@ class Forecast(Task):
         if wrong:
             role, name = wrong[0]
             message = f"{where} forecast {role} must be direct leaf children, got {name!r}; choose from {leaves}"
+            raise ValueError(message)
+        ancestral = [
+            (child, expression)
+            for child in children.values()
+            if isinstance(child, Leaf) and child.name in (*self.targets, *self.known)
+            for expression in child.queries()
+            if origin(expression, address=str(child.address))[0]
+        ]
+        if ancestral:
+            leaf, expression = ancestral[0]
+            message = (
+                f"leaf '{leaf.address}' reads {expression!r} from an ancestor row; a forecast target or known "
+                "covariate must read its own row, so derive the value in a Preprocessor"
+            )
             raise ValueError(message)
         if sum(isinstance(task, Forecast) for task in branch.declared_tasks) > 1:
             message = f"{where} declares more than one forecast(...); use one forecast per branch"
@@ -363,7 +385,7 @@ class Contrast(Task):
         raise ValueError(message)
 
     @override
-    def validate_branch(self, branch: Branch) -> None:
+    def validate_branch(self, *, branch: Branch) -> None:
         from relflow.structs.grain import Steps
 
         where = f"branch '{branch.address or branch.name}'"
