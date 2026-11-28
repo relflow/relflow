@@ -97,3 +97,30 @@ def test_chronological_explicit_options_win():
 def test_chronological_rejects_conv_with_coordinates():
     with pytest.raises(ValueError, match="mixer=Conv.*requires grain=Steps"):
         rf.Branch.chronological(length=8, grain=rf.Cells(), value=rf.Number)
+
+
+class ETT(rf.Branch):
+    at = rf.Index(query="date", granularity="hours")
+    promotion = rf.Boolean
+    HUFL = rf.Number
+    OT = rf.Number
+
+
+def declared(**options) -> rf.Branch:
+    class Forecaster(rf.Model):
+        ett = ETT.chronological(length=336, **options)
+
+    return Forecaster(preset="small").schema.fields.fields[0]
+
+
+def test_chronological_on_a_declared_branch_class_keeps_children_and_defaults():
+    task = rf.forecast(horizon=24, targets=("OT",), known=("promotion",))
+    branch = declared(task=task)
+    assert [field.name for field in branch.fields] == ["at", "promotion", "HUFL", "OT"]
+    assert branch.grain == rf.Steps() and branch.mixer == rf.Conv()
+    assert branch.direction is rf.Direction.causal and branch.overflow is Overflow.tail
+    assert branch.length == 336 and branch.task == task
+
+
+def test_chronological_on_a_declared_branch_class_lets_explicit_options_win():
+    assert declared(direction=rf.Direction.bidirectional).direction is rf.Direction.bidirectional
