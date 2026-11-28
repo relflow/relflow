@@ -509,7 +509,9 @@ class BranchEncoder(torch.nn.Module):
 
         parcels = self.admit(parcels=parcels)
         parcels, conditioned = self.inform(parcels=parcels, context=context)
-        parcels = self.grain(self.contextualize(parcels))
+        parcels = self.contextualize(parcels)
+        items, _ = extents(parcels=parcels)
+        parcels = self.grain(parcels, items=items)
         positions, spans, slots = sequence(parcels)
         positioned = self.indexed or any(parcel.positions is not None for parcel in parcels)
         # Index positions steer only this branch's attention and pool; routed

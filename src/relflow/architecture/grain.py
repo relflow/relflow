@@ -21,8 +21,8 @@ if TYPE_CHECKING:
 class Grain(Protocol):
     """Decide what one sequence token of a branch stands for."""
 
-    def __call__(self, parcels: list[Parcel]) -> list[Parcel]:
-        """Return the parcels whose tokens form the branch sequence."""
+    def __call__(self, parcels: list[Parcel], *, items: int) -> list[Parcel]:
+        """Return the parcels whose tokens form the branch sequence; ``items`` is their item count."""
         ...
 
 
@@ -32,11 +32,12 @@ class GrainBuilder[S](Protocol):
     def __call__(self, grain: S, *, branch: Branch, schema: Schema, dropout: float) -> Grain: ...
 
 
-def keep(parcels: list[Parcel]) -> list[Parcel]:
+def keep(parcels: list[Parcel], *, items: int) -> list[Parcel]:
     """Keep one token for every leaf of every row.
 
     Args:
         parcels: Contextualized child parcels.
+        items: Item count of the branch instance; unused.
 
     Returns:
         The same parcels.
@@ -96,17 +97,17 @@ def extents(*, parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
     return items, widths
 
 
-def rows(*, parcels: list[Parcel]) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+def rows(*, parcels: list[Parcel], items: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Number the rows of a branch instance, one position per row.
 
     Args:
         parcels: Parcels holding the same rows, with any number of tokens per row.
+        items: Item count of the parcels, as ``extents`` reports it.
 
     Returns:
         Row positions, instance spans and row slots, read from the first parcel with
         its tokens per row divided out.
     """
-    items, _ = extents(parcels=parcels)
     first = parcels[0]
     device = first.payload.device
     shape = tuple(first.payload.shape[:-2])
@@ -143,17 +144,17 @@ class StepStage(torch.nn.Module):
         )
 
     @override
-    def forward(self, parcels: list[Parcel]) -> list[Parcel]:
+    def forward(self, parcels: list[Parcel], *, items: int) -> list[Parcel]:
         """Pool each row to one token.
 
         Args:
             parcels: Contextualized child parcels of one branch instance grid.
+            items: Item count of the parcels, as ``extents`` reports it.
 
         Returns:
             One parcel of shape ``(N, *dims, L, d_model)`` whose row is present when any of
             its tokens is present and its slot exists.
         """
-        items, _ = extents(parcels=parcels)
         first = parcels[0]
         shape = tuple(first.payload.shape[:-2])
         channels = first.payload.shape[-1]
@@ -167,7 +168,7 @@ class StepStage(torch.nn.Module):
         count = math.prod(shape) * items
         width = tokens.shape[-2]
         pooled = self.pool(tokens.reshape(count, width, channels), present=present.reshape(count, width))
-        positions, spans, slots = rows(parcels=parcels)
+        positions, spans, slots = rows(parcels=parcels, items=items)
         live = present.any(dim=-1) & slots
         return [
             Parcel(
