@@ -116,6 +116,11 @@ class Task(pydantic.BaseModel):
     def validate_branch(self, branch: Branch) -> None:
         """Check the bounds and direct children of the branch that declares this task."""
 
+    @property
+    def extra_rows(self) -> int:
+        """Rows the declaring branch reads beyond its ``length``."""
+        return 0
+
 
 @singledispatch
 def selection(task: Task) -> Selection | None:
@@ -271,6 +276,11 @@ class Forecast(Task):
             "declare it on a Branch(length=...) that holds the history"
         )
         raise ValueError(message)
+
+    @property
+    @override
+    def extra_rows(self) -> int:
+        return self.horizon
 
     @override
     def validate_branch(self, branch: Branch) -> None:

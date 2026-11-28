@@ -257,25 +257,43 @@ class Branch(Field, metaclass=BranchMeta):
 
     @pydantic.model_validator(mode="after")
     def check_steps(self) -> Self:
+        """Require every child branch of a steps branch to reduce, so each row pools to one token.
+
+        Returns:
+            The branch.
+
+        Raises:
+            ValueError: If a child branch has ``reduction=None``.
+        """
         if not isinstance(self.grain, Steps):
             return self
         unreduced = next(
             (field for field in self.fields if isinstance(field, Branch) and field.reduction is None), None
         )
         if unreduced is not None:
-            raise ValueError(
+            message = (
                 f"branch '{self.address or self.name}' sets grain=Steps(), so rows pool to one token, but child "
                 f"branch '{unreduced.name}' has reduction=None; set reduction=rf.Attention() or rf.Mean() on it"
             )
+            raise ValueError(message)
         return self
 
     @pydantic.model_validator(mode="after")
     def check_conv(self) -> Self:
+        """Require the steps grain for a convolution mixer, which convolves over one token per row.
+
+        Returns:
+            The branch.
+
+        Raises:
+            ValueError: If the mixer is ``Conv`` and the grain is not ``Steps``.
+        """
         if isinstance(self.mixer, Conv) and not isinstance(self.grain, Steps):
-            raise ValueError(
+            message = (
                 f"branch '{self.address or self.name}' sets mixer=Conv(), which convolves over rows and requires "
                 "grain=Steps(); set grain=rf.Steps() or mixer=rf.Transformer()"
             )
+            raise ValueError(message)
         return self
 
     def model_post_init(self, __context: object) -> None:
@@ -287,7 +305,7 @@ class Branch(Field, metaclass=BranchMeta):
         """Rows a collection may hold: ``length`` plus the rows tasks read beyond it; ``None`` when unbounded."""
         if self.length is None:
             return None
-        return self.length + sum(rule.last or 0 for task in self.declared_tasks if (rule := selection(task)))
+        return self.length + sum(task.extra_rows for task in self.declared_tasks)
 
     @property
     def contrast(self) -> Contrast | None:
@@ -328,7 +346,8 @@ class Branch(Field, metaclass=BranchMeta):
         if self.ablate and self.address == "/":
             raise ValueError("ablate applies to a leaf or child branch; the model root is always present")
         if self.direction != Direction.bidirectional and self.address == "/":
-            raise ValueError("direction applies to child branches; the model root holds one record")
+            message = "direction applies to child branches; the model root holds one record"
+            raise ValueError(message)
         if self.predict and self.address == "/":
             raise ValueError("predict=True requires a leaf or child branch; select the targets below the model root")
         if not selections(self):
