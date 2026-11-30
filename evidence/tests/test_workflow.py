@@ -69,6 +69,15 @@ def test_pre_06_event_base_uses_the_fixed_supported_anchor(history):
         releases.comparison(root, base, base)
 
 
+def test_pre_06_fallback_survives_the_release_squash_merge():
+    root = WORKFLOW.parents[2]
+    candidate = "69f495d54257f5a74a57bca1d1304523ba6caf05"
+    base = subprocess.check_output(["git", "rev-parse", f"{candidate}^1"], cwd=root, text=True).strip()
+    selection = releases.comparison(root, candidate, base)
+    assert selection["event_base"] == base
+    assert selection["baseline"] == candidate
+
+
 @pytest.mark.parametrize("available", [False, True])
 def test_unrelated_base_requires_an_authenticated_forced_push(history, available):
     root, (_, anchor, candidate) = history
