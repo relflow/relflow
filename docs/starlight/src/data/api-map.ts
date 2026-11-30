@@ -47,6 +47,42 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Mean"
       },
       {
+        "name": "rf.Cells",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Steps",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Transformer",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Conv",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Direction",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.contrast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Contrast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
         "name": "rf.Index",
         "guide": "/concepts/branches/#position-records-by-their-index"
       },

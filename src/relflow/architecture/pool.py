@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, cast
 
 import torch
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.attention import RotaryMultiheadAttention
 from relflow.architecture.blocks import feed_forward, norm
 from relflow.distributed import all_reduce_max
@@ -131,6 +132,11 @@ class LearnedQueryCrossAttention(Pool):
         if self.mass_projection is not None:
             torch.nn.init.zeros_(self.mass_projection.weight)
 
+    @property
+    def n_context(self) -> int:
+        """Number of learned queries, which is the number of output tokens per row."""
+        return self.queries.shape[0]
+
     def forward(
         self,
         memory: torch.Tensor,
@@ -162,8 +168,7 @@ class LearnedQueryCrossAttention(Pool):
         if not indices.numel():
             pooled = memory.new_zeros(shape)
             if torch.is_grad_enabled():
-                for parameter in self.parameters():
-                    pooled = pooled + parameter.sum() * 0.0
+                pooled = pooled + anchor(module=self)
             return pooled
 
         complete = indices.numel() == N
@@ -266,7 +271,19 @@ class MeanPool(Pool):
         self.n_context = n_context
         self.mass_direction = torch.nn.Parameter(torch.zeros(d_model)) if d_model is not None else None
 
-    def forward(self, memory: torch.Tensor, present: torch.Tensor | None = None) -> torch.Tensor:
+    def forward(
+        self,
+        memory: torch.Tensor,
+        present: torch.Tensor | None = None,
+        *,
+        context: torch.Tensor | None = None,
+        evidence: torch.Tensor | None = None,
+        memory_positions: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Average present rows; ``context``, ``evidence`` and ``memory_positions`` are ignored.
+
+        They exist so every reducer accepts one call form.
+        """
         if present is None:
             present = torch.ones(memory.shape[:2], dtype=torch.bool, device=memory.device)
         if present.dtype != torch.bool or tuple(present.shape) != tuple(memory.shape[:2]):

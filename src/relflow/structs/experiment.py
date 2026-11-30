@@ -6,13 +6,15 @@ import functools
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, cast
 
 import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
+from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata
+from relflow.structs.grain import Cells, GrainConfig, Steps
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -24,7 +26,7 @@ from relflow.structs.selectors import (
     where,
 )
 from relflow.structs.structure import Branch, RequestTypes
-from relflow.structs.tasks import SUPERVISED, BoundTask, Reconstruction, Selection, TaskInput, selection, validate
+from relflow.structs.tasks import SUPERVISED, BoundTask, Selection, TaskInput, selection, validate
 from relflow.structs.tree import Address, HideInput, Leaf, Node, Rate, check_policy_options
 from relflow.structs.twigs import Twig
 from relflow.tensorfields.base import TENSORFIELDS
@@ -60,6 +62,35 @@ class Roles:
     def reconstruction_targets(self) -> frozenset[Address]:
         """Membership for reconstruction predicates composed with other selectors."""
         return frozenset(self.reconstruct)
+
+
+def leaf_width(widths: list[int | None]) -> int | None:
+    """Sum the child widths of one row, or ``None`` when any depends on the observed collections."""
+    return None if any(width is None for width in widths) else sum(cast(list[int], widths))
+
+
+def step_width(widths: list[int | None]) -> int | None:
+    """Return one token for a row that holds any token, else none."""
+    return int(any(width != 0 for width in widths))
+
+
+# Tokens a row of a branch contributes, by grain.
+ROW_WIDTHS: Mapping[type, Callable[[list[int | None]], int | None]] = MappingProxyType(
+    {Cells: leaf_width, Steps: step_width}
+)
+
+
+def row_width(*, grain: GrainConfig, widths: list[int | None]) -> int | None:
+    """Count the tokens one row of a branch contributes.
+
+    Args:
+        grain: Grain of the branch.
+        widths: Token width of each child of the row, ``None`` when it depends on the observed collections.
+
+    Returns:
+        Tokens per row, or ``None`` when it depends on the observed collections.
+    """
+    return ROW_WIDTHS[type(grain)](widths)
 
 
 def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | None = None) -> SchemaField:
@@ -225,7 +256,7 @@ class Schema(Node):
                     targets = tuple(
                         leaf.address
                         for child in node.fields
-                        if child.name not in rule.ignore
+                        if rule.covers(name=child.name)
                         for leaf in PreOrderIter(child)
                         if isinstance(leaf, Leaf) and leaf.active
                     )
@@ -256,7 +287,10 @@ class Schema(Node):
     def roles(self) -> Roles:
         objectives = {address for binding in self.tasks for address in binding.targets}
         reconstruction = {
-            address for binding in self.tasks if isinstance(binding.task, Reconstruction) for address in binding.targets
+            address
+            for binding in self.tasks
+            if (rule := selection(binding.task)) is not None and rule.action == "reconstruct"
+            for address in binding.targets
         }
         fixed_targets = frozenset(
             address
@@ -337,11 +371,8 @@ class Schema(Node):
                 if not any(width != 0 for width in widths):
                     outputs[address] = 0
                 elif branch.reduction is None:
-                    outputs[address] = (
-                        None
-                        if branch.length is None or any(width is None for width in widths)
-                        else branch.length * sum(cast(int, width) for width in widths)
-                    )
+                    per_row = row_width(grain=branch.grain, widths=widths)
+                    outputs[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
                 else:
@@ -361,11 +392,8 @@ class Schema(Node):
                 for child in branch.fields
                 if not isinstance(child, Twig)
             ]
-            widths[address] = (
-                None
-                if branch.length is None or any(part is None for part in parts)
-                else branch.length * sum(cast(int, part) for part in parts)
-            )
+            per_row = row_width(grain=branch.grain, widths=parts)
+            widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 
     def overflows(self, address: Address) -> tuple[Overflow | None, ...]:
@@ -439,6 +467,20 @@ class Schema(Node):
                         f"n_heads={n_heads}, position={branch.reduction.position}; "
                         "override d_model or the reduction's n_heads"
                     )
+
+        for address in self.objectives:
+            request = self.requests[address]
+            leaked = next(
+                (node for node in request.path[:-2] if isinstance(node, Branch) and node.direction is Direction.causal),
+                None,
+            )
+            if leaked is not None:
+                message = (
+                    f"target '{address}' sits below causal branch '{leaked.address}' in a child branch, whose "
+                    "decoder reads every row of the causal branch; move the target onto the causal branch "
+                    "or set direction=rf.Direction.bidirectional"
+                )
+                raise ValueError(message)
 
         for twig in self.twigs.values():
             twig.post_bind_validate()
@@ -676,15 +718,26 @@ class Schema(Node):
 
         for node in roots:
             parent = node.parent
-            if isinstance(parent, Branch) and (
-                node.name in parent.ignore
-                or any(
-                    (rule := selection(task)) is not None and node.name in rule.ignore for task in parent.declared_tasks
-                )
-            ):
+            if not isinstance(parent, Branch):
+                continue
+            if node.name in parent.ignore:
                 raise ValueError(
                     f"delete would remove ignored child '{node.address}'; update its parent's ignore names first"
                 )
+            named = next(
+                (
+                    task
+                    for task in parent.declared_tasks
+                    if (rule := selection(task)) is not None and node.name in rule.names
+                ),
+                None,
+            )
+            if named is not None:
+                message = (
+                    f"delete would remove child '{node.address}' that the {named.kind} task of branch "
+                    f"'{parent.address}' names as a target, known, only or ignored child; change that task first"
+                )
+                raise ValueError(message)
 
         parents: dict[int, tuple[Branch, list[SchemaField]]] = {}
         for node in roots:

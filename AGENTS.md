@@ -200,6 +200,27 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
+- `Branch(grain=, mixer=, direction=)` choose the sequence of a child branch:
+  `rf.Cells()` (default) keeps a token per row-field cell and `rf.Steps()` one
+  per row; `rf.Transformer()` (default) or `rf.Conv(n_blocks=6)`, which needs
+  `Steps` and reads row order, not `Index`; `rf.Direction.bidirectional`
+  (default) or `causal`, which needs `Steps` and rejects a target in a child
+  branch below it; rejected on the root. `Branch.chronological(length=...)`
+  is a plain `Branch` with Steps, Conv, causal and `overflow="tail"`; whole-series
+  targets need bidirectional. `Steps` with `reduction=None` and `embed=True`
+  writes one representation per row.
+- `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
+  `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
+  hides the last `horizon` except `known` leaves, and supervises `targets`. At
+  prediction the future rows are the trailing rows with null targets (every row
+  when none is observed), at most `horizon`, with `known` and `Index` values;
+  too many raise and none forecast nothing.
+- `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` is
+  training-only, needs `grain=rf.Steps()`, and hides and answers no field. The
+  two crops share at least `ceil(overlap * width)` rows; their draws derive
+  from the seed, epoch and batch ordinal, and the loss is scored in float32. A
+  contrast-only fit logs no validation loss and rejects the default monitors:
+  pass `early_stopping=False, rollback=False` or a monitor.
 - `rf.Index` is a twig: a third node kind beside `Branch` and `Leaf`, declared
   like a field (`at=rf.Index`, `rf.Index(query=..., granularity="hours")`) but
   never embedded, masked, decoded, or written. It reads one integer, date, or

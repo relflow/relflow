@@ -9,7 +9,7 @@ from anytree import NodeMixin
 from pydantic_core import CoreSchema
 
 from relflow.structs.enums import Overflow
-from relflow.structs.tasks import SUPERVISED, Probability, Selection, Task, TaskInput, selection
+from relflow.structs.tasks import SUPERVISED, Probability, Selection, Task, TaskInput, hidden, selection
 
 if TYPE_CHECKING:
     from relflow.structs.structure import Branch
@@ -229,7 +229,7 @@ def selections(node: Field) -> tuple[Selection, ...]:
         for value in dict.fromkeys(selectors)
         if value != 0.0
     ]
-    rules.extend(rule for task in node.declared_tasks if (rule := selection(task)) is not None)
+    rules.extend(rule for task in node.declared_tasks for rule in (hidden(task), selection(task)) if rule is not None)
     return tuple(rules)
 
 
@@ -353,7 +353,7 @@ class Leaf(Field):
 
         for node in self.path:
             if node.type == "branch":
-                out.append(cast("Branch", node).length)
+                out.append(cast("Branch", node).capacity)
 
         return tuple(out)
 

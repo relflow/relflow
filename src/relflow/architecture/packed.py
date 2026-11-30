@@ -13,6 +13,10 @@ from typing import TYPE_CHECKING
 import torch
 import torch.nn.functional as F
 
+from relflow.architecture.anchor import anchor
+from relflow.architecture.direction import kernel
+from relflow.structs.enums import Direction
+
 SDPA_BATCH_MAX = 65535
 
 if TYPE_CHECKING:
@@ -33,11 +37,16 @@ class Group:
 
 @dataclass(frozen=True)
 class Packed:
-    """Original token coordinates and attention groups shared by an encoder stack."""
+    """Original token coordinates and attention groups shared by an encoder stack.
+
+    A causal ``direction`` lets a token see only the live tokens of its record at or before its own,
+    which is exact because a causal branch holds one token per row in row order.
+    """
 
     indices: torch.Tensor
     positions: torch.Tensor
     groups: tuple[Group, ...]
+    direction: Direction = Direction.bidirectional
 
 
 def customized(layers: Iterable[torch.nn.Module], *, additional: tuple[type[torch.nn.Module], ...] = ()) -> bool:
@@ -76,7 +85,11 @@ def customized(layers: Iterable[torch.nn.Module], *, additional: tuple[type[torc
 
 
 def pack(
-    inputs: torch.Tensor, present: torch.Tensor, positions: torch.Tensor | None = None
+    inputs: torch.Tensor,
+    present: torch.Tensor,
+    positions: torch.Tensor | None = None,
+    *,
+    direction: Direction = Direction.bidirectional,
 ) -> tuple[torch.Tensor, Packed]:
     """Select live values once, retaining their original positions and row ownership."""
     if present.dtype != torch.bool or tuple(present.shape) != tuple(inputs.shape[:2]):
@@ -113,7 +126,9 @@ def pack(
         if length:
             groups.append(Group(rows, length, tokens[cursor : cursor + span]))
         cursor += span
-    return inputs.reshape(batch * capacity, width).index_select(0, indices), Packed(indices, positions, tuple(groups))
+    return inputs.reshape(batch * capacity, width).index_select(0, indices), Packed(
+        indices, positions, tuple(groups), direction=direction
+    )
 
 
 def attend(
@@ -155,6 +170,7 @@ def attend(
                 selected_v,
                 dropout_p=attention.dropout_p if attention.training else 0.0,
                 enable_gqa=attention.nhead != attention.n_kv_heads,
+                **kernel[packing.direction],
             )
             attended = attended.transpose(1, 2).reshape(-1, attention.nhead, attention.head_dim)
             outputs.append(attended)
@@ -187,6 +203,5 @@ def unpack(
         return output.reshape(-1, inputs.shape[-1]).index_copy(0, packing.indices, values).reshape(inputs.shape)
     if torch.is_grad_enabled():
         for layer in layers:
-            for parameter in layer.parameters():
-                output = output + parameter.sum() * 0.0
+            output = output + anchor(module=layer)
     return output

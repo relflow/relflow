@@ -5,9 +5,38 @@ from typing import TYPE_CHECKING
 import torch
 import torch.nn.functional as F
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.blocks import norm
+from relflow.architecture.direction import kernel
 from relflow.architecture.packed import Packed, attend
 from relflow.architecture.rotary import RotaryEmbedding
+from relflow.structs.enums import Direction
+
+
+def visible(*, allowed: torch.Tensor, padding: torch.Tensor | None) -> torch.Tensor:
+    """Combine a ``(B, L, L)`` visibility mask with key padding ``(B, 1, 1, L)``.
+
+    A query with no visible key attends to itself: its zero-filled key keeps SDPA
+    finite and the caller erases the output of absent tokens.
+    """
+    mask = allowed.unsqueeze(1) if padding is None else allowed.unsqueeze(1) & padding
+    size = mask.shape[-1]
+    return mask | (~mask.any(dim=-1, keepdim=True) & torch.eye(size, dtype=torch.bool, device=mask.device))
+
+
+def merge(*, allowed: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
+    """Build the ``(B, 1, L, L)`` attention mask of ``allowed`` and token presence once for every layer.
+
+    Args:
+        allowed: Boolean ``(B, L, L)`` visibility from a direction rule.
+        present: Boolean ``(B, L)`` token presence.
+
+    Returns:
+        The mask ``forward`` would build itself; an empty row keeps its first key visible.
+    """
+    live = present.clone()
+    live[:, 0] |= ~present.any(dim=1)
+    return visible(allowed=allowed, padding=live[:, None, None, :])
 
 
 class RotaryMultiheadAttention(torch.nn.Module):
@@ -73,6 +102,8 @@ class RotaryMultiheadAttention(torch.nn.Module):
         value: torch.Tensor,
         key_padding_mask: torch.Tensor | None = None,
         *,
+        mask: torch.Tensor | None = None,
+        direction: Direction = Direction.bidirectional,
         packing: Packed | None = None,
         query_positions: torch.Tensor | None = None,
         key_positions: torch.Tensor | None = None,
@@ -94,8 +125,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             if key.shape[1] == 0:
                 output = query.new_zeros(query.shape)
                 if torch.is_grad_enabled():
-                    for parameter in self.parameters():
-                        output = output + parameter.sum() * 0.0
+                    output = output + anchor(module=self)
                 return output
 
             # Give an empty row one safe placeholder key for SDPA, then erase its
@@ -106,6 +136,9 @@ class RotaryMultiheadAttention(torch.nn.Module):
             value = key if shared else value.masked_fill(padding, 0.0)
             attn_mask[:, 0] |= ~active
             attn_mask = attn_mask[:, None, None, :]
+
+        if mask is not None:
+            attn_mask = mask
 
         q, k, v = self.project(query, key, value)
         q = self.rotate(q.transpose(1, 2), query_positions)
@@ -119,6 +152,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             attn_mask=attn_mask,
             dropout_p=self.dropout_p if self.training else 0.0,
             enable_gqa=self.n_kv_heads != self.nhead,
+            **kernel[direction],
         )
         context = context.transpose(1, 2).reshape(query.shape[0], query.shape[1], self.d_model)
 
