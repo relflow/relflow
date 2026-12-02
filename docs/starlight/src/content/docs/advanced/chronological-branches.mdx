@@ -35,7 +35,7 @@ configures the branch only; the children come from the class.
 
 | Option | `Branch(...)` | `Branch.chronological(...)` |
 | --- | --- | --- |
-| `grain` | `"cells"` | `"steps"` |
+| `tokens` | `"cells"` | `"rows"` |
 | `mixer` | `rf.Transformer()` | `rf.Conv()` |
 | `direction` | `"bidirectional"` | `"causal"` |
 | `overflow` | `"head"` when `length` is set | `"tail"` when `length` is set: keep the latest rows |
@@ -43,21 +43,22 @@ configures the branch only; the children come from the class.
 An explicit argument replaces its default. `length` caps rows, not parameters.
 With `length=None` the branch keeps every row; bound untrusted input separately.
 
-## Grain, mixer, and direction
+## Tokens, mixer, and direction
 
-`grain` decides what one token of the branch sequence stands for. `mixer`
+`tokens` decides what one token of the branch sequence stands for. `mixer`
 decides how the tokens mix. `direction` decides which rows a token may see.
 
 | Option | Value | Effect |
 | --- | --- | --- |
-| `grain` | `"cells"` | One token per leaf of every row. |
-| `grain` | `"steps"` | One token per row. A learned query pools the leaves of the row. |
+| `tokens` | `"cells"` | One token per leaf of every row. |
+| `tokens` | `"rows"` | One token per row. A learned query pools the leaves of the row. |
 | `mixer` | `rf.Transformer()` | Rotary self-attention layers. |
 | `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
+| `mixer` | `None` | No mixing: each token keeps only its own row. |
 | `direction` | `"bidirectional"` | Every token sees every row. |
-| `direction` | `"causal"` | A row token sees the rows at or before its own. Needs `grain="steps"`. |
+| `direction` | `"causal"` | A row token sees the rows at or before its own. Needs `tokens="rows"`. |
 
-`rf.Grain` and `rf.Direction` name the same values, such as `rf.Grain.steps`.
+`rf.Token` and `rf.Direction` name the same values, such as `rf.Token.rows`.
 
 ```python
 class Station(rf.Model):
@@ -66,25 +67,25 @@ class Station(rf.Model):
     ett = Load(
         length=336,
         overflow="tail",
-        grain="steps",
+        tokens="rows",
         mixer=rf.Conv(n_blocks=4),
         direction="causal",
     )
 ```
 
-For 336 rows and 7 channels, cells give the sequence mixer 2352 tokens and
-steps give 336. Attention cost grows with the square of that width.
+For 336 rows and 7 channels, cell tokens give the sequence mixer 2352 tokens
+and row tokens give 336. Attention cost grows with the square of that width.
 
-- `rf.Conv()` requires `grain="steps"`. `Conv` pads only the past when the
+- `rf.Conv()` requires `tokens="rows"`. `Conv` pads only the past when the
   direction is causal.
-- `direction="causal"` requires `grain="steps"`. A target in a
+- `direction="causal"` requires `tokens="rows"`. A target in a
   child branch below a causal branch is rejected, because its decoder reads
   every row; put the target on the causal branch or use the bidirectional
   direction.
-- `grain="steps"` rejects a child branch with `reduction=None`.
-- A leaf decoder under a steps branch reads only the token of its own row.
+- `tokens="rows"` rejects a child branch with `reduction=None`.
+- A leaf decoder under a row-token branch reads only the token of its own row.
 - `direction` applies to child branches; the generated root rejects it.
-- Children named `grain`, `mixer`, or `direction` go in `fields`.
+- Children named `tokens`, `mixer`, or `direction` go in `fields`.
 
 :::caution[Whole-series targets need `direction="bidirectional"`]
 A causal branch lets no row token see a later row. That suits forecasting and
@@ -109,13 +110,14 @@ class Station(rf.Model):
     ett = Reading.chronological(length=336, mixer=rf.Transformer())
 ```
 
-On a steps branch the index rotates each row token. A `Conv` mixer reads row
+On a row-token branch the index rotates each row token. A `Conv` mixer reads row
 order and ignores index positions, so pair an `Index` with `rf.Transformer()`
-when spacing is uneven.
+when spacing is uneven. With `mixer=None`, only a positional `rf.Attention()`
+reduction reads the index.
 
 ## Representations
 
-To keep one vector per row, set `reduction=None` on a steps branch and
+To keep one vector per row, set `reduction=None` on a row-token branch and
 `embed=True`:
 
 ```python
@@ -125,8 +127,8 @@ class Station(rf.Model):
 
 Prediction then writes one representation per row: `path` names the branch,
 `parents` ends with the row ordinal, and `output_index` is `0`. With the causal
-direction, the vector of row `t` depends on rows up to `t` only. A bidirectional cells
-branch keeps one representation per token. See
+direction, the vector of row `t` depends on rows up to `t` only. A bidirectional
+cell-token branch keeps one representation per token. See
 [Embeddings](/advanced/embeddings/).
 
 ## Forecast
@@ -189,7 +191,7 @@ carry `inferred: true`.
 ## Contrast
 
 `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` adds an
-objective that needs no labels. It requires `grain="steps"`.
+objective that needs no labels. It requires `tokens="rows"`.
 
 ```python
 class Station(rf.Model):

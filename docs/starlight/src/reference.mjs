@@ -109,7 +109,7 @@ export const reference = {
     },
     contrast: {
       title: 'Contrastive objective',
-      text: 'Pull the rows of two crops of one history together. The branch needs grain="steps".',
+      text: 'Pull the rows of two crops of one history together. The branch needs tokens="rows".',
     },
     Jitter: {
       title: 'Training augmentation',

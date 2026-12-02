@@ -1,4 +1,4 @@
-"""The steps grain of a branch: one sequence token per row, and the row readout of its leaf decoders."""
+"""One sequence token per row of a branch, and the row readout of its leaf decoders."""
 
 from __future__ import annotations
 
@@ -79,7 +79,7 @@ def rows(*, parcels: list[Parcel], items: int) -> tuple[torch.Tensor, torch.Tens
     return positions, spans, slots
 
 
-class StepStage(torch.nn.Module):
+class RowStage(torch.nn.Module):
     """Pool the tokens of every row of a branch into one token.
 
     The parcels are already contextualized, so this stage only pools: it never
@@ -166,4 +166,4 @@ class RowReadout(torch.nn.Module):
         __call__ = forward
 
 
-__all__ = ["RowReadout", "StepStage", "extents", "rows"]
+__all__ = ["RowReadout", "RowStage", "extents", "rows"]

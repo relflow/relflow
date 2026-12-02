@@ -62,7 +62,7 @@ def test_declared_order_becomes_numeric_rank_before_statistics_and_masking(mask)
     assert rf.Ordinal.normalization(configured, ADDRESS)["mean"] == 1.0
     assert rf.Ordinal.normalization(configured, ADDRESS)["count"] == 3
     if not mask:
-        assert field.state.flatten().tolist() == [rf.Tokens.valued, rf.Tokens.valued, rf.Tokens.null, rf.Tokens.valued]
+        assert field.state.flatten().tolist() == [rf.State.valued, rf.State.valued, rf.State.null, rf.State.valued]
 
 
 @pytest.mark.parametrize("strata", ["train", "validate", "test", "predict"])
@@ -94,10 +94,10 @@ def test_unsigned_supported_boundary_and_all_null_sources_preserve_states():
     configured = model()
     field = configured.encode(pa.table({"level": pa.array([0, 2**53, None], type=pa.uint64())}))[ADDRESS]
     assert field.content.flatten().tolist() == [0.0, float(2**53), 0.0]
-    assert field.state.flatten().tolist() == [rf.Tokens.valued, rf.Tokens.valued, rf.Tokens.null]
+    assert field.state.flatten().tolist() == [rf.State.valued, rf.State.valued, rf.State.null]
     for values in (pa.nulls(2), pa.array([None, None], type=pa.int64())):
         field = configured.encode(pa.table({"level": values}))[ADDRESS]
-        assert field.state.eq(rf.Tokens.null).all()
+        assert field.state.eq(rf.State.null).all()
 
 
 def test_declared_large_integer_labels_keep_exact_identity_through_rank_conversion():
@@ -113,7 +113,7 @@ def test_declared_dictionary_values_and_nulls_have_the_same_rank_encoding():
     labels = pa.array(["high", "low", None]).dictionary_encode()
     field = model(VALUES).encode(pa.table({"level": labels}))[ADDRESS]
     assert field.content.flatten().tolist() == [2.0, 0.0, 0.0]
-    assert field.state.flatten().tolist() == [rf.Tokens.valued, rf.Tokens.valued, rf.Tokens.null]
+    assert field.state.flatten().tolist() == [rf.State.valued, rf.State.valued, rf.State.null]
 
 
 @pytest.mark.parametrize("labels", [["unknown"], [1]])
@@ -140,10 +140,10 @@ def test_query_and_branch_cropping_preserve_record_holes_and_rank_values():
     field = configured.encode(records)["/events/level"]
     assert field.content.reshape(4, 2).tolist() == [[0, 2], [0, 0], [0, 0], [0, 0]]
     assert field.state.reshape(4, 2).tolist() == [
-        [rf.Tokens.padded, rf.Tokens.valued],
-        [rf.Tokens.padded, rf.Tokens.padded],
-        [rf.Tokens.padded, rf.Tokens.padded],
-        [rf.Tokens.null, rf.Tokens.padded],
+        [rf.State.padded, rf.State.valued],
+        [rf.State.padded, rf.State.padded],
+        [rf.State.padded, rf.State.padded],
+        [rf.State.null, rf.State.padded],
     ]
     assert len(configured.predict(records)) == 4
 
@@ -265,7 +265,7 @@ def test_numeric_objective_penalizes_larger_rank_errors_and_propagates_gradient(
         predicted = field.targets[rf.TensorKey.content].detach().clone().add(offset).requires_grad_()
         payload = TensorDict(
             {
-                rf.TensorKey.state: torch.zeros((*field.state.shape, len(rf.Tokens)), requires_grad=True),
+                rf.TensorKey.state: torch.zeros((*field.state.shape, len(rf.State)), requires_grad=True),
                 rf.TensorKey.content: predicted,
                 "scaled": predicted,
             },

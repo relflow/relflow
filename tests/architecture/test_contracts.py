@@ -13,7 +13,7 @@ from relflow.architecture.contracts import (
     same_device,
     sanitize,
 )
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from relflow.structs.tree import Address
 from tests.arrow import table as arrow_table
 
@@ -126,7 +126,7 @@ def test_forward_contract_allows_masked_non_trainable_input() -> None:
     model = rf.Model(preset="small", d_model=8, attention=None, color=rf.Category)
     inputs = prepared(model)
     field = inputs[Address("/color")]
-    field.state[0, 0] = Tokens.masked.value
+    field.state[0, 0] = State.masked.value
 
     model(inputs, strata=Strata.train)
 
@@ -135,7 +135,7 @@ def test_forward_contract_allows_masked_non_trainable_predict_input() -> None:
     model = rf.Model(preset="small", d_model=8, attention=None, color=rf.Category)
     inputs = prepared(model, strata=Strata.predict)
     field = inputs[Address("/color")]
-    field.state[0, 0] = Tokens.masked.value
+    field.state[0, 0] = State.masked.value
 
     model(inputs, strata=Strata.predict)
 
@@ -153,7 +153,7 @@ def test_forward_contract_rejects_trainable_input_without_targets() -> None:
 def test_forward_contract_rejects_presence_state_disagreement() -> None:
     model = rf.Model(preset="small", d_model=8, attention=None, color=rf.Category, label=rf.Category(predict=True))
     inputs = prepared(model)
-    inputs[Address("/label")].state[0, 0] = Tokens.valued.value
+    inputs[Address("/label")].state[0, 0] = State.valued.value
 
     with pytest.raises(ForwardContractError, match="present must be true exactly"):
         model(inputs, strata=Strata.train)

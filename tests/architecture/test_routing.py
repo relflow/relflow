@@ -6,7 +6,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.packages import Parcel
 from relflow.tensorfields.base import EmbedderBase, TensorFieldBase, TensorInput
 
@@ -30,7 +30,7 @@ class Probe(EmbedderBase):
             (inputs.content["scalar"].unsqueeze(-1), inputs.content["nested", "matrix"].view(inputs.state.numel(), -1)),
             dim=1,
         )
-        present = inputs.state.ne(Tokens.other.value)
+        present = inputs.state.ne(State.other.value)
         self.parcel = Parcel(
             payload=self.dropout(self.linear(values)).masked_fill(~present.unsqueeze(-1), torch.nan),
             present=present,
@@ -130,9 +130,9 @@ def test_all_present_extension_matches_padded_geometry_and_preserves_copy_isolat
     fields = []
     for length in (3, 4):
         field = Field()
-        field.state = torch.full((2, length), Tokens.padded.value, device=device)
+        field.state = torch.full((2, length), State.padded.value, device=device)
         field.state[:, :3] = torch.tensor([[0, 4, 1], [0, 0, 0]], device=device)
-        field.present = field.state.ne(Tokens.padded.value)
+        field.present = field.state.ne(State.padded.value)
         scalar = torch.full((2, length), torch.nan, device=device)
         scalar[:, :3] = torch.arange(6.0, device=device).reshape(2, 3)
         matrix = torch.full((2, length, 2, 3), torch.nan, device=device).transpose(-1, -2)

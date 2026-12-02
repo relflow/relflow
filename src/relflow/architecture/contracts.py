@@ -11,7 +11,7 @@ import torch
 from tensordict import TensorDict
 
 from relflow.data.arrow import Geometry
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.tree import Address
 from relflow.structs.twigs import indexed
 from relflow.tensorfields.base import TENSORFIELDS, TensorFieldBase
@@ -472,7 +472,7 @@ def require_routing_contract(
     present = tensorfield.present
     trainable = tensorfield.trainable
     inferred = tensorfield.inferred
-    padded = state.eq(Tokens.padded.value)
+    padded = state.eq(State.padded.value)
 
     if not torch.equal(present, ~padded):
         raise ForwardContractError(f"forward input '{address}' present must be true exactly where state is not padded")
@@ -495,7 +495,7 @@ def require_routing_contract(
 
     target_state = cast(torch.Tensor, targets[TensorKey.state])
     unavailable = target_state.masked_select(trainable)
-    if unavailable.eq(Tokens.masked.value).any() or unavailable.eq(Tokens.padded.value).any():
+    if unavailable.eq(State.masked.value).any() or unavailable.eq(State.padded.value).any():
         raise ForwardContractError(
             f"forward input '{address}' targets[{TensorKey.state}] must contain original trainable state"
         )
@@ -599,7 +599,7 @@ def require_integer_tensors(
 
 
 def require_token_values(address: Address, name: str, values: torch.Tensor) -> None:
-    valid = torch.tensor([token.value for token in Tokens], device=values.device, dtype=values.dtype)
+    valid = torch.tensor([token.value for token in State], device=values.device, dtype=values.dtype)
     invalid = ~torch.isin(values, valid)
     if invalid.any():
         value = values.masked_select(invalid).reshape(-1)[0].item()

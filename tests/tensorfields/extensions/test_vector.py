@@ -10,7 +10,7 @@ import relflow as rf
 from relflow.architecture import runtime
 from relflow.data.ragged import coalesce
 from relflow.helpers.optimizers import adamw
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import TensorInput
@@ -120,7 +120,7 @@ def test_vector_embedder_and_decoder_shapes():
         batch_size=field.state.shape[0],
         device=parcel.payload.device,
     )
-    assert prediction.payload[TensorKey.state].shape == (2, 2, len(Tokens))
+    assert prediction.payload[TensorKey.state].shape == (2, 2, len(State))
     assert prediction.payload[TensorKey.content].shape == (2, 2, 3)
 
 
@@ -136,7 +136,7 @@ def test_vector_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(Jitter, "apply", capture)
     inputs = TensorInput(
-        state=torch.tensor([Tokens.valued, Tokens.null, Tokens.masked, Tokens.valued]),
+        state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=torch.tensor(
             [
                 [1.0, 2.0, 3.0],
@@ -230,7 +230,7 @@ def test_vector_loss_uses_selected_objective(objective: str, expected: float):
         schema=schema,
         strata=Strata.train,
     )
-    state_logits = torch.full((*field.state.shape, len(Tokens)), -50.0)
+    state_logits = torch.full((*field.state.shape, len(State)), -50.0)
     state_logits.scatter_(-1, field.targets[TensorKey.state].unsqueeze(-1), 50.0)
     prediction_tensor = field.targets[TensorKey.content] + 2.0
     prediction = Prediction(
@@ -275,9 +275,9 @@ def test_vector_evaluation_metrics_count_valued_targets_across_unequal_batches(b
 @pytest.mark.parametrize("nullable", [True, False])
 def test_vector_write_returns_content_payload(nullable):
     schema = build_schema()
-    state_logits = torch.full((2, 2, len(Tokens)), -50.0)
-    state_logits[0, :, Tokens.valued.value] = 50.0
-    state_logits[1, :, Tokens.null.value] = 50.0
+    state_logits = torch.full((2, 2, len(State)), -50.0)
+    state_logits[0, :, State.valued.value] = 50.0
+    state_logits[1, :, State.null.value] = 50.0
     prediction = Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -393,7 +393,7 @@ def test_vector_unused_target_omission_preserves_training(monkeypatch: pytest.Mo
             # Reconstruct the previous unused payload without changing model input.
             field.targets = TensorDict(
                 {
-                    TensorKey.state: torch.full_like(field.state, Tokens.padded.value),
+                    TensorKey.state: torch.full_like(field.state, State.padded.value),
                     TensorKey.content: torch.zeros_like(field.content),
                 },
                 batch_size=field.state.shape,
@@ -421,7 +421,7 @@ def test_vector_unused_target_omission_preserves_training(monkeypatch: pytest.Mo
 
 def test_vector_non_finite_elements_take_the_other_state_for_inputs_and_targets():
     rows = pa.table({"vec": pa.array([[1.0, 2.0], [float("nan"), 2.0], [1.0, float("inf")], None])})
-    expected = [Tokens.valued, Tokens.other, Tokens.other, Tokens.null]
+    expected = [State.valued, State.other, State.other, State.null]
 
     inputs = rf.Model(preset="small", d_model=8, vec=rf.Vector(n_dim=2), label=rf.Boolean(predict=True))
     field = inputs.encode(rows, strata="predict")[rf.Address("vec")]

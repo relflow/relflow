@@ -9,7 +9,7 @@ import pytest
 import relflow as rf
 from relflow.data.datasets.arrow import convert
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from tests.arrow import table
 
 
@@ -45,9 +45,9 @@ def test_ragged_field_distinguishes_value_null_and_missing():
     assert field.batch_size == 3
     assert field.state.type == pa.int8()
     assert field.dense.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.null.value],
-        [Tokens.null.value],
+        [State.valued.value],
+        [State.null.value],
+        [State.null.value],
     ]
     assert field.values.to_pylist() == [1.5]
     assert field.placement.to_pylist() == [0]
@@ -76,8 +76,8 @@ def test_sibling_fields_share_branch_geometry_without_sharing_leaf_state():
 
     left = fields["/items/left"].single().pristine
     right = fields["/items/right"].single().pristine
-    assert left.dense.tolist() == [[[Tokens.valued.value, Tokens.padded.value, Tokens.null.value]]]
-    assert right.dense.tolist() == [[[Tokens.null.value, Tokens.padded.value, Tokens.valued.value]]]
+    assert left.dense.tolist() == [[[State.valued.value, State.padded.value, State.null.value]]]
+    assert right.dense.tolist() == [[[State.null.value, State.padded.value, State.valued.value]]]
     assert left.values.to_pylist() == [1.0]
     assert right.values.to_pylist() == [2.0]
     assert left.placement.to_pylist() == [0]
@@ -132,9 +132,9 @@ def test_union_leaf_uses_selected_child_validity(values):
     field = coalesce(source, schema=model.schema, strata=Strata.train).fields["/value"].single().pristine
 
     assert field.dense.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
-        [Tokens.null.value],
+        [State.valued.value],
+        [State.valued.value],
+        [State.null.value],
     ]
     assert field.values.to_pylist() == [1, 2]
     assert field.placement.to_pylist() == [0, 1]
@@ -159,7 +159,7 @@ def test_mask_spelling_is_ordinary_string_content():
     model = rf.Model(preset="small", d_model=8, label=rf.Category(p_unavailable=0.0))
     field = model.encode(table([{"label": "<MASK>"}]), strata=Strata.train)["/label"]
 
-    assert field.state.tolist() == [[Tokens.valued.value]]
+    assert field.state.tolist() == [[State.valued.value]]
     assert rf.Category.vocabulary(model, "/label") == ("<MASK>",)
 
 
@@ -176,7 +176,7 @@ def test_structured_leaf_mask_spelling_is_ordinary_codec_input():
         .pristine
     )
 
-    assert field.dense.tolist() == [[Tokens.valued.value]]
+    assert field.dense.tolist() == [[State.valued.value]]
     assert field.values.to_pylist() == [["<MASK>", "A"]]
 
 
@@ -195,7 +195,7 @@ def test_tail_overflow_finishes_before_leaf_codec_observes_values():
         .pristine
     )
 
-    assert field.dense.tolist() == [[[Tokens.valued.value, Tokens.valued.value]]]
+    assert field.dense.tolist() == [[[State.valued.value, State.valued.value]]]
     assert field.values.to_pylist() == [[2, 3], [4, 5]]
     assert field.placement.to_pylist() == [0, 1]
 
@@ -273,7 +273,7 @@ def test_all_empty_deep_branches_resolve_zero_extents():
     )
 
     assert field.shape == (2, 1, 0, 0, 0)
-    assert np.all(field.dense == Tokens.padded.value)
+    assert np.all(field.dense == State.padded.value)
     assert field.values.to_pylist() == []
     assert field.placement.to_pylist() == []
 
@@ -311,7 +311,7 @@ def test_singleton_branch_accepts_one_item_list():
         .pristine
     )
 
-    assert field.dense.tolist() == [[[Tokens.valued.value]]]
+    assert field.dense.tolist() == [[[State.valued.value]]]
     assert field.values.to_pylist() == [4]
 
 
@@ -334,8 +334,8 @@ def test_singleton_branch_lists_nest_inside_repeated_branch():
     assert field.dense.tolist() == [
         [
             [
-                [Tokens.valued.value],
-                [Tokens.valued.value],
+                [State.valued.value],
+                [State.valued.value],
             ]
         ]
     ]
@@ -398,7 +398,7 @@ def test_query_only_branch_ignores_same_named_direct_source_value():
     )
 
     field = encoded[rf.Address("/synthetic/value")]
-    assert field.state.tolist() == [[[Tokens.valued.value, Tokens.valued.value]]]
+    assert field.state.tolist() == [[[State.valued.value, State.valued.value]]]
     assert field.content.tolist() == [[[1.0, 2.0]]]
 
 
@@ -438,7 +438,7 @@ def test_period_tensorfield_encodes_arrow_timestamp_end_to_end():
         strata=Strata.train,
     )[rf.Address("/created")]
 
-    assert encoded.state.tolist() == [[Tokens.valued.value]]
+    assert encoded.state.tolist() == [[State.valued.value]]
     assert encoded.content["day_of_year"].shape == (1, 1, 2)
     assert encoded.content["hour_of_day"].shape == (1, 1, 2)
     assert encoded.content.isfinite().all()
@@ -459,7 +459,7 @@ def test_set_accepts_arrow_lists_and_scalar_labels(value, expected_vocabulary):
         strata=Strata.train,
     )[rf.Address("/labels")]
 
-    assert field.state.tolist() == [[Tokens.valued.value]]
+    assert field.state.tolist() == [[State.valued.value]]
     assert rf.Set.vocabulary(model, "/labels") == expected_vocabulary
     assert field.content["indices"].tolist() == [[list(range(len(expected_vocabulary)))]]
 

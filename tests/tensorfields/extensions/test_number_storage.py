@@ -7,7 +7,7 @@ import torch
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.tensorfields.extensions.number import GlobalOnlineNormalizer, TensorField
 from tests.tensorfields.helpers import tensorize
 
@@ -89,7 +89,7 @@ def test_number_nonfinite_conversion_retains_infinities_and_signed_zero(datatype
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     assert torch.equal(torch.signbit(actual), torch.signbit(expected))
     # NaN is not a number: it takes the ``other`` state; infinities stay valued.
-    assert state.flatten().tolist() == [Tokens.other, *([Tokens.valued] * 5)]
+    assert state.flatten().tolist() == [State.other, *([State.valued] * 5)]
     assert buffers(values) == original
 
 

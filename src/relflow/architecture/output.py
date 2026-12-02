@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import torch
 
 from relflow.data.arrow import Geometry, Retain, retention
-from relflow.structs.enums import Grain, TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey, Token
 from relflow.structs.packages import Prediction
 from relflow.structs.tree import Address, Node
 from relflow.tensorfields.base import TENSORFIELDS, Write
@@ -42,12 +42,12 @@ LIST_MAX = np.iinfo(np.int32).max
 
 def passthrough(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per token."""
-    return branch.reduction is None and branch.grain is Grain.cells
+    return branch.reduction is None and branch.tokens is Token.cells
 
 
 def rowwise(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per row."""
-    return branch.reduction is None and branch.grain is Grain.steps
+    return branch.reduction is None and branch.tokens is Token.rows
 
 
 @dataclass(frozen=True, slots=True)
@@ -491,9 +491,9 @@ def coordinate(module: Model, entry: OutputEntry, prediction: Prediction, expect
         raise ValueError(f"decoded prediction for {address} is missing shared state or inferred tensors")
     state_tensor = cast(torch.Tensor, prediction.payload[TensorKey.state])
     inferred_tensor = cast(torch.Tensor, prediction.payload[TensorKey.inferred])
-    if state_tensor.ndim == 0 or state_tensor.shape[-1] != len(Tokens):
-        raise ValueError(f"prediction state at {address} must end with {len(Tokens)} logits")
-    if state_tensor.numel() != expected * len(Tokens) or inferred_tensor.numel() != expected:
+    if state_tensor.ndim == 0 or state_tensor.shape[-1] != len(State):
+        raise ValueError(f"prediction state at {address} must end with {len(State)} logits")
+    if state_tensor.numel() != expected * len(State) or inferred_tensor.numel() != expected:
         raise ValueError(f"prediction at {address} contains the wrong coordinate count; expected {expected}")
     if entry.writer is None:
         raise RuntimeError(f"compiled output for {address} has no extension writer")

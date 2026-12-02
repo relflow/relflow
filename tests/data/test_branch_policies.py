@@ -32,9 +32,9 @@ def test_field_budget_skips_unselected_targets_decoders_and_losses():
         assert batch[address].present.flatten().tolist() == [address not in chosen] * 3
         if address in chosen:
             assert batch[address].targets[rf.TensorKey.state].flatten().tolist() == [
-                rf.Tokens.valued,
-                rf.Tokens.null,
-                rf.Tokens.valued,
+                rf.State.valued,
+                rf.State.null,
+                rf.State.valued,
             ]
     predictions = model(batch, strata="train")
     assert {p.address for p in predictions} == chosen
@@ -124,19 +124,19 @@ def test_mask_unions_shared_branch_decisions_and_preserves_exempt_subtrees():
     ]
     records = pa.table({"events": [rows]})
     batch = model.encode(records, strata="train", seed=61)
-    chosen = batch["/events/units"].state.flatten() == rf.Tokens.masked
+    chosen = batch["/events/units"].state.flatten() == rf.State.masked
     assert chosen[::2].all() and 0 < chosen[1::2].sum() < 64
     assert torch.equal(batch["/events/units"].state, batch["/events/value"].state)
     assert batch["/events/units"].present.all()
-    assert (batch["/events/planned"].state == rf.Tokens.valued).all()
-    assert (batch["/events/details/score"].state.flatten() == rf.Tokens.masked).tolist() == [
+    assert (batch["/events/planned"].state == rf.State.valued).all()
+    assert (batch["/events/details/score"].state.flatten() == rf.State.masked).tolist() == [
         index % 3 == 0 for index in range(128)
     ]
     assert model.schema.objectives == []
     for strata in ("validate", "test", "predict"):
         retained = model.encode(records, strata=strata)
-        assert (retained["/events/units"].state == rf.Tokens.valued).all()
-        assert (retained["/events/details/score"].state == rf.Tokens.valued).all()
+        assert (retained["/events/units"].state == rf.State.valued).all()
+        assert (retained["/events/details/score"].state == rf.State.valued).all()
 
 
 @pytest.mark.parametrize("ablate", [False, True])
@@ -507,9 +507,9 @@ def test_composed_reconstruction_unions_each_rules_own_selection_and_exemptions(
     else:
         assert (sampled_flags & ~held_flags).any() and (held_flags & ~sampled_flags).any()
     assert torch.equal(
-        batch["/events/units"].state.flatten() == rf.Tokens.masked, sampled_flags | held_flags | redaction
+        batch["/events/units"].state.flatten() == rf.State.masked, sampled_flags | held_flags | redaction
     )
-    assert torch.equal(batch["/events/price"].state.flatten() == rf.Tokens.masked, sampled_flags | redaction)
+    assert torch.equal(batch["/events/price"].state.flatten() == rf.State.masked, sampled_flags | redaction)
     if strata == "validate":
         replay = model.encode(source, strata=strata, seed=71, epoch=19)
         assert torch.equal(selection(replay, "units"), selection(batch, "units"))

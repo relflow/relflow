@@ -66,6 +66,9 @@ def test_index_requires_rotary_attention_in_its_branch():
             n_heads=2,
             events=events(attention=None, reduction=rf.Attention(position=False)),
         )
+    with pytest.raises(ValueError, match="sets mixer=None and its reduction has no position"):
+        rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(mixer=None, reduction=rf.Mean()))
+    assert rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(mixer=None)).schema.twigs["/events/at"]
     pooled = rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(attention=None))
     assert pooled.schema.twigs["/events/at"].address == "/events/at"
 

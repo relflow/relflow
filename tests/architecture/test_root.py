@@ -16,7 +16,7 @@ from relflow.architecture.binding import bind
 from relflow.architecture.root import Model, MutationLockCallback, RollbackCheckpoint, RuntimePlacementCallback
 from relflow.data.iterables import encode
 from relflow.logging.throughput import ThroughputLogger
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.tree import Address
 from relflow.tensorfields.shared.counter import CounterUpdateCallback
@@ -415,7 +415,7 @@ def test_training_counters_observe_all_encoded_fields() -> None:
         embedder = model.nodes[address].embedder
         observation = inputs.observations[address]
 
-        expected_state = torch.ones(len(Tokens), dtype=torch.int64) + observation[TensorKey.state]
+        expected_state = torch.ones(len(State), dtype=torch.int64) + observation[TensorKey.state]
         expected_content = (
             torch.ones_like(embedder.counters[TensorKey.content.name].counts) + observation[TensorKey.content]
         )
@@ -590,7 +590,7 @@ def test_predict_encodes_batch_and_returns_supervised_outputs_and_root_embedding
     assert all(not isinstance(row[TensorKey.probability.name], list) for row in content)
     assert all(row[TensorKey.topk.name] and isinstance(row[TensorKey.topk.name][0], dict) for row in content)
     assert all(
-        len(row) == len(Tokens) and all(not isinstance(probability, list) for probability in row.values())
+        len(row) == len(State) and all(not isinstance(probability, list) for probability in row.values())
         for row in state
     )
     assert label.field(TensorKey.inferred.name).to_pylist() == [True, True]
@@ -614,9 +614,9 @@ def test_encode_returns_tensorfield_inputs_for_raw_batch() -> None:
 
     assert torch.equal(
         color.state,
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
-    assert torch.equal(label.state, torch.full((2, 1), Tokens.padded.value))
+    assert torch.equal(label.state, torch.full((2, 1), State.padded.value))
     assert not label.present.any()
 
 
@@ -672,7 +672,7 @@ def test_encode_allows_null_inputs_by_default() -> None:
     amount = inputs[Address("/", "amount")]
 
     assert model.schema.requests[Address("/", "amount")].nullable is True
-    assert torch.equal(amount.state, torch.tensor([[Tokens.null.value]], dtype=torch.int64))
+    assert torch.equal(amount.state, torch.tensor([[State.null.value]], dtype=torch.int64))
 
 
 def test_encode_nullable_false_rejects_null_inputs() -> None:
@@ -701,7 +701,7 @@ def test_encode_and_predict_accept_preprocess() -> None:
 
     assert torch.equal(
         inputs[Address("/", "color")].state,
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
 
     supervised = pa.table(model.predict(table([{"hue": "red"}, {"hue": "blue"}]), preprocess=recolor))
@@ -724,10 +724,10 @@ def test_encode_accepts_strata_for_testing_training_inputs() -> None:
 
     assert torch.equal(
         inputs[Address("/", "label")].targets[TensorKey.state],
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
     label = inputs[Address("/", "label")]
-    assert torch.equal(label.state, torch.full((2, 1), Tokens.padded.value))
+    assert torch.equal(label.state, torch.full((2, 1), State.padded.value))
     assert not label.present.any()
 
 

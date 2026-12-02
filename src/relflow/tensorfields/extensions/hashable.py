@@ -15,7 +15,7 @@ from beartype import beartype
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -212,7 +212,7 @@ class Embedder(EmbedderBase):
         self.register_buffer("weights", weights.reshape(1, 1, -1))
         self.weights: torch.Tensor
 
-        self.state_embeddings = torch.nn.Embedding(num_embeddings=len(Tokens), embedding_dim=schema.d_model)
+        self.state_embeddings = torch.nn.Embedding(num_embeddings=len(State), embedding_dim=schema.d_model)
         self.d_model = schema.d_model
 
     @beartype
@@ -223,7 +223,7 @@ class Embedder(EmbedderBase):
         N, *dims = inputs.state.shape
         state = inputs.state.reshape(-1)
         content = cast(torch.Tensor, inputs.content).reshape(-1, self.n_hashes)
-        valued = state.eq(Tokens.valued.value)
+        valued = state.eq(State.valued.value)
 
         normalized = content.to(dtype=self.weights.dtype).div(_HASH_NORMALIZER)
         weighted = normalized.unsqueeze(-1).mul(self.weights)
@@ -252,7 +252,7 @@ class Decoder(DecoderBase):
         request: Request = cast(Request, schema.requests[address])
         self.n_hashes: int = request.n_hashes
         self.n_buckets: int = request.n_buckets
-        self.state_linear = torch.nn.Linear(in_features=schema.d_model, out_features=len(Tokens))
+        self.state_linear = torch.nn.Linear(in_features=schema.d_model, out_features=len(State))
 
         self.content_linear = torch.nn.Linear(
             in_features=schema.d_model,
@@ -300,7 +300,7 @@ def loss(
         value=state_inputs.argmax(dim=1).eq(state_targets).masked_select(trainable).float().mean(),
     )
 
-    valued = trainable & state_targets.eq(Tokens.valued.value)
+    valued = trainable & state_targets.eq(State.valued.value)
     request: Request = cast(Request, module.schema.requests[prediction.address])
     decoder: Decoder = cast(Decoder, module.nodes[prediction.address].decoder)
     n_hashes: int = request.n_hashes

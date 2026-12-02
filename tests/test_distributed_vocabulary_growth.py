@@ -13,7 +13,7 @@ from lightning.pytorch.strategies import DDPStrategy
 from torch.nn.parallel import DistributedDataParallel
 
 import relflow as rf
-from relflow.structs.enums import TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey
 from tests.distributed import launch
 
 LABELS = (("rank0-a", "rank0-b", "rank0-b", "rank0-a"), ("rank1-a", "rank1-b", "rank1-late", "rank1-late"))
@@ -181,7 +181,7 @@ class GrowthAudit(lit.Callback):
             token = resource["vocabulary"].index(label)
             assert token < resource["capacity"]
             assert field.trainable.reshape(-1).tolist() == [False, True]
-            assert field.state.reshape(-1)[0] == Tokens.valued.value
+            assert field.state.reshape(-1)[0] == State.valued.value
             if name == "tags":
                 for content, row in ((field.content, 0), (field.targets[TensorKey.content], 1)):
                     indices = content["indices"].reshape(2, -1)

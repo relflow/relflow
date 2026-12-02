@@ -113,12 +113,12 @@ def test_target_omission_preserves_prefetched_vocabulary_bindings(field_type, ob
         vocabulary = field_type.vocabulary(model, "/value")
         expected = torch.tensor([vocabulary.index(label) for label in sources[index]])
         content = field.content["indices"].reshape(3) if field_type is rf.Set else field.content.reshape(3)
-        valued = field.state.reshape(3).eq(rf.Tokens.valued)
+        valued = field.state.reshape(3).eq(rf.State.valued)
         torch.testing.assert_close(content[valued], expected[valued])
         if objective:
             answers = field.targets[TensorKey.content]
             answers = answers["indices"].reshape(3) if field_type is rf.Set else answers.reshape(3)
-            supervised = field.targets[TensorKey.state].reshape(3).eq(rf.Tokens.valued)
+            supervised = field.targets[TensorKey.state].reshape(3).eq(rf.State.valued)
             torch.testing.assert_close(answers[supervised], expected[supervised])
         observed = bound.observations["/value"][TensorKey.content]
         expected_counts = torch.zeros_like(observed)

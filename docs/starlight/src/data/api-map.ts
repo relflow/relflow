@@ -47,7 +47,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Mean"
       },
       {
-        "name": "rf.Grain",
+        "name": "rf.Token",
         "guide": "/advanced/chronological-branches/"
       },
       {
@@ -513,7 +513,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.TensorKey"
       },
       {
-        "name": "rf.Tokens"
+        "name": "rf.State"
       }
     ]
   }

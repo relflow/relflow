@@ -10,7 +10,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.query import Projection
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.extensions import coordinates, vector
 
@@ -42,7 +42,7 @@ def test_one_pair_and_two_queries_produce_the_same_double_precision_values():
     assert torch.equal(pair.content, separate.content)
     assert torch.equal(pair.state, separate.state)
     assert pair.content.reshape(-1, 2).tolist() == [[40.0, -73.0], [40.000001, -73.0], [0.0, 0.0]]
-    assert pair.state.reshape(-1).tolist() == [Tokens.valued, Tokens.valued, Tokens.null]
+    assert pair.state.reshape(-1).tolist() == [State.valued, State.valued, State.null]
 
 
 @pytest.mark.parametrize("query", [(), ("a", "b", "c")])
@@ -77,12 +77,12 @@ def test_partial_null_and_nonfinite_points_are_not_targets():
     )
     field = model(rf.Coordinates(predict=True)).encode(source, strata="train")["/point"]
     assert field.targets[TensorKey.state].reshape(-1).tolist() == [
-        Tokens.valued,
-        Tokens.null,
-        Tokens.null,
-        Tokens.null,
-        Tokens.other,
-        Tokens.other,
+        State.valued,
+        State.null,
+        State.null,
+        State.null,
+        State.other,
+        State.other,
     ]
 
 
@@ -143,7 +143,7 @@ def test_relative_and_absolute_ancestor_queries_broadcast_to_retained_records():
             visits=rf.Branch(length=2, overflow="tail", point=rf.Coordinates(query=(path, "lon"))),
         )
         field = fitted.encode(source)["/visits/point"]
-        assert field.state.reshape(2, -1).tolist() == [[Tokens.padded, Tokens.valued], [Tokens.valued, Tokens.padded]]
+        assert field.state.reshape(2, -1).tolist() == [[State.padded, State.valued], [State.valued, State.padded]]
         assert field.content.reshape(2, -1, 2).tolist() == [[[0.0, 0.0], [45.0, 12.0]], [[-12.0, 20.0], [0.0, 0.0]]]
 
 
@@ -185,7 +185,7 @@ def test_decoder_readout_keeps_source_precision_under_mixed_precision():
 def test_loss_uses_spherical_distance_and_metrics_count_positions():
     fitted = model(rf.Coordinates(predict=True))
     field = fitted.encode(pl.DataFrame({"point": [[0.0, 1.0], [0.0, 2.0], None]}), strata="train")["/point"]
-    state = torch.full((*field.state.shape, len(Tokens)), -50.0)
+    state = torch.full((*field.state.shape, len(State)), -50.0)
     state.scatter_(-1, field.targets[TensorKey.state].unsqueeze(-1), 50.0)
     content = torch.zeros((*field.state.shape, 2), requires_grad=True)
     prediction = Prediction(address="/point", payload=TensorDict({TensorKey.state: state, TensorKey.content: content}))
@@ -206,7 +206,7 @@ def test_loss_uses_spherical_distance_and_metrics_count_positions():
 def test_null_only_targets_have_finite_loss():
     fitted = model(rf.Coordinates(predict=True))
     field = fitted.encode(pa.table({"point": pa.array([None], type=pa.list_(pa.float64()))}), strata="train")["/point"]
-    state = torch.zeros((*field.state.shape, len(Tokens)), requires_grad=True)
+    state = torch.zeros((*field.state.shape, len(State)), requires_grad=True)
     content = torch.zeros((*field.state.shape, 2), requires_grad=True)
     prediction = Prediction(address="/point", payload=TensorDict({TensorKey.state: state, TensorKey.content: content}))
     module = SimpleNamespace(schema=fitted.schema, nodes=fitted.nodes, track=lambda names, value: value)

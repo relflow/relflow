@@ -8,7 +8,7 @@ T = TypeVar("T")
 DefaultT = TypeVar("DefaultT")
 
 
-class Tokens(enum.IntEnum):
+class State(enum.IntEnum):
     valued = 0
     null = 1
     padded = 2
@@ -92,15 +92,15 @@ class Overflow(enum.StrEnum):
     error = "error"
 
 
-class Grain(enum.StrEnum):
+class Token(enum.StrEnum):
     """What one sequence token of a branch stands for.
 
-    ``cells`` keeps a token for every leaf of every row. ``steps`` pools each
+    ``cells`` keeps a token for every leaf of every row. ``rows`` pools each
     row to one token, so leaf decoders read the token of their own row.
     """
 
     cells = "cells"
-    steps = "steps"
+    rows = "rows"
 
 
 class Direction(enum.StrEnum):
@@ -116,7 +116,7 @@ class Direction(enum.StrEnum):
 
 AttentionInput: TypeAlias = AttentionMode | Literal["mha", "gqa", "mqa"] | None
 OverflowInput: TypeAlias = Overflow | Literal["head", "tail", "random", "error"]
-GrainInput: TypeAlias = Grain | Literal["cells", "steps"]
+TokenInput: TypeAlias = Token | Literal["cells", "rows"]
 DirectionInput: TypeAlias = Direction | Literal["bidirectional", "causal"]
 StrataInput: TypeAlias = Strata | Literal["train", "validate", "test", "predict"]
 

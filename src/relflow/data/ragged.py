@@ -31,7 +31,7 @@ from relflow.data.query import (
 from relflow.data.query import Projection as SourceProjection
 from relflow.data.window import NO_WINDOW, reach
 from relflow.logging.config import logger
-from relflow.structs.enums import Overflow, Strata, Tokens
+from relflow.structs.enums import Overflow, State, Strata
 from relflow.structs.tree import Address, Leaf, selections
 from relflow.structs.twigs import Twig, indexed
 
@@ -220,7 +220,7 @@ class RaggedField:
                 f"{len(self.placement)} placements"
             )
         states = self.state.to_numpy(zero_copy_only=False)
-        if len(states) and (states.min() < Tokens.valued.value or states.max() > Tokens.other.value):
+        if len(states) and (states.min() < State.valued.value or states.max() > State.other.value):
             raise ValueError("RaggedField state contains an unknown token")
 
         positions = self.placement.to_numpy(zero_copy_only=False)
@@ -228,7 +228,7 @@ class RaggedField:
             raise ValueError("RaggedField placement contains an out-of-range dense position")
         if len(positions) > 1 and np.any(positions[1:] <= positions[:-1]):
             raise ValueError("RaggedField placement must be strictly increasing")
-        valued = states == Tokens.valued.value
+        valued = states == State.valued.value
         if len(positions) != np.count_nonzero(valued) or not valued[positions].all():
             raise ValueError("RaggedField placement must contain every valued state position exactly once")
 
@@ -309,12 +309,12 @@ class Projection:
         placement = self.pristine.placement.to_numpy(zero_copy_only=False)
 
         input_state = state.copy()
-        input_state[~self.present] = Tokens.padded.value
-        input_state[self.present & ~self.visible] = Tokens.masked.value
+        input_state[~self.present] = State.padded.value
+        input_state[self.present & ~self.visible] = State.masked.value
         input_values = self.visible[placement]
         input_placement = placement[input_values]
 
-        target_state = np.full(len(state), Tokens.padded.value, dtype=np.int8)
+        target_state = np.full(len(state), State.padded.value, dtype=np.int8)
         target_state[self.trainable] = state[self.trainable]
         target_values = self.trainable[placement]
         target_placement = placement[target_values]
@@ -665,7 +665,7 @@ def vacancy(shape: tuple[int, ...]) -> RaggedField:
 
     return RaggedField(
         values=pa.nulls(0),
-        state=pa.array(np.full(math.prod(shape), Tokens.padded.value, dtype=np.int8)),
+        state=pa.array(np.full(math.prod(shape), State.padded.value, dtype=np.int8)),
         placement=pa.array([], type=pa.int64()),
         shape=shape,
     )
@@ -730,9 +730,9 @@ def pristine(
     available = valid(selected.values)
     valued = present & available
 
-    state = np.full(math.prod(shape), Tokens.padded.value, dtype=np.int8)
-    state[placement[present]] = Tokens.null.value
-    state[placement[valued]] = Tokens.valued.value
+    state = np.full(math.prod(shape), State.padded.value, dtype=np.int8)
+    state[placement[present]] = State.null.value
+    state[placement[valued]] = State.valued.value
     placement = placement[valued]
     return RaggedField(
         values=retain(selected.values, valued),
@@ -987,7 +987,7 @@ def route(
 ) -> Projection:
     """Route pristine values to visible inputs, training answers and predictions."""
     state = field.state.to_numpy(zero_copy_only=False)
-    observed = state != Tokens.padded.value
+    observed = state != State.padded.value
     owner = np.zeros(len(state), dtype=bool)
     owner[placement] = True
     requested = np.zeros(len(state), dtype=bool)

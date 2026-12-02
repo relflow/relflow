@@ -27,7 +27,7 @@ class Conv(pydantic.BaseModel):
 
     The dilation doubles with depth, so ``n_blocks`` blocks see
     ``1 + 4 * (2**n_blocks - 1)`` rows. Blocks pad only the past when the
-    branch ``direction`` is causal. The mixer requires ``grain="steps"``, so
+    branch ``direction`` is causal. The mixer requires ``tokens="rows"``, so
     every token stands for one row, and it reads row order, not ``Index``
     positions.
     """

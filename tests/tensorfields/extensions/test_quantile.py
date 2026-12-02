@@ -12,7 +12,7 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.architecture.binding import bind
 from relflow.data.iterables import encode
-from relflow.structs.enums import Metric, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, TensorKey
 from relflow.structs.packages import Prediction
 
 ADDRESS = rf.Address("amount")
@@ -31,8 +31,8 @@ def normalization(configured: rf.Model) -> dict:
 
 
 def prediction(field, content: torch.Tensor) -> Prediction:
-    state = torch.full((*field.state.shape, len(Tokens)), -50.0)
-    state[..., Tokens.valued.value] = 50.0
+    state = torch.full((*field.state.shape, len(State)), -50.0)
+    state[..., State.valued.value] = 50.0
     return Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -97,7 +97,7 @@ def test_quantile_rejects_incompatible_values_before_learning(column):
 @pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.predict])
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")], ids=["nan", "inf", "-inf"])
 def test_quantile_nonfinite_values_take_the_other_state(strata, value):
-    expected = [Tokens.other.value, Tokens.valued.value, Tokens.null.value]
+    expected = [State.other.value, State.valued.value, State.null.value]
     embedded = model()
     embedded.encode(values(10, 20, 30), strata=rf.Strata.train)
     field = embedded.encode(values(value, 20, None), strata=strata)[ADDRESS]
@@ -172,8 +172,8 @@ def test_quantile_repeated_null_and_empty_rows_keep_geometry():
     assert field.state.shape == (2, 1, 3)
     assert field.targets.batch_size == field.state.shape
     assert field.raw.dtype == field.targets["raw"].dtype == torch.int64
-    assert field.targets[TensorKey.state][0].eq(Tokens.padded).all()
-    assert field.targets[TensorKey.state][1].flatten().tolist() == [Tokens.valued, Tokens.null, Tokens.valued]
+    assert field.targets[TensorKey.state][0].eq(State.padded).all()
+    assert field.targets[TensorKey.state][1].flatten().tolist() == [State.valued, State.null, State.valued]
     torch.testing.assert_close(
         field.targets["raw"][1].view(torch.float64).flatten(), torch.tensor([0.0, 0.0, 10.0], dtype=torch.float64)
     )
@@ -193,7 +193,7 @@ def test_quantile_observes_hidden_targets_once(owner):
     assert field.present.flatten().tolist() == [owner != "leaf"] * 3
     assert field.trainable.all()
     assert not field.raw.any()
-    assert field.targets[TensorKey.state].flatten().tolist() == [Tokens.valued, Tokens.null, Tokens.valued]
+    assert field.targets[TensorKey.state].flatten().tolist() == [State.valued, State.null, State.valued]
     torch.testing.assert_close(
         field.targets["raw"].view(torch.float64).flatten(), torch.tensor([2.0, 0.0, 8.0], dtype=torch.float64)
     )

@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeA
 
 import pydantic
 
-from relflow.structs.enums import Grain, Overflow
+from relflow.structs.enums import Overflow, Token
 
 if TYPE_CHECKING:
     from relflow.structs.structure import Branch
@@ -416,18 +416,18 @@ class Contrast(Task):
             return
         owner = "the model root" if site == "root" else f"leaf '{address}'"
         message = (
-            f"contrast(...) requires a child branch with grain='steps', received {owner}; "
-            "declare it on a Branch(length=..., grain='steps') that holds the history"
+            f"contrast(...) requires a child branch with tokens='rows', received {owner}; "
+            "declare it on a Branch(length=..., tokens='rows') that holds the history"
         )
         raise ValueError(message)
 
     @override
     def validate_branch(self, *, branch: Branch) -> None:
         where = f"branch '{branch.address or branch.name}'"
-        if branch.grain is not Grain.steps:
+        if branch.tokens is not Token.rows:
             message = (
                 f"{where} declares contrast(...), which crops one token per row; "
-                f"set grain='steps', got grain={str(branch.grain)!r}"
+                f"set tokens='rows', got tokens={str(branch.tokens)!r}"
             )
             raise ValueError(message)
         if sum(isinstance(task, Contrast) for task in branch.declared_tasks) > 1:
@@ -452,8 +452,8 @@ def contrast(*, width: int = 128, overlap: float = 0.5, mask: float = 0.5, weigh
     Args:
         width: Rows in each crop.
         overlap: Fraction of the width the two crops share at least, strictly between 0 and 1.
-        mask: Probability that a step is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
-            steps, so matching rows cannot be found by comparing raw inputs.
+        mask: Probability that a row is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
+            hidden rows, so matching rows cannot be found by comparing raw inputs.
         weight: Factor applied to the loss against the other objectives.
 
     Returns:

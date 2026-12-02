@@ -10,7 +10,7 @@ from relflow.data import ragged
 from relflow.data.arrow import Geometry
 from relflow.data.iterables import encode, mock
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from relflow.structs.experiment import Schema
 
 
@@ -37,7 +37,7 @@ def test_null_objects_count_as_slots_before_leaf_values_and_masks():
     assert layout.placement.tolist() == [0, 2]
     assert all(field.single().pristine.shape == layout.shape for field in resolved.fields.values())
     assert resolved.fields["/events/left"].single().pristine.dense[0].tolist() == [
-        [Tokens.null, Tokens.padded, Tokens.null]
+        [State.null, State.padded, State.null]
     ]
     assert not np.asarray(resolved.fields["/events/right"].single().present).any()
 

@@ -7,7 +7,7 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.structs.enums import Tokens
+from relflow.structs.enums import State
 
 
 def encode(definition, source):
@@ -27,7 +27,7 @@ def test_duration_preserves_iso_offsets_and_nanoseconds_with_a_static_start():
 
     assert field.content.dtype == torch.float64
     torch.testing.assert_close(field.content.flatten(), torch.tensor([2e-9], dtype=torch.float64), rtol=0, atol=0)
-    assert field.state.flatten().tolist() == [Tokens.valued]
+    assert field.state.flatten().tolist() == [State.valued]
 
 
 def test_duration_preserves_iso_offsets_and_nanoseconds_with_a_static_end():
@@ -93,7 +93,7 @@ def test_duration_explicit_null_endpoints_remain_real_null_field_slots():
         ),
     )
 
-    assert field.state.flatten().tolist() == [Tokens.null, Tokens.null, Tokens.null, Tokens.valued]
+    assert field.state.flatten().tolist() == [State.null, State.null, State.null, State.valued]
     assert field.present.flatten().tolist() == [True, True, True, True]
     torch.testing.assert_close(field.content.flatten(), torch.tensor([0.0, 0.0, 0.0, 0.5], dtype=torch.float64))
 

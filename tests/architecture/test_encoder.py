@@ -8,7 +8,7 @@ import relflow as rf
 from relflow.architecture.encoder import BranchEncoder
 from relflow.architecture.pool import MeanPool
 from relflow.architecture.root import Model
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.packages import Parcel
 
 
@@ -90,7 +90,7 @@ def test_decoder_mean_pooling_repeats_heritage_mean_for_each_target_slot():
     prediction = decoder([parcel], batch_size=2, device=parcel.payload.device)
 
     assert isinstance(decoder.pool, MeanPool)
-    assert prediction.payload[TensorKey.state].shape == (2, 2, len(Tokens))
+    assert prediction.payload[TensorKey.state].shape == (2, 2, len(State))
     assert prediction.payload[TensorKey.content].shape == (2, 2, decoder.linears["content"].out_features)
 
 
@@ -379,7 +379,7 @@ def test_decoder_supports_zero_context():
 
     prediction = decoder([], batch_size=2, device=torch.device("cpu"))
 
-    assert prediction.payload[TensorKey.state].shape == (2, 2, len(Tokens))
+    assert prediction.payload[TensorKey.state].shape == (2, 2, len(State))
     assert prediction.payload[TensorKey.content].shape == (2, 2, decoder.linears["content"].out_features)
     assert all(torch.isfinite(value).all() for value in prediction.payload.values())
 

@@ -8,7 +8,7 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.structs.enums import Tokens
+from relflow.structs.enums import State
 from relflow.tensorfields.extensions.text import IDENTIFIERS, INPUT_IDS, CachedModel
 from tests.tensorfields.extensions.test_text import patch_hf
 
@@ -249,7 +249,7 @@ def test_text_projection_scales_pooled_inputs_to_unit_rms(encoder, tmp_path):
     embedder.eval().embed(batch)
     hook.remove()
     projected = seen[0].reshape_as(pristine)
-    valued = batch.state.eq(Tokens.valued.value)
+    valued = batch.state.eq(State.valued.value)
     torch.testing.assert_close(projected[valued].square().mean(-1), torch.ones_like(projected[valued][:, 0]))
     assert torch.equal(projected[~valued], torch.zeros_like(projected[~valued]))
     torch.testing.assert_close(

@@ -16,7 +16,7 @@ from beartype import beartype
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, TensorKey, Tokens
+from relflow.structs.enums import Component, State, TensorKey
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
     Context,
@@ -344,7 +344,7 @@ class Embedder(FrozenEmbedder):
         size = state.numel()
         device = state.device
         embeddings = torch.zeros((size, self.hidden_size), device=device, dtype=torch.float32)
-        valued = state.reshape(-1).eq(Tokens.valued.value)
+        valued = state.reshape(-1).eq(State.valued.value)
         if not valued.any():
             return embeddings.reshape(*shape, self.hidden_size)
         if IDENTIFIERS in content.keys():

@@ -11,7 +11,7 @@ import pytest
 import relflow as rf
 from relflow.data.iterables import encode
 from relflow.data.ragged import Projection, RaggedField, coalesce
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from relflow.structs.tree import Address
 from relflow.tensorfields.base import TENSORFIELDS, Extension
 from relflow.tensorfields.extensions.number import number
@@ -91,8 +91,8 @@ def test_multifamily_extensions_accept_all_null_arrow_columns(field):
     encoded = model.encode(pa.table({"value": pa.nulls(2)}))["/value"]
 
     assert encoded.state.tolist() == [
-        [Tokens.null.value],
-        [Tokens.null.value],
+        [State.null.value],
+        [State.null.value],
     ]
 
 
@@ -153,7 +153,7 @@ def test_nested_dictionary_chunks_decode_without_combining_indices():
 
     encoded = model.encode(source, strata=Strata.train)["/items/value"]
 
-    assert encoded.state.eq(Tokens.valued.value).all()
+    assert encoded.state.eq(State.valued.value).all()
     assert set(rf.Category.vocabulary(model, "/items/value")) == set(expected)
 
 
@@ -171,9 +171,9 @@ def test_dictionary_null_values_remain_null_after_decoding():
     encoded = model.encode(pa.table({"value": values}), strata=Strata.train)["/value"]
 
     assert encoded.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.null.value],
-        [Tokens.null.value],
+        [State.valued.value],
+        [State.null.value],
+        [State.null.value],
     ]
     assert rf.Category.vocabulary(model, "/value") == ("value",)
 
@@ -207,9 +207,9 @@ def test_extension_storage_uses_dictionary_value_validity():
     encoded = model.encode(pa.table({"value": values}), strata=Strata.train)["/value"]
 
     assert encoded.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.null.value],
-        [Tokens.null.value],
+        [State.valued.value],
+        [State.null.value],
+        [State.null.value],
     ]
 
 
@@ -232,9 +232,9 @@ def test_period_encodes_heterogeneous_date_union():
     encoded = model.encode(pa.table({"value": values}), strata=Strata.test)["/value"]
 
     assert encoded.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
-        [Tokens.valued.value],
+        [State.valued.value],
+        [State.valued.value],
+        [State.valued.value],
     ]
 
 
@@ -309,7 +309,7 @@ def test_coalesce_returns_arrow_backed_projections():
     assert isinstance(field.values, pa.Array)
     assert field.values.to_pylist() == [1.0]
     assert field.state.type == pa.int8()
-    assert field.state.to_pylist() == [Tokens.valued.value, Tokens.null.value]
+    assert field.state.to_pylist() == [State.valued.value, State.null.value]
     assert field.placement.type == pa.int64()
     assert field.placement.to_pylist() == [0]
     assert field.shape == (1, 1, 2)
@@ -319,7 +319,7 @@ def test_ragged_field_rejects_null_retained_values():
     with pytest.raises(ValueError, match="values cannot contain nulls"):
         RaggedField(
             values=pa.array([None], type=pa.int64()),
-            state=pa.array([Tokens.valued.value], type=pa.int8()),
+            state=pa.array([State.valued.value], type=pa.int8()),
             placement=pa.array([0], type=pa.int64()),
             shape=(1,),
         )
@@ -335,7 +335,7 @@ def test_ragged_field_rejects_nulls_hidden_in_union_children():
     with pytest.raises(ValueError, match="values cannot contain nulls"):
         RaggedField(
             values=values,
-            state=pa.array([Tokens.valued.value], type=pa.int8()),
+            state=pa.array([State.valued.value], type=pa.int8()),
             placement=pa.array([0], type=pa.int64()),
             shape=(1,),
         )
@@ -355,7 +355,7 @@ def test_ragged_field_requires_exact_valued_placement():
     with pytest.raises(ValueError, match="every valued state position"):
         RaggedField(
             values=pa.array([1], type=pa.int64()),
-            state=pa.array([Tokens.valued.value, Tokens.padded.value], type=pa.int8()),
+            state=pa.array([State.valued.value, State.padded.value], type=pa.int8()),
             placement=pa.array([1], type=pa.int64()),
             shape=(2,),
         )

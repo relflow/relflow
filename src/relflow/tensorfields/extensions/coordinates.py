@@ -14,7 +14,7 @@ from tensordict import TensorDict, tensorclass
 
 from relflow.data.query import Projection
 from relflow.data.ragged import RaggedField, selected
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import Context, Extension, TensorFieldBase, TensorInput
@@ -183,8 +183,8 @@ class Embedder(vector.Embedder):
         state = inputs.state.reshape(-1)
         content = cast(torch.Tensor, inputs.content).reshape(-1, 2)
         if self.training:
-            content = self.jitter.apply(content, state.eq(Tokens.valued).unsqueeze(-1) & torch.isfinite(content))
-        position = unit(content).masked_fill(~state.eq(Tokens.valued).unsqueeze(-1), 0)
+            content = self.jitter.apply(content, state.eq(State.valued).unsqueeze(-1) & torch.isfinite(content))
+        position = unit(content).masked_fill(~state.eq(State.valued).unsqueeze(-1), 0)
         position = position.to(dtype=cast(torch.nn.Linear, self.linear[0]).weight.dtype)
         projected = self.linear(position) + self.embeddings(state)
         return Parcel(
@@ -247,7 +247,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
     decoder = cast(Decoder, module.nodes[address].decoder)
     trainable = batch.trainable.reshape(-1)
     states = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
-    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
     selected_states = logits[trainable]
     selected_targets = states[trainable]
     if selected_targets.numel():
@@ -260,7 +260,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
         state_loss = logits.sum() * 0
     output = module.track((address, strata, Metric.loss, TensorKey.state), value=state_loss)
 
-    valued = trainable & states.eq(Tokens.valued.value)
+    valued = trainable & states.eq(State.valued.value)
     inputs = cast(torch.Tensor, prediction.payload[TensorKey.content]).reshape(-1, 2)[valued]
     targets = cast(torch.Tensor, batch.targets[TensorKey.content]).reshape(-1, 2)[valued]
     with number.precise(inputs.device):
@@ -287,7 +287,7 @@ def output(module: Model, address: Address) -> pa.StructType:
 @coordinates.register(Component.write)
 def write(module: Model, prediction: Prediction, datatype: pa.StructType) -> pa.StructArray:
     content = cast(torch.Tensor, prediction.payload[TensorKey.content]).detach().clone()
-    non_valued = cast(torch.Tensor, prediction.payload[TensorKey.state]).argmax(dim=-1).ne(Tokens.valued.value)
+    non_valued = cast(torch.Tensor, prediction.payload[TensorKey.state]).argmax(dim=-1).ne(State.valued.value)
     content[non_valued] = 0.0
     values = fixed(array(content, pa.float64()), 2, datatype=datatype.field(TensorKey.content.name).type)
     return struct({TensorKey.content.name: values}, datatype)

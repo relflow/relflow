@@ -31,7 +31,7 @@ def evaluate(module, labels, logits):
         address="/label",
         payload=TensorDict(
             {
-                rf.TensorKey.state: torch.zeros(len(labels), 1, len(rf.Tokens), requires_grad=True),
+                rf.TensorKey.state: torch.zeros(len(labels), 1, len(rf.State), requires_grad=True),
                 rf.TensorKey.content: logits.reshape(len(labels), 1, -1),
             },
             batch_size=[len(labels)],
@@ -52,9 +52,9 @@ def test_unavailable_simulation_preserves_reconstruction_targets():
     assert encoded["/entity"].content.reshape(-1)[:2].tolist() == [-1, -1]
     assert field.targets[rf.TensorKey.content].reshape(-1)[:2].tolist() == [0, 1]
     assert field.targets[rf.TensorKey.state].reshape(-1).tolist() == [
-        rf.Tokens.valued,
-        rf.Tokens.valued,
-        rf.Tokens.null,
+        rf.State.valued,
+        rf.State.valued,
+        rf.State.null,
     ]
 
 

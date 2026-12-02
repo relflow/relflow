@@ -43,7 +43,7 @@ def test_task_declarations_preserve_selection_on_each_split(split):
     selection = "inferred" if split == "predict" else "trainable"
     assert not batch["/label"].present.any() and getattr(batch["/label"], selection).all()
     assert batch["/imputed"].present.all()
-    assert torch.equal(batch["/imputed"].state.flatten() == rf.Tokens.masked, held)
+    assert torch.equal(batch["/imputed"].state.flatten() == rf.State.masked, held)
     assert torch.equal(getattr(batch["/imputed"], selection).flatten(), held)
     selected = getattr(batch["/union"], selection).flatten()
     sampled = getattr(batch["/sampled"], selection).flatten()

@@ -83,11 +83,11 @@ def assert_shapes(model, kind, capacity, *, address=ADDRESS):
 def assert_encoding(model, kind, field, labels, *, inputs=True, address=ADDRESS):
     vocabulary = REQUESTS[kind].vocabulary(model, address)
     contents = [
-        (field.targets[rf.TensorKey.content], field.targets[rf.TensorKey.state].reshape(-1).eq(rf.Tokens.valued))
+        (field.targets[rf.TensorKey.content], field.targets[rf.TensorKey.state].reshape(-1).eq(rf.State.valued))
     ]
     if inputs:
-        contents.append((field.content, field.state.reshape(-1).eq(rf.Tokens.valued)))
-        assert field.state.reshape(-1).eq(rf.Tokens.valued).all()
+        contents.append((field.content, field.state.reshape(-1).eq(rf.State.valued)))
+        assert field.state.reshape(-1).eq(rf.State.valued).all()
     if kind == "set":
         unavailable = torch.zeros(len(labels), dtype=torch.int64)
         for row, label in enumerate(labels):
@@ -243,7 +243,7 @@ def test_set_rebinding_preserves_distinct_unknown_members_and_pristine_exposure(
     assert indices[0][indices[0].ge(0)].tolist() == [0]
     assert indices[1:].eq(-1).all()
     assert bound.content["unavailable"].reshape(-1).tolist() == [2, 0, 0]
-    assert bound.state.reshape(-1).tolist() == [rf.Tokens.valued, rf.Tokens.valued, rf.Tokens.null]
+    assert bound.state.reshape(-1).tolist() == [rf.State.valued, rf.State.valued, rf.State.null]
     assert_counts(model, "set", dict.fromkeys("abcde", 1))
 
     model.encode(source, strata="train")

@@ -8,7 +8,7 @@ import torch
 import relflow as rf
 from relflow.architecture.attention import RotaryMultiheadAttention
 from relflow.architecture.pool import LearnedQueryCrossAttention
-from relflow.structs.enums import TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey
 from relflow.structs.packages import Parcel
 from relflow.tensorfields.base import TensorFieldBase
 
@@ -28,7 +28,7 @@ def empty_path(kind, batch_size):
         case "embedder":
             module = model.nodes["/value"].embedder
             field = Field()
-            field.state = torch.full((batch_size, 3), Tokens.padded.value)
+            field.state = torch.full((batch_size, 3), State.padded.value)
             field.present = present
             field.content = memory[..., 0]
 

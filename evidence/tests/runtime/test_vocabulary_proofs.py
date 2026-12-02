@@ -44,9 +44,9 @@ def test_unknown_category_inputs_remain_valued_and_differ_from_null():
     model.encode(pa.Table.from_pylist(list(proof.records(rows=256, seed=11))), strata="train")
     rows = [{"x": 0.0, "code": code, "target": 0.0} for code in ("new-left", "new-right", None)]
     field = model.encode(pa.Table.from_pylist(rows), strata="test")["/code"]
-    assert field.state.reshape(-1)[:2].eq(rf.Tokens.valued).all()
+    assert field.state.reshape(-1)[:2].eq(rf.State.valued).all()
     assert field.content.reshape(-1)[:2].eq(-1).all()
-    assert field.state.reshape(-1)[2] != rf.Tokens.valued
+    assert field.state.reshape(-1)[2] != rf.State.valued
 
 
 def test_target_coverage_shift_preserves_inputs_and_field_local_vocabularies():
@@ -124,8 +124,8 @@ def test_set_probes_distinguish_omitted_members_from_null_state():
     assert target_content["unavailable"][1] == 1
     assert target_content["unavailable"][3] == 0
     assert target_content["unavailable"][4] == 1
-    assert inputs.state[:2].eq(rf.Tokens.valued).all()
-    assert inputs.state[2] != rf.Tokens.valued
+    assert inputs.state[:2].eq(rf.State.valued).all()
+    assert inputs.state[2] != rf.State.valued
     assert set(rf.Set.vocabulary(model, "/tags")) == {"red", "blue"}
 
 

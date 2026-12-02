@@ -11,7 +11,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import RaggedField, Sources, coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import TENSORFIELDS, Context
@@ -392,14 +392,14 @@ def test_text_tokenizes_unique_strings_and_restores_sparse_coordinates(
     positions = np.array([0, 1, 3, 5, 7], dtype=np.int64)
     states = np.array(
         [
-            Tokens.valued,
-            Tokens.valued,
-            Tokens.null,
-            Tokens.valued,
-            Tokens.null,
-            Tokens.valued,
-            Tokens.padded,
-            Tokens.valued,
+            State.valued,
+            State.valued,
+            State.null,
+            State.valued,
+            State.null,
+            State.valued,
+            State.padded,
+            State.valued,
         ],
         dtype=np.int8,
     )
@@ -407,7 +407,7 @@ def test_text_tokenizes_unique_strings_and_restores_sparse_coordinates(
     input = (
         RaggedField(
             pa.array([], type=pa.string()),
-            pa.array(np.where(states == Tokens.valued, Tokens.masked, states), type=pa.int8()),
+            pa.array(np.where(states == State.valued, State.masked, states), type=pa.int8()),
             pa.array([], type=pa.int64()),
             target.shape,
         )
@@ -415,7 +415,7 @@ def test_text_tokenizes_unique_strings_and_restores_sparse_coordinates(
         else target
     )
     schema = build_schema(max_length=max_length, tokenizer_batch_size=2, predict=objective)
-    present = torch.from_numpy(states != Tokens.padded).reshape(target.shape)
+    present = torch.from_numpy(states != State.padded).reshape(target.shape)
     trainable = present.clone() if objective else torch.zeros_like(present)
     inferred = torch.zeros_like(present)
     projection = SimpleNamespace(split=lambda: (input, target))
@@ -469,7 +469,7 @@ def test_text_embedder_and_decoder_shapes(monkeypatch: pytest.MonkeyPatch):
         batch_size=field.state.shape[0],
         device=parcel.payload.device,
     )
-    assert prediction.payload[TensorKey.state].shape == (2, 2, len(Tokens))
+    assert prediction.payload[TensorKey.state].shape == (2, 2, len(State))
     assert prediction.payload[TensorKey.content].shape == (2, 2, 4)
 
 
@@ -503,7 +503,7 @@ def test_text_jitters_only_training_valued_finite_embeddings(
     embedder.train()
     training = embedder.embed(field).payload
     expected = encoded.clone()
-    valued = field.state.eq(Tokens.valued.value).unsqueeze(-1).expand_as(expected)
+    valued = field.state.eq(State.valued.value).unsqueeze(-1).expand_as(expected)
     expected[valued & torch.isfinite(expected)] += 0.5
     expected[~valued] = 0.0
 
@@ -537,13 +537,13 @@ def test_text_forward_never_reads_reconstruction_targets(
     parcel = embedder.embed(field)
 
     assert fake_model.calls == 0
-    assert torch.all(field.state == Tokens.masked.value)
+    assert torch.all(field.state == State.masked.value)
     assert torch.count_nonzero(field.content[INPUT_IDS]) == 0
     assert torch.count_nonzero(field.targets[TensorKey.content][INPUT_IDS]) > 0
     assert torch.allclose(parcel.payload, embedder.embeddings(field.state))
 
-    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(Tokens)), -50.0)
-    state_logits[..., Tokens.valued.value] = 50.0
+    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
+    state_logits[..., State.valued.value] = 50.0
     prediction = Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -741,8 +741,8 @@ def test_text_loss_encodes_pristine_targets_without_jitter(monkeypatch: pytest.M
 
     monkeypatch.setattr(Jitter, "apply", reject)
 
-    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(Tokens)), -50.0)
-    state_logits[..., Tokens.valued.value] = 50.0
+    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
+    state_logits[..., State.valued.value] = 50.0
     prediction = Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -778,8 +778,8 @@ def test_text_loss_reconstructs_frozen_embedding(monkeypatch: pytest.MonkeyPatch
         state=field.targets[TensorKey.state],
     )
     field.targets[TensorKey.embedding] = targets
-    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(Tokens)), -50.0)
-    state_logits[..., Tokens.valued.value] = 50.0
+    state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
+    state_logits[..., State.valued.value] = 50.0
     prediction = Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -807,7 +807,7 @@ def test_text_evaluation_metrics_accumulate_across_unequal_batches(monkeypatch: 
     for rows, offset in ((values(), 1.0), ([[["solo", None]]], 4.0)):
         field = tensorfield(values=rows, schema=schema, strata=Strata.validate)
         targets = embedder.encode(content=field.targets[TensorKey.content], state=field.targets[TensorKey.state])
-        state_logits = torch.full((*field.targets[TensorKey.state].shape, len(Tokens)), -50.0)
+        state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
         state_logits.scatter_(-1, field.targets[TensorKey.state].unsqueeze(-1), 50.0)
         prediction = Prediction(
             address=ADDRESS,
@@ -816,7 +816,7 @@ def test_text_evaluation_metrics_accumulate_across_unequal_batches(monkeypatch: 
             ),
         )
         loss(module=module, prediction=prediction, batch=field, strata=Strata.validate)
-        valued = field.targets[TensorKey.state].reshape(-1).eq(Tokens.valued.value).sum().item()
+        valued = field.targets[TensorKey.state].reshape(-1).eq(State.valued.value).sum().item()
         errors.extend([offset] * int(valued) * embedder.hidden_size)
 
     # Four valued rows at error 1 and one at error 4: the global mean is not the mean of batch means.

@@ -22,7 +22,7 @@ from tensordict import TensorDict
 
 from relflow.data.ragged import RaggedField, Sources
 from relflow.data.sources import resolve as filesystem
-from relflow.structs.enums import TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey
 from relflow.structs.tree import Address
 from relflow.tensorfields.base import Context, TensorFieldBase, masks, resolve
 from relflow.tensorfields.shared.cache import MAX_FRAME, MAX_ROWS, Payloads
@@ -272,7 +272,7 @@ class MediaEmbedder(FrozenEmbedder):
 
     @torch.compiler.disable
     def encode(self, content: TensorDict, state: torch.Tensor) -> torch.Tensor:
-        valued = state.reshape(-1).eq(Tokens.valued.value)
+        valued = state.reshape(-1).eq(State.valued.value)
         result = torch.zeros((state.numel(), self.hidden_size), dtype=torch.float32, device=state.device)
         if valued.any():
             if "ids" in content.keys():

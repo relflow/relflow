@@ -117,10 +117,12 @@ class Index(Twig):
         if len(others) > 1:
             raise ValueError(f"branch '{branch.address}' declares Index twigs {others}; a branch takes at most one")
         positional = isinstance(branch.reduction, Attention) and branch.reduction.position
-        if branch.attention is None and not positional:
+        unmixed = "attention=None" if branch.attention is None else "mixer=None" if branch.mixer is None else None
+        if unmixed is not None and not positional:
             raise ValueError(
                 f"Index '{self.address}' has no rotary attention to position: branch '{branch.address}' sets "
-                "attention=None and its reduction has no position; enable attention or remove the Index"
+                f"{unmixed} and its reduction has no position; enable a Transformer mixer, use a positional "
+                "rf.Attention() reduction, or remove the Index"
             )
 
 

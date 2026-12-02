@@ -20,7 +20,7 @@ from relflow.data.query import (
     scope,
 )
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 
 
 def test_compile_structural_path():
@@ -384,13 +384,13 @@ def test_root_and_branch_queries_feed_coalesce_from_arrow():
     assert schema.fields.query == "payload"
     assert schema.branches[rf.Address("/events")].query == "events[-2:]"
     assert sku.dense.tolist() == [
-        [[Tokens.valued.value, Tokens.valued.value]],
-        [[Tokens.padded.value, Tokens.padded.value]],
+        [[State.valued.value, State.valued.value]],
+        [[State.padded.value, State.padded.value]],
     ]
     assert sku.values.to_pylist() == ["B", "C"]
     assert risk.dense.tolist() == [
-        [[Tokens.null.value, Tokens.valued.value]],
-        [[Tokens.padded.value, Tokens.padded.value]],
+        [[State.null.value, State.valued.value]],
+        [[State.padded.value, State.padded.value]],
     ]
     assert risk.values.to_pylist() == [3.0]
 
@@ -406,5 +406,5 @@ def test_arrow_query_treats_mask_spelling_as_ordinary_content():
 
     field = coalesce(table, schema, Strata.predict).fields["/amount"].single().pristine
 
-    assert field.dense.tolist() == [[Tokens.valued.value], [Tokens.null.value]]
+    assert field.dense.tolist() == [[State.valued.value], [State.null.value]]
     assert field.values.to_pylist() == ["<MASK>"]

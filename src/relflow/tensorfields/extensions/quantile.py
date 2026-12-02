@@ -19,7 +19,7 @@ from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
 from relflow.distributed import all_gather_object, broadcast_object, is_distributed
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -54,7 +54,7 @@ class Batch:
     values: pa.Array | pa.ChunkedArray
 
 
-class State:
+class Snapshot:
     """Publish one complete serialized snapshot atomically, including its mass."""
 
     def __init__(self, compression: int):
@@ -102,7 +102,7 @@ class Distribution(torch.nn.Module):
     def __init__(self, compression: int):
         super().__init__()
         self.compression = compression
-        self.state = State(compression)
+        self.state = Snapshot(compression)
 
     def get_extra_state(self) -> bytes:
         return self.state.master[0]
@@ -187,7 +187,7 @@ class Request(RequestBase):
             if address not in source:
                 raise KeyError(f"no encoding context at address {str(address)!r}")
             state = source[address]
-            if not isinstance(state, State):
+            if not isinstance(state, Snapshot):
                 raise TypeError(f"encoding context at '{address}' is not a Quantile distribution")
         else:
             raise TypeError("Quantile.normalization source must be a Model or encoding context")
@@ -215,7 +215,7 @@ def encode(field: RaggedField, *, address: Address) -> tuple[torch.Tensor, torch
     """
     data = field.place(numeric(field.values, address).to_numpy(zero_copy_only=False), fill=0.0)
     state = field.dense.copy()
-    state[~np.isfinite(data) & (state == Tokens.valued.value)] = Tokens.other.value
+    state[~np.isfinite(data) & (state == State.valued.value)] = State.other.value
     np.nan_to_num(data, copy=False, nan=0.0, posinf=0.0, neginf=0.0)
     return torch.from_numpy(data).view(torch.int64), torch.from_numpy(state)
 
@@ -228,7 +228,7 @@ def values(raw: torch.Tensor) -> pa.Array:
 def percentiles(digest: Digest, raw: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
     encoded = digest.cdf(values(raw)).to_numpy(zero_copy_only=False).copy()
     ranks = torch.from_numpy(encoded).reshape(raw.shape).to(device=raw.device, dtype=torch.float32)
-    return torch.where(state.eq(Tokens.valued), ranks, 0.5)
+    return torch.where(state.eq(State.valued), ranks, 0.5)
 
 
 @quantile.register(Component.observe)
@@ -238,7 +238,7 @@ def observe(
     if not learn:
         return None
     _, states = encode(field, address=address)
-    return TensorDict({TensorKey.state: tally(states, len(Tokens))}, batch_size=[])
+    return TensorDict({TensorKey.state: tally(states, len(State))}, batch_size=[])
 
 
 @quantile.register(Component.TensorField)
@@ -335,14 +335,14 @@ class Embedder(EmbedderBase):
         super().__init__(schema, address)
         request = cast(Request, schema.requests[address])
         self.distribution = Distribution(request.compression)
-        self.counter = Counter(address, len(Tokens))
-        self.embeddings = torch.nn.Embedding(len(Tokens), schema.d_model)
+        self.counter = Counter(address, len(State))
+        self.embeddings = torch.nn.Embedding(len(State), schema.d_model)
         self.linear = torch.nn.Linear(2 * request.n_bands + 1, schema.d_model)
         self.register_buffer("frequencies", torch.arange(1, request.n_bands + 1).float() * math.pi)
         self.frequencies: torch.Tensor
 
     @property
-    def context(self) -> State:
+    def context(self) -> Snapshot:
         return self.distribution.state
 
     def forward(self, inputs: TensorInput) -> Parcel:
@@ -351,7 +351,7 @@ class Embedder(EmbedderBase):
         weighted = ranks * self.frequencies
         features = torch.cat((ranks, weighted.sin(), weighted.cos()), dim=-1)
         payload = self.embeddings(state) + torch.nn.functional.gelu(self.linear(features), approximate="tanh")
-        lane = torch.where(state.eq(Tokens.valued), ranks[:, 0], payload[:, -1])
+        lane = torch.where(state.eq(State.valued), ranks[:, 0], payload[:, -1])
         payload = torch.cat((payload[:, :-1], (lane + payload[:, -1] * 0.0).unsqueeze(-1)), dim=-1)
         return Parcel(
             payload=payload,
@@ -375,13 +375,13 @@ class Decoder(DecoderBase):
 
     def __init__(self, schema: Schema, address: Address):
         super().__init__(schema, address)
-        self.classification = torch.nn.Linear(schema.d_model, len(Tokens))
+        self.classification = torch.nn.Linear(schema.d_model, len(State))
         self.regression = torch.nn.Linear(schema.d_model, 1)
-        self.distribution = State(cast(Request, schema.requests[address]).compression)
+        self.distribution = Snapshot(cast(Request, schema.requests[address]).compression)
         self.metrics = Scores(address, Errors)
 
     def attach(self, context: object | None) -> None:
-        if not isinstance(context, State):
+        if not isinstance(context, Snapshot):
             raise TypeError(f"Quantile decoder at '{self.address}' requires its distribution context")
         self.distribution = context
 
@@ -403,7 +403,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
     request = cast(Request, module.schema.requests[address])
     embedder = cast(Embedder, module.nodes[address].embedder)
     decoder = cast(Decoder, module.nodes[address].decoder)
-    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
     ranks = cast(torch.Tensor, prediction.payload["percentile"]).reshape(-1)
     selected = batch.trainable.reshape(-1)
     states = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
@@ -415,7 +415,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
             .masked_select(selected)
             .mean(),
         )
-    valued = selected & states.eq(Tokens.valued)
+    valued = selected & states.eq(State.valued)
     if valued.any():
         target = cast(torch.Tensor, batch.targets[TensorKey.content]).reshape(-1)
         match request.objective:
@@ -451,7 +451,7 @@ def write(module: Model, prediction: Prediction, datatype: pa.StructType) -> pa.
 
 __all__ = [
     "Batch",
-    "State",
+    "Snapshot",
     "Distribution",
     "Synchronize",
     "Request",

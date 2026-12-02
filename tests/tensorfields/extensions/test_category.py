@@ -8,7 +8,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import Context
@@ -130,8 +130,8 @@ def test_category_tensorfield_separates_state_and_content():
         field.state,
         torch.tensor(
             [
-                [[Tokens.valued.value, Tokens.null.value]],
-                [[Tokens.valued.value, Tokens.padded.value]],
+                [[State.valued.value, State.null.value]],
+                [[State.valued.value, State.padded.value]],
             ],
             dtype=torch.int64,
         ),
@@ -168,7 +168,7 @@ def test_category_tensorfield_marks_oov_as_unavailable_without_changing_state():
 
     assert torch.equal(
         field.state,
-        torch.tensor([[[Tokens.valued.value]]], dtype=torch.int64),
+        torch.tensor([[[State.valued.value]]], dtype=torch.int64),
     )
     assert torch.equal(
         field.content,
@@ -217,12 +217,12 @@ def test_category_embedder_zeroes_unavailable_and_non_valued_content_contributio
         state=torch.tensor(
             [
                 [
-                    Tokens.valued.value,
-                    Tokens.valued.value,
-                    Tokens.null.value,
-                    Tokens.padded.value,
-                    Tokens.masked.value,
-                    Tokens.other.value,
+                    State.valued.value,
+                    State.valued.value,
+                    State.null.value,
+                    State.padded.value,
+                    State.masked.value,
+                    State.other.value,
                 ]
             ],
             dtype=torch.int64,
@@ -253,9 +253,9 @@ def writer_module(labels=("ALPHA", "BETA", "GAMMA", "DELTA", "EPS")):
 
 def test_category_write_emits_arrow_content_and_candidates():
     module = writer_module()
-    state_logits = torch.zeros(2, 1, len(Tokens))
-    state_logits[0, 0, Tokens.valued.value] = 10.0
-    state_logits[1, 0, Tokens.padded.value] = 10.0
+    state_logits = torch.zeros(2, 1, len(State))
+    state_logits[0, 0, State.valued.value] = 10.0
+    state_logits[1, 0, State.padded.value] = 10.0
     content_logits = torch.tensor(
         [
             [[0.1, 0.9, 0.2, 0.3, 0.4, 0.0, 0.0, 0.0]],
@@ -288,7 +288,7 @@ def test_category_write_emits_arrow_content_and_candidates():
 
 def test_category_write_ignores_logits_beyond_vocabulary_snapshot():
     module = writer_module()
-    state_logits = torch.zeros(1, 1, len(Tokens))
+    state_logits = torch.zeros(1, 1, len(State))
     content_logits = torch.tensor([[[0.1, 0.2, 0.3, 0.4, 0.5, 0.0, 0.0, 100.0]]])
     prediction = Prediction(
         address=ADDRESS,
@@ -313,7 +313,7 @@ def test_category_empty_vocabulary_keeps_declared_schema():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(1, 1, len(Tokens)),
+                TensorKey.state: torch.zeros(1, 1, len(State)),
                 TensorKey.content: torch.zeros(1, 1, 8),
             },
             batch_size=[1],
@@ -360,7 +360,7 @@ def test_category_loss_does_not_mutate_counters():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(
                     *field.content.shape,
                     state.size,
@@ -372,7 +372,7 @@ def test_category_loss_does_not_mutate_counters():
 
     loss(module=module, prediction=prediction, batch=field, strata=Strata.train)
 
-    expected_state_counts = torch.ones(len(Tokens), dtype=torch.int64)
+    expected_state_counts = torch.ones(len(State), dtype=torch.int64)
     assert torch.equal(embedder.counters[TensorKey.state.name].counts, expected_state_counts)
 
     expected_content_counts = torch.ones_like(embedder.counters[TensorKey.content.name].counts)
@@ -402,7 +402,7 @@ def test_category_loss_retains_state_supervision_for_unavailable_content():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(*field.content.shape, state.size),
             },
             batch_size=field.batch_size,
@@ -442,7 +442,7 @@ def test_category_float_nan_labels_take_the_other_state_and_never_enter_the_voca
 
     assert rf.Category.vocabulary(model, "/code") == (1.0, 2.0)
     field = model.encode(rows, strata="predict")[rf.Address("code")]
-    assert field.state.reshape(-1).tolist() == [Tokens.valued, Tokens.other, Tokens.valued, Tokens.null, Tokens.valued]
+    assert field.state.reshape(-1).tolist() == [State.valued, State.other, State.valued, State.null, State.valued]
     assert field.content.reshape(-1)[1].item() == -1
     assert all(torch.isfinite(parameter).all() for parameter in model.parameters())
 

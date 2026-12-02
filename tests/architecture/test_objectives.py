@@ -18,7 +18,7 @@ def model(*, contrast: bool = False) -> rf.Model:
     if contrast:
         history = rf.Branch(
             length=4,
-            grain="steps",
+            tokens="rows",
             task=rf.contrast(width=2, weight=2.0),
             second=rf.Boolean(predict=True, weight=0.5),
             x=rf.Number,

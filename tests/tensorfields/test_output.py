@@ -4,7 +4,7 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 
-from relflow.structs.enums import Component, Tokens
+from relflow.structs.enums import Component, State
 from relflow.tensorfields.base import TENSORFIELDS
 from relflow.tensorfields.output import (
     STATE,
@@ -89,16 +89,16 @@ def test_variable_rejects_counts_that_do_not_consume_values():
 
 
 def test_state_emits_one_probability_field_per_token():
-    logits = torch.zeros(2, 1, len(Tokens))
-    logits[0, 0, Tokens.valued.value] = 10.0
-    logits[1, 0, Tokens.null.value] = 10.0
+    logits = torch.zeros(2, 1, len(State))
+    logits[0, 0, State.valued.value] = 10.0
+    logits[1, 0, State.null.value] = 10.0
 
     result = state(logits)
 
     assert result.type == STATE
     assert len(result) == 2
-    assert result.field(Tokens.valued.name)[0].as_py() > 0.99
-    assert result.field(Tokens.null.name)[1].as_py() > 0.99
+    assert result.field(State.valued.name)[0].as_py() > 0.99
+    assert result.field(State.null.name)[1].as_py() > 0.99
 
 
 def test_inferred_flattens_boolean_mask():
@@ -226,7 +226,7 @@ DEVICES = [
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float64, torch.float16, torch.bfloat16])
 @pytest.mark.parametrize("layout", ["contiguous", "transposed", "sliced", "empty", "nonfinite"])
 def test_state_preserves_probabilities_and_storage_lifetime(device, dtype, layout):
-    logits = torch.randn(2, 3, len(Tokens), dtype=dtype, device=device)
+    logits = torch.randn(2, 3, len(State), dtype=dtype, device=device)
     if layout == "transposed":
         logits = logits.transpose(0, 1)
     elif layout == "sliced":
@@ -238,7 +238,7 @@ def test_state_preserves_probabilities_and_storage_lifetime(device, dtype, layou
         logits[0, 1, 1] = torch.inf
         logits[1, 0] = -torch.inf
     original = logits.clone()
-    expected = logits.float().softmax(dim=-1).reshape(-1, len(Tokens)).cpu()
+    expected = logits.float().softmax(dim=-1).reshape(-1, len(State)).cpu()
 
     written = state(logits)
 
@@ -248,6 +248,6 @@ def test_state_preserves_probabilities_and_storage_lifetime(device, dtype, layou
     # Later calls and source mutation must not overwrite the returned Arrow data.
     state(torch.zeros_like(logits))
     logits.zero_()
-    for token in Tokens:
+    for token in State:
         values = written.field(token.name).to_numpy(zero_copy_only=False).copy()
         torch.testing.assert_close(torch.from_numpy(values), expected[:, token.value], rtol=0, atol=0, equal_nan=True)

@@ -245,7 +245,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     field = model.encode(pa.Table.from_pylist(novel), strata="test")["/code"]
     checks.update(
         {
-            "Unknown codes retain valued state": bool(field.state.eq(rf.Tokens.valued).all()),
+            "Unknown codes retain valued state": bool(field.state.eq(rf.State.valued).all()),
             "Unknown content uses the allocation-independent sentinel": bool(field.content.eq(-1).all()),
             "Unknown fallback nRMSE below 0.25": metrics["unknown"]["fallback_nrmse"] < 0.25,
             "Paired novel identities stay near their information limit": 1.5 - 1e-6

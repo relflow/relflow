@@ -390,7 +390,7 @@ Two more tasks work on the rows of a child branch. Both are described in
 | Task | Behavior |
 | --- | --- |
 | `rf.forecast(horizon=, targets=, known=())` | Hide the last `horizon` rows except the `known` children and learn the `targets` there. At prediction the trailing rows with null targets are forecast. |
-| `rf.contrast(width=, overlap=, mask=, weight=)` | Pull the rows of two crops of one history together on a branch with `grain="steps"`. Prediction skips it, and it hides and answers no field. |
+| `rf.contrast(width=, overlap=, mask=, weight=)` | Pull the rows of two crops of one history together on a branch with `tokens="rows"`. Prediction skips it, and it hides and answers no field. |
 
 ```python
 class Load(rf.Branch):

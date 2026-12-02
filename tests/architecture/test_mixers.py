@@ -1,3 +1,4 @@
+import pytest
 import torch
 
 import relflow as rf
@@ -20,12 +21,25 @@ def test_attention_none_keeps_both_stacks_empty_under_the_transformer_mixer():
     assert len(encoder.encoder) == 0 and encoder.coordinate_encoder is None
 
 
+@pytest.mark.parametrize("tokens", ["cells", "rows"])
+def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(tokens):
+    schema = rf.Schema.from_tree(
+        d_model=8,
+        n_layers=2,
+        n_heads=2,
+        events=rf.Branch(length=4, n_layers=2, tokens=tokens, mixer=None, a=rf.Number, b=rf.Number),
+    )
+    encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
+    assert type(encoder.encoder) is TransformerMixer and len(encoder.encoder) == 0
+    assert encoder.coordinate_encoder is not None
+
+
 def test_conv_setting_builds_a_conv_mixer_with_the_branch_direction():
     schema = rf.Schema.from_tree(
         d_model=8,
         n_layers=1,
         n_heads=2,
-        events=rf.Branch(length=4, grain="steps", mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(length=4, tokens="rows", mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is ConvMixer and len(encoder.encoder.blocks) == 2
@@ -51,7 +65,7 @@ def causal_stack() -> TransformerMixer:
         d_model=8,
         n_layers=3,
         n_heads=2,
-        events=rf.Branch(length=4, n_layers=3, grain="steps", direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(length=4, n_layers=3, tokens="rows", direction=rf.Direction.causal, a=rf.Number),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder
     assert isinstance(stack, TransformerMixer) and len(stack) == 3

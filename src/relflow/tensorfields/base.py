@@ -42,11 +42,11 @@ from tensordict import TensorClass, TensorDict, TensorDictBase
 from typing_extensions import TypeVar as DefaultTypeVar
 
 from relflow.architecture.anchor import anchor
-from relflow.architecture.grain import RowReadout
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.architecture.rotary import coordinates, flatten, signal
+from relflow.architecture.rows import RowReadout
 from relflow.data.arrow import Geometry, variants
-from relflow.structs.enums import Component, Grain, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, State, Strata, TensorKey, Token
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, Leaf
 from relflow.structs.twigs import Twig
@@ -204,7 +204,7 @@ def resolve(
     request = schema.requests[address]
     extension = TENSORFIELDS[request.type]
     pristine = projection.pristine
-    nulls = pristine.state.to_numpy(zero_copy_only=False) == Tokens.null.value
+    nulls = pristine.state.to_numpy(zero_copy_only=False) == State.null.value
     if not request.nullable and nulls.any():
         raise ValueError(f"request '{address}' has nullable=False but input contains {int(nulls.sum())} null value(s)")
     values = pristine.values if projection.vacant else extension.prepare(pristine.values, address=address)
@@ -410,8 +410,8 @@ class DecoderBase(torch.nn.Module):
                 return axes[:-1] == self.axes and output == 1
             return math.prod(cast(tuple[int, ...], (*lengths[1:-1], output))) == n_context
 
-        # A leaf under a steps branch reads its own row token, so no sibling conditions it.
-        self.row_readout = cast("Branch", request.parent).grain is Grain.steps
+        # A leaf under a branch with row tokens reads its own row token, so no sibling conditions it.
+        self.row_readout = cast("Branch", request.parent).tokens is Token.rows
         if self.row_readout:
             self.context_addresses = ()
         self.aligned_addresses = frozenset(item for item in self.context_addresses if aligns(item))

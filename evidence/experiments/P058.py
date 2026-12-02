@@ -255,7 +255,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
         "Unknown and duplicate members leave regression unchanged": metrics["unknown_and_duplicate_drift"] < 1e-5,
         "Unknown and duplicate members leave reconstructed sets unchanged": labels == repeated_labels,
         "All-unknown and empty inputs have identical known membership bits": bool(
-            input_field.state[:2].eq(rf.Tokens.valued).all()
+            input_field.state[:2].eq(rf.State.valued).all()
         )
         and bool((input_field.content["indices"][0] == input_field.content["indices"][1]).all()),
         "All-unknown and empty targets have identical membership bits": bool((target_bits[0] == target_bits[1]).all()),

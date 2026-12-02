@@ -200,7 +200,7 @@ def test_extension_ignore_option_is_independent_of_branch_mask_exemptions():
         model = rf.Model(preset="small", d_model=8, value=Request(hide="hide", ignore=["unused"]))
         model.update(rf.where("name") == "value", ignore=["another"])
         field = model.encode(pa.table({"value": ["one", "two"], "hide": [True, False]}), strata="train")["/value"]
-        assert field.state.flatten().tolist() == [rf.Tokens.masked, rf.Tokens.valued]
+        assert field.state.flatten().tolist() == [rf.State.masked, rf.State.valued]
         assert model.schema.requests["/value"].ignore == ["another"]
     finally:
         TENSORFIELDS.pop(extension.name, None)

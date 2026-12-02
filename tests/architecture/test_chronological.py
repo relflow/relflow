@@ -1,4 +1,4 @@
-"""Steps grain, Conv mixer and causal direction on a branch of ordered rows."""
+"""Row tokens, Conv mixer and causal direction on a branch of ordered rows."""
 
 import datetime as dt
 import hashlib
@@ -28,7 +28,7 @@ def build(**options) -> rf.Model:
         length=LENGTH,
         a=rf.Number,
         y=rf.Number(predict=True),
-        **{"grain": "steps", "reduction": rf.Mean(), **options},
+        **{"tokens": "rows", "reduction": rf.Mean(), **options},
     )
     return rf.Model(d_model=16, n_layers=1, n_heads=4, ett=branch).eval()
 
@@ -52,8 +52,9 @@ def test_bidirectional_rows_see_later_rows(mixer):
     assert not np.array_equal(readout(model, BASE)[:, 0], readout(model, CHANGED)[:, 0])
 
 
-def test_decoder_under_steps_reads_only_its_own_row():
-    model = build(attention=None, reduction=None)
+@pytest.mark.parametrize("options", [{"attention": None}, {"mixer": None}], ids=["attention", "mixer"])
+def test_unmixed_row_decoders_read_only_their_own_row(options):
+    model = build(reduction=None, **options)
     first = readout(model, BASE)
     changed = [list(row) for row in BASE]
     for row in changed:
@@ -63,7 +64,7 @@ def test_decoder_under_steps_reads_only_its_own_row():
     assert np.array_equal(np.delete(first, 3, axis=1), np.delete(second, 3, axis=1))
 
 
-def test_steps_branch_without_reduction_writes_one_representation_per_row():
+def test_row_token_branch_without_reduction_writes_one_representation_per_row():
     model = rf.Model(
         d_model=8,
         n_layers=1,
@@ -89,7 +90,7 @@ def test_leaves_branch_without_reduction_keeps_one_representation_per_token():
     assert [r["output_index"] for r in first] == [0, 1, 2, 3, 4, 5]
 
 
-def test_nested_steps_rows_carry_parent_and_row_ordinals():
+def test_nested_row_tokens_carry_parent_and_row_ordinals():
     model = rf.Model(
         d_model=8,
         n_layers=1,
@@ -131,7 +132,7 @@ def test_conv_ignores_index_positions_but_the_pool_reads_them():
     assert not np.allclose(scores(hours=[0, 1, 2, 3]), scores(hours=[0, 1, 2, 30]), atol=1e-6)
 
 
-def test_index_rotates_row_tokens_of_a_steps_transformer():
+def test_index_rotates_row_tokens_of_a_transformer():
     def scores(*, hours: list[int]) -> np.ndarray:
         seed_everything(0, workers=True)
         model = rf.Model(
@@ -140,7 +141,7 @@ def test_index_rotates_row_tokens_of_a_steps_transformer():
             n_heads=2,
             events=rf.Branch(
                 length=4,
-                grain="steps",
+                tokens="rows",
                 reduction=rf.Mean(),
                 at=rf.Index(granularity="hours"),
                 amount=rf.Number,
@@ -173,11 +174,11 @@ def test_ordinary_branch_state_dict_keys_are_unchanged():
     )
 
 
-def test_steps_and_conv_add_only_their_own_state():
+def test_row_tokens_and_conv_add_only_their_own_state():
     keys = rf.Model(
         d_model=8, n_layers=1, n_heads=2, ett=rf.Branch.chronological(length=3, x=rf.Number, y=rf.Number)
     ).state_dict()
-    assert any(key.startswith("nodes./ett.encoder.grain.") for key in keys)
+    assert any(key.startswith("nodes./ett.encoder.rows.") for key in keys)
     assert any(key.startswith("nodes./ett.encoder.encoder.blocks.5.") for key in keys)
     assert not any(key.startswith("nodes./ett.encoder.encoder.0.") for key in keys)
 
@@ -234,7 +235,7 @@ def test_row_readout_keeps_each_row_token_when_the_batch_is_narrower_than_the_ca
     branch = rf.Branch(
         length=8,
         reduction=None,
-        grain="steps",
+        tokens="rows",
         direction=rf.Direction.causal,
         a=rf.Number,
         y=rf.Number(predict=True),

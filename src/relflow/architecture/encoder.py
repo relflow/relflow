@@ -12,11 +12,11 @@ from relflow.architecture.attention import RotaryMultiheadAttention, triangle
 from relflow.architecture.blocks import feed_forward, norm
 from relflow.architecture.contrastive import hierarchical
 from relflow.architecture.convolution import ConvMixer
-from relflow.architecture.grain import StepStage, extents
 from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customized, pack, unpack
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool, Pool
+from relflow.architecture.rows import RowStage, extents
 from relflow.architecture.views import crops, pairs
-from relflow.structs.enums import Direction, Grain
+from relflow.structs.enums import Direction, Token
 from relflow.structs.experiment import row_width
 from relflow.structs.mixer import Conv
 from relflow.structs.packages import Parcel
@@ -268,7 +268,7 @@ class BranchEncoder(torch.nn.Module):
         self.encoder: TransformerMixer | ConvMixer
         if isinstance(branch.mixer, Conv):
             self.encoder = ConvMixer(width=schema.d_model, n_blocks=branch.mixer.n_blocks, causal=self.causal)
-        elif attention is None:
+        elif attention is None or branch.mixer is None:
             self.encoder = TransformerMixer(causal=self.causal)
         else:
             self.encoder = TransformerMixer(
@@ -294,7 +294,7 @@ class BranchEncoder(torch.nn.Module):
         # count lanes normalize by embedded leaves only; adding a hidden target
         # then leaves every existing prediction in place.
         visible = row_width(
-            grain=branch.grain,
+            tokens=branch.tokens,
             widths=[
                 int(child.embedded) if isinstance(child, Leaf) else schema.branch_outputs[child.address]
                 for child in members
@@ -360,7 +360,7 @@ class BranchEncoder(torch.nn.Module):
             )
 
         self.task = branch.contrast
-        self.grain = StepStage(branch=branch, schema=schema, dropout=dropout) if branch.grain is Grain.steps else None
+        self.rows = RowStage(branch=branch, schema=schema, dropout=dropout) if branch.tokens is Token.rows else None
 
         self.reduction = branch.reduction
         # An unbounded visible width leaves the lanes to the capacity observed while training.
@@ -586,8 +586,8 @@ class BranchEncoder(torch.nn.Module):
         parcels = self.admit(parcels=parcels)
         parcels, conditioned = self.inform(parcels=parcels, context=context)
         parcels = self.contextualize(parcels)
-        if self.grain is not None:
-            parcels = self.grain(parcels)
+        if self.rows is not None:
+            parcels = self.rows(parcels)
         positions, spans, slots = sequence(parcels)
         positioned = self.indexed or any(parcel.positions is not None for parcel in parcels)
         # Index positions steer only this branch's attention and pool; routed

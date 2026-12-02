@@ -200,16 +200,17 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
-- `Branch(grain=, mixer=, direction=)` choose the sequence of a child branch:
-  `grain="cells"` (default) keeps a token per row-field cell and `"steps"` one
-  per row; `rf.Transformer()` (default) or `rf.Conv(n_blocks=6)`, which needs
-  `"steps"` and reads row order, not `Index`; `direction="bidirectional"`
-  (default) or `"causal"`, which needs `"steps"` and rejects a target in a child
-  branch below it; rejected on the root. `rf.Grain` and `rf.Direction` name the
-  same values. `Branch.chronological(length=...)` is a plain `Branch` with
-  steps, Conv, causal and `overflow="tail"`; whole-series targets need
-  bidirectional. A steps branch with `reduction=None` and `embed=True` writes
-  one representation per row.
+- `Branch(tokens=, mixer=, direction=)` choose the sequence of a child branch:
+  `tokens="cells"` (default) keeps a token per row-field cell and `"rows"` one
+  per row; `rf.Transformer()` (default), `rf.Conv(n_blocks=6)`, which needs
+  `"rows"` and reads row order, not `Index`, or `None`, which leaves the tokens
+  unmixed; `direction="bidirectional"` (default) or `"causal"`, which needs
+  `"rows"` and rejects a target in a child branch below it; rejected on the
+  root. `rf.Token` and `rf.Direction` name the same values.
+  `Branch.chronological(length=...)` is a plain `Branch` with row tokens, Conv,
+  causal and `overflow="tail"`; whole-series targets need bidirectional. A
+  row-token branch with `reduction=None` and `embed=True` writes one
+  representation per row.
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
   `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
   hides the last `horizon` except `known` leaves, and supervises `targets`. At
@@ -217,7 +218,7 @@ model = rf.Model(
   when none is observed), at most `horizon`, with `known` and `Index` values;
   too many raise and none forecast nothing.
 - `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` needs
-  `grain="steps"` and hides and answers no field. Training, validation and test
+  `tokens="rows"` and hides and answers no field. Training, validation and test
   score it; prediction does not. The two crops share at least
   `ceil(overlap * width)` rows; their draws derive from the seed, stratum, batch
   ordinal and, in training, the epoch, so validation crops repeat every epoch.
@@ -230,8 +231,8 @@ model = rf.Model(
   collection's smallest value, instead of its ordinal; routed sequences and
   decoders keep structural positions. Integers reject `granularity`; dates and
   timestamps default to days. At most one Index per Branch, none at the root,
-  nulls rejected, and the Branch needs attention or a positional Attention
-  reduction. Positions travel as float32 `Geometry.positions`.
+  nulls rejected, and the Branch needs attention and a mixer, or a positional
+  Attention reduction. Positions travel as float32 `Geometry.positions`.
 - `Period` is for calendar parts, selected positionally or with `parts=`.
   Use `Duration` for elapsed time, or `Number` when it is already derived upstream.
   Zone-aware timestamps describe their own wall clock; strings carrying an offset

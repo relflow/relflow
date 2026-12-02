@@ -6,7 +6,7 @@ import relflow as rf
 from relflow.architecture.binding import bind
 from relflow.data.iterables import encode
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.tensorfields.base import TENSORFIELDS
 from tests.arrow import table as arrow_table
 
@@ -44,9 +44,9 @@ def test_branch_query_reconstruction_is_atomic_across_descendants():
 
     inputs, targets = amount.split()
     assert inputs.values.to_pylist() == [1.0]
-    assert inputs.dense.tolist() == [[[Tokens.valued.value, Tokens.masked.value]]]
+    assert inputs.dense.tolist() == [[[State.valued.value, State.masked.value]]]
     assert targets.values.to_pylist() == [2.0]
-    assert targets.dense.tolist() == [[[Tokens.padded.value, Tokens.valued.value]]]
+    assert targets.dense.tolist() == [[[State.padded.value, State.valued.value]]]
 
 
 def test_rate_mask_is_stable_for_one_batch_and_changes_by_epoch():
@@ -125,7 +125,7 @@ def test_fully_skipped_source_is_prepared_and_observed(monkeypatch):
     assert seen == [["A", "B"]]
     encoded = bind(configured, encoded, Strata.train)
     assert rf.Category.vocabulary(configured, "/value") == ("A", "B")
-    assert encoded.tensors["/value"].state.reshape(-1).tolist() == [Tokens.padded.value] * 2
+    assert encoded.tensors["/value"].state.reshape(-1).tolist() == [State.padded.value] * 2
 
 
 def test_number_learns_pristine_moments_once_before_forward():
@@ -206,8 +206,8 @@ def test_source_less_prediction_uses_vacancy_and_fixed_routing():
     assert projection.pristine.shape == (2, 1)
     assert projection.present.tolist() == [False, False]
     assert projection.inferred.tolist() == [True, True]
-    assert inputs.dense.tolist() == [[Tokens.padded.value], [Tokens.padded.value]]
-    assert targets.dense.tolist() == [[Tokens.padded.value], [Tokens.padded.value]]
+    assert inputs.dense.tolist() == [[State.padded.value], [State.padded.value]]
+    assert targets.dense.tolist() == [[State.padded.value], [State.padded.value]]
 
 
 @pytest.mark.parametrize("strata", [Strata.train, Strata.validate, Strata.test])
@@ -229,4 +229,4 @@ def test_source_less_learned_mask_reconstruction_remains_present():
     assert projection.vacant is True
     assert projection.present.tolist() == [True, True]
     assert projection.inferred.tolist() == [True, True]
-    assert inputs.dense.tolist() == [[Tokens.masked.value], [Tokens.masked.value]]
+    assert inputs.dense.tolist() == [[State.masked.value], [State.masked.value]]

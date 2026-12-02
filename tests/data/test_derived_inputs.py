@@ -13,7 +13,7 @@ from tensordict import tensorclass
 import relflow as rf
 from relflow.data.query import MissingFieldError, Projection, compile, scope
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Component, Tokens
+from relflow.structs.enums import Component, State
 from relflow.structs.experiment import Schema
 from relflow.tensorfields.base import TENSORFIELDS, Extension, resolve
 from relflow.tensorfields.extensions import number
@@ -71,9 +71,9 @@ def test_two_sources_derive_before_numeric_observation_and_target_masking(arithm
     )
     encoded = model.encode(pa.table({"left": [2.0, 7.0], "right": [3.0, 11.0]}), strata="train")["/total"]
 
-    assert encoded.state.reshape(-1).tolist() == [Tokens.masked, Tokens.masked]
+    assert encoded.state.reshape(-1).tolist() == [State.masked, State.masked]
     assert encoded.targets[rf.TensorKey.content].reshape(-1).tolist() == [5.0, 18.0]
-    assert encoded.targets[rf.TensorKey.state].reshape(-1).tolist() == [Tokens.valued, Tokens.valued]
+    assert encoded.targets[rf.TensorKey.state].reshape(-1).tolist() == [State.valued, State.valued]
     normalizer = model.nodes["/total"].embedder.normalizers["raw"]
     assert normalizer.count.item() == 2
     assert normalizer.mean.item() == 11.5
@@ -95,7 +95,7 @@ def test_source_resolution_keeps_observations_before_masking():
     assert resolved == original and binding == ()
     assert observation is not None
     assert observation[rf.TensorKey.content]["mean"].item() == 4.5
-    assert inputs.dense.reshape(-1).tolist() == [Tokens.masked, Tokens.masked]
+    assert inputs.dense.reshape(-1).tolist() == [State.masked, State.masked]
     assert targets.values.to_pylist() == [2.0, 7.0]
 
 
@@ -140,7 +140,7 @@ def test_transformed_values_are_observed_before_tensorization(monkeypatch):
     monkeypatch.setattr(number, "encode", encode)
     field = model.encode(source, strata="train")["/elapsed"]
 
-    assert events[:3] == [("observe", [60.0, 120.0]), ("observed",), ("encode", [Tokens.masked, Tokens.masked])]
+    assert events[:3] == [("observe", [60.0, 120.0]), ("observed",), ("encode", [State.masked, State.masked])]
     assert field.targets[rf.TensorKey.content].reshape(-1).tolist() == [60.0, 120.0]
 
 
@@ -156,7 +156,7 @@ def test_source_presence_and_null_values_remain_distinct(arithmetic):
     )
     field = model.encode(source)["/total"]
 
-    assert field.state.reshape(-1).tolist() == [Tokens.valued, Tokens.null, Tokens.padded]
+    assert field.state.reshape(-1).tolist() == [State.valued, State.null, State.padded]
     assert field.content.reshape(-1).tolist() == [5.0, 0.0, 0.0]
     strict = rf.Model(preset="small", d_model=8, total=Request(query=("left.value", "right"), nullable=False))
     with pytest.raises(ValueError, match="/total.*nullable=False.*1 null"):
@@ -168,7 +168,7 @@ def test_explicit_empty_query_receives_retained_row_count_for_constants(arithmet
     model = rf.Model(preset="small", d_model=8, total=Request(query=(), constant=9.5))
     field = model.encode(pa.table({"unreferenced": [1, 2, 3]}))["/total"]
 
-    assert field.state.reshape(-1).tolist() == [Tokens.valued] * 3
+    assert field.state.reshape(-1).tolist() == [State.valued] * 3
     assert field.content.reshape(-1).tolist() == [9.5] * 3
 
 
@@ -260,7 +260,7 @@ def test_selected_root_is_the_upper_bound_for_ancestor_queries(arithmetic):
 
     field = model.encode(source)["/events/total"]
     assert field.content.reshape(-1).tolist() == [12.0, 0.0, 23.0]
-    assert field.state.reshape(-1).tolist() == [Tokens.valued, Tokens.padded, Tokens.valued]
+    assert field.state.reshape(-1).tolist() == [State.valued, State.padded, State.valued]
 
 
 def test_absolute_queries_align_named_ancestors_with_their_descendants(arithmetic):
@@ -351,9 +351,9 @@ def test_single_source_extensions_can_broadcast_ancestors_without_derive():
 
     assert field.content.tolist() == [[[3.0, 3.0]], [[0.0, 0.0]], [[0.0, 0.0]]]
     assert field.state.tolist() == [
-        [[Tokens.valued, Tokens.valued]],
-        [[Tokens.null, Tokens.padded]],
-        [[Tokens.padded, Tokens.padded]],
+        [[State.valued, State.valued]],
+        [[State.null, State.padded]],
+        [[State.padded, State.padded]],
     ]
 
 
@@ -488,10 +488,10 @@ def test_derived_sources_preserve_empty_and_null_collection_geometry(arithmetic,
 
     assert tuple(field.state.shape) == (len(collections), 1, width)
     if len(collections) == 4:
-        assert field.state.reshape(-1).tolist() == [Tokens.padded, Tokens.padded, Tokens.padded, Tokens.valued]
+        assert field.state.reshape(-1).tolist() == [State.padded, State.padded, State.padded, State.valued]
         assert field.content.reshape(-1).tolist() == [0.0, 0.0, 0.0, 12.0]
     else:
-        assert field.state.eq(Tokens.padded).all()
+        assert field.state.eq(State.padded).all()
     axis = encoded["/"]["/events"]
     assert axis.valid.reshape(-1).tolist() == [items is not None for items in collections]
 
@@ -629,7 +629,7 @@ def test_canonical_full_rate_reconstruction_retains_masked_input_tokens_without_
 
     assert field.present.all()
     assert field.inferred.all()
-    assert field.state.eq(Tokens.masked).all()
+    assert field.state.eq(State.masked).all()
 
 
 def test_explicit_number_target_query_can_be_missing_during_prediction():

@@ -202,9 +202,9 @@ def test_equal_hide_and_reconstruction_rates_draw_separately():
     fields = rf.Model(preset="small", reading=rf.Number(hide=0.5, task=rf.reconstruct(rate=0.5)))
     source = pl.DataFrame({"reading": range(512)})
     train = fields.encode(source, strata="train", seed=83)["/reading"]
-    hidden = train.state == rf.Tokens.masked
+    hidden = train.state == rf.State.masked
     assert (hidden & ~train.trainable).any()
     assert (hidden & train.trainable).any() and (~hidden).any()
     assert not (train.trainable & ~hidden).any()
     val = fields.encode(source, strata="validate", seed=83)["/reading"]
-    assert ((val.state == rf.Tokens.masked) == val.trainable).all()
+    assert ((val.state == rf.State.masked) == val.trainable).all()
