@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeA
 
 import pydantic
 
+from relflow.structs.enums import Grain, Overflow
+
 if TYPE_CHECKING:
     from relflow.structs.structure import Branch
     from relflow.structs.tree import Address
@@ -313,7 +315,6 @@ class Forecast(Task):
     @override
     def validate_branch(self, *, branch: Branch) -> None:
         from relflow.data.query import origin
-        from relflow.structs.enums import Overflow
         from relflow.structs.tree import Leaf
 
         where = f"branch '{branch.address or branch.name}'"
@@ -415,20 +416,18 @@ class Contrast(Task):
             return
         owner = "the model root" if site == "root" else f"leaf '{address}'"
         message = (
-            f"contrast(...) requires a child branch with grain=rf.Steps(), received {owner}; "
-            "declare it on a Branch(length=..., grain=rf.Steps()) that holds the history"
+            f"contrast(...) requires a child branch with grain='steps', received {owner}; "
+            "declare it on a Branch(length=..., grain='steps') that holds the history"
         )
         raise ValueError(message)
 
     @override
     def validate_branch(self, *, branch: Branch) -> None:
-        from relflow.structs.grain import Steps
-
         where = f"branch '{branch.address or branch.name}'"
-        if not isinstance(branch.grain, Steps):
+        if branch.grain is not Grain.steps:
             message = (
                 f"{where} declares contrast(...), which crops one token per row; "
-                f"set grain=rf.Steps(), got grain={branch.grain!r}"
+                f"set grain='steps', got grain={str(branch.grain)!r}"
             )
             raise ValueError(message)
         if sum(isinstance(task, Contrast) for task in branch.declared_tasks) > 1:

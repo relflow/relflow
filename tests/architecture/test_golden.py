@@ -82,7 +82,8 @@ def exact() -> bool:
 
 def test_golden_yaml_builds_the_recorded_schema():
     model = cpu(rf.Model.from_yaml(FIXTURES / "model.yaml"))
-    assert model.schema.model_dump(mode="json") == recorded()["schema"]
+    restored = rf.Schema.model_validate(recorded()["schema"])
+    assert model.schema.model_dump(mode="json") == restored.model_dump(mode="json")
 
 
 def test_golden_yaml_initializes_the_recorded_parameters():

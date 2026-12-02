@@ -7,36 +7,28 @@ import torch.nn.functional as F
 
 from relflow.architecture.anchor import anchor
 from relflow.architecture.blocks import norm
-from relflow.architecture.direction import kernel
 from relflow.architecture.packed import Packed, attend
 from relflow.architecture.rotary import RotaryEmbedding
-from relflow.structs.enums import Direction
 
 
-def visible(*, allowed: torch.Tensor, padding: torch.Tensor | None) -> torch.Tensor:
-    """Combine a ``(B, L, L)`` visibility mask with key padding ``(B, 1, 1, L)``.
+def triangle(present: torch.Tensor) -> torch.Tensor:
+    """Build the ``(B, 1, L, L)`` causal attention mask over present keys, shared by every layer of a stack.
 
-    A query with no visible key attends to itself: its zero-filled key keeps SDPA
-    finite and the caller erases the output of absent tokens.
-    """
-    mask = allowed.unsqueeze(1) if padding is None else allowed.unsqueeze(1) & padding
-    size = mask.shape[-1]
-    return mask | (~mask.any(dim=-1, keepdim=True) & torch.eye(size, dtype=torch.bool, device=mask.device))
-
-
-def merge(*, allowed: torch.Tensor, present: torch.Tensor) -> torch.Tensor:
-    """Build the ``(B, 1, L, L)`` attention mask of ``allowed`` and token presence once for every layer.
+    A query sees the present keys at or before its own. An empty row keeps its first key and a query with no
+    visible key attends to itself, so SDPA stays finite; callers erase the outputs of absent tokens.
 
     Args:
-        allowed: Boolean ``(B, L, L)`` visibility from a direction rule.
         present: Boolean ``(B, L)`` token presence.
 
     Returns:
-        The mask ``forward`` would build itself; an empty row keeps its first key visible.
+        The Boolean mask.
     """
+    size = present.shape[1]
     live = present.clone()
     live[:, 0] |= ~present.any(dim=1)
-    return visible(allowed=allowed, padding=live[:, None, None, :])
+    mask = torch.ones(size, size, dtype=torch.bool, device=present.device).tril() & live[:, None, :]
+    mask = mask | (~mask.any(dim=-1, keepdim=True) & torch.eye(size, dtype=torch.bool, device=present.device))
+    return mask.unsqueeze(1)
 
 
 class RotaryMultiheadAttention(torch.nn.Module):
@@ -103,7 +95,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
         key_padding_mask: torch.Tensor | None = None,
         *,
         mask: torch.Tensor | None = None,
-        direction: Direction = Direction.bidirectional,
+        causal: bool = False,
         packing: Packed | None = None,
         query_positions: torch.Tensor | None = None,
         key_positions: torch.Tensor | None = None,
@@ -152,7 +144,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             attn_mask=attn_mask,
             dropout_p=self.dropout_p if self.training else 0.0,
             enable_gqa=self.n_kv_heads != self.nhead,
-            **kernel[direction],
+            is_causal=causal,
         )
         context = context.transpose(1, 2).reshape(query.shape[0], query.shape[1], self.d_model)
 

@@ -2,6 +2,7 @@ import torch
 
 import relflow as rf
 from relflow.architecture.views import crops, draws, pairs
+from relflow.structs.enums import Strata
 from relflow.structs.tree import Address
 
 ROWS, SIZE, DEPTH = 3, 10, 4
@@ -9,7 +10,9 @@ LENGTHS = torch.tensor([10, 6, 0])
 
 
 def draw(ordinal: int = 0) -> torch.Generator:
-    return draws(seed=0, epoch=0, ordinal=ordinal, address=Address("/h"), device=torch.device("cpu"))
+    return draws(
+        seed=0, strata=Strata.train, epoch=0, ordinal=ordinal, address=Address("/h"), device=torch.device("cpu")
+    )
 
 
 def cut(*, mask: float = 0.0, positions: bool = True):

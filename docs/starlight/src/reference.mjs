@@ -109,7 +109,7 @@ export const reference = {
     },
     contrast: {
       title: 'Contrastive objective',
-      text: 'Pull the rows of two crops of one history together during training. The branch needs grain=rf.Steps().',
+      text: 'Pull the rows of two crops of one history together. The branch needs grain="steps".',
     },
     Jitter: {
       title: 'Training augmentation',

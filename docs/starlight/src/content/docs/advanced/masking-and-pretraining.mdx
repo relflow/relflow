@@ -390,7 +390,7 @@ Two more tasks work on the rows of a child branch. Both are described in
 | Task | Behavior |
 | --- | --- |
 | `rf.forecast(horizon=, targets=, known=())` | Hide the last `horizon` rows except the `known` children and learn the `targets` there. At prediction the trailing rows with null targets are forecast. |
-| `rf.contrast(width=, overlap=, mask=, weight=)` | Training only. Pull the rows of two crops of one history together on a branch with `grain=rf.Steps()`. It hides and answers no field. |
+| `rf.contrast(width=, overlap=, mask=, weight=)` | Pull the rows of two crops of one history together on a branch with `grain="steps"`. Prediction skips it, and it hides and answers no field. |
 
 ```python
 class Load(rf.Branch):
@@ -406,8 +406,8 @@ class Pretraining(rf.Model):
 ```
 
 A forecast needs a finite `length` with `overflow="tail"` or `"random"`.
-Forecasting a target and reconstructing it conflict. A contrast-only fit logs no
-validation loss, so pass `early_stopping=False, rollback=False`.
+Forecasting a target and reconstructing it conflict. A contrast-only fit logs
+`loss/validate`, so the default early stopping and rollback apply.
 
 ## Keep the prediction cutoff outside the mask
 

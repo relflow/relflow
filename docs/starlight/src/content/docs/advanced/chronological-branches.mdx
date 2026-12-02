@@ -35,9 +35,9 @@ configures the branch only; the children come from the class.
 
 | Option | `Branch(...)` | `Branch.chronological(...)` |
 | --- | --- | --- |
-| `grain` | `rf.Cells()` | `rf.Steps()` |
+| `grain` | `"cells"` | `"steps"` |
 | `mixer` | `rf.Transformer()` | `rf.Conv()` |
-| `direction` | `rf.Direction.bidirectional` | `rf.Direction.causal` |
+| `direction` | `"bidirectional"` | `"causal"` |
 | `overflow` | `"head"` when `length` is set | `"tail"` when `length` is set: keep the latest rows |
 
 An explicit argument replaces its default. `length` caps rows, not parameters.
@@ -50,12 +50,14 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 
 | Option | Value | Effect |
 | --- | --- | --- |
-| `grain` | `rf.Cells()` | One token per leaf of every row. |
-| `grain` | `rf.Steps()` | One token per row. A learned query pools the leaves of the row. |
+| `grain` | `"cells"` | One token per leaf of every row. |
+| `grain` | `"steps"` | One token per row. A learned query pools the leaves of the row. |
 | `mixer` | `rf.Transformer()` | Rotary self-attention layers. |
 | `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
-| `direction` | `rf.Direction.bidirectional` | Every token sees every row. |
-| `direction` | `rf.Direction.causal` | A row token sees the rows at or before its own. Needs `grain=rf.Steps()`. |
+| `direction` | `"bidirectional"` | Every token sees every row. |
+| `direction` | `"causal"` | A row token sees the rows at or before its own. Needs `grain="steps"`. |
+
+`rf.Grain` and `rf.Direction` name the same values, such as `rf.Grain.steps`.
 
 ```python
 class Station(rf.Model):
@@ -64,30 +66,30 @@ class Station(rf.Model):
     ett = Load(
         length=336,
         overflow="tail",
-        grain=rf.Steps(),
+        grain="steps",
         mixer=rf.Conv(n_blocks=4),
-        direction=rf.Direction.causal,
+        direction="causal",
     )
 ```
 
-For 336 rows and 7 channels, `Cells` gives the sequence mixer 2352 tokens and
-`Steps` gives 336. Attention cost grows with the square of that width.
+For 336 rows and 7 channels, cells give the sequence mixer 2352 tokens and
+steps give 336. Attention cost grows with the square of that width.
 
-- `rf.Conv()` requires `grain=rf.Steps()`. `Conv` pads only the past when the
+- `rf.Conv()` requires `grain="steps"`. `Conv` pads only the past when the
   direction is causal.
-- `direction=rf.Direction.causal` requires `grain=rf.Steps()`. A target in a
+- `direction="causal"` requires `grain="steps"`. A target in a
   child branch below a causal branch is rejected, because its decoder reads
   every row; put the target on the causal branch or use the bidirectional
   direction.
-- `rf.Steps()` rejects a child branch with `reduction=None`.
-- A leaf decoder under `Steps` reads only the token of its own row.
+- `grain="steps"` rejects a child branch with `reduction=None`.
+- A leaf decoder under a steps branch reads only the token of its own row.
 - `direction` applies to child branches; the generated root rejects it.
 - Children named `grain`, `mixer`, or `direction` go in `fields`.
 
-:::caution[Whole-series targets need `direction=rf.Direction.bidirectional`]
+:::caution[Whole-series targets need `direction="bidirectional"`]
 A causal branch lets no row token see a later row. That suits forecasting and
 per-row representations. A classifier that reads the whole series should use
-`Load.chronological(..., direction=rf.Direction.bidirectional)`.
+`Load.chronological(..., direction="bidirectional")`.
 :::
 
 ## Irregular time
@@ -107,13 +109,13 @@ class Station(rf.Model):
     ett = Reading.chronological(length=336, mixer=rf.Transformer())
 ```
 
-On a `Steps` branch the index rotates each row token. A `Conv` mixer reads row
+On a steps branch the index rotates each row token. A `Conv` mixer reads row
 order and ignores index positions, so pair an `Index` with `rf.Transformer()`
 when spacing is uneven.
 
 ## Representations
 
-To keep one vector per row, set `reduction=None` on a `Steps` branch and
+To keep one vector per row, set `reduction=None` on a steps branch and
 `embed=True`:
 
 ```python
@@ -123,7 +125,7 @@ class Station(rf.Model):
 
 Prediction then writes one representation per row: `path` names the branch,
 `parents` ends with the row ordinal, and `output_index` is `0`. With the causal
-direction, the vector of row `t` depends on rows up to `t` only. A bidirectional `Cells`
+direction, the vector of row `t` depends on rows up to `t` only. A bidirectional cells
 branch keeps one representation per token. See
 [Embeddings](/advanced/embeddings/).
 
@@ -187,29 +189,30 @@ carry `inferred: true`.
 ## Contrast
 
 `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` adds an
-objective that needs no labels. It requires `grain=rf.Steps()`.
+objective that needs no labels. It requires `grain="steps"`.
 
 ```python
 class Station(rf.Model):
     ett = Load.chronological(length=336, task=rf.contrast(width=128, overlap=0.5, mask=0.5))
 ```
 
-Training cuts two crops of `width` rows from each record. They share at least
+Each batch cuts two crops of `width` rows from each record. They share at least
 `ceil(overlap * width)` rows. Crop offsets are drawn from a generator keyed on
-the seed, epoch and batch ordinal, so a seeded run repeats them. The loss pulls the same row of both crops together and
+the seed, stratum, batch ordinal and, in training, the epoch, so a seeded run
+repeats them and validation scores the same crops every epoch. The loss pulls the same row of both crops together and
 pushes other rows and other records apart, at every time scale. `mask` is the
 probability that a step is hidden in a crop, drawn per crop, so matching rows
 cannot be found by comparing raw inputs. `weight` scales the loss against the
 other objectives.
 
-- It runs in training only. The decoders and the parent still see the full record.
+- Training, validation, and test score it; prediction does not. The decoders
+  and the parent still see the full record.
 - It encodes two extra crops, which adds compute and memory.
 - A record shorter than `width` is masked, not padded with data.
 - Records are compared within the batch of each device.
 - A branch declares one `contrast`.
-- A model whose only objective is contrastive logs no validation loss. Pass
-  `early_stopping=False, rollback=False` to `fit`, or set an explicit monitor;
-  the default monitors fail with an error that names this remedy.
+- It logs `loss/validate` like any other objective, so the default early
+  stopping and rollback monitor a contrast-only fit.
 
 Pretrain on unlabeled histories, then drop the task and add the target:
 
@@ -223,8 +226,6 @@ class Pretraining(rf.Model):
 pretrain = Pretraining(preset="small")
 pretrain.fit(
     rf.ArrowDataModule(train="ett/unlabeled/train.parquet", validate="ett/unlabeled/validation.parquet"),
-    early_stopping=False,
-    rollback=False,
 )
 pretrain.save("ett-context.rf")
 

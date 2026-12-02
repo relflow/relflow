@@ -6,15 +6,13 @@ import functools
 from collections.abc import Callable, Generator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, cast
 
 import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata
-from relflow.structs.grain import Cells, GrainConfig, Steps
+from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Grain, Overflow, Strata
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -64,33 +62,15 @@ class Roles:
         return frozenset(self.reconstruct)
 
 
-def leaf_width(widths: list[int | None]) -> int | None:
-    """Sum the child widths of one row, or ``None`` when any depends on the observed collections."""
-    return None if any(width is None for width in widths) else sum(cast(list[int], widths))
+def row_width(*, grain: Grain, widths: list[int | None]) -> int | None:
+    """Count the tokens one row of a branch contributes from the token widths of its children.
 
-
-def step_width(widths: list[int | None]) -> int | None:
-    """Return one token for a row that holds any token, else none."""
-    return int(any(width != 0 for width in widths))
-
-
-# Tokens a row of a branch contributes, by grain.
-ROW_WIDTHS: Mapping[type, Callable[[list[int | None]], int | None]] = MappingProxyType(
-    {Cells: leaf_width, Steps: step_width}
-)
-
-
-def row_width(*, grain: GrainConfig, widths: list[int | None]) -> int | None:
-    """Count the tokens one row of a branch contributes.
-
-    Args:
-        grain: Grain of the branch.
-        widths: Token width of each child of the row, ``None`` when it depends on the observed collections.
-
-    Returns:
-        Tokens per row, or ``None`` when it depends on the observed collections.
+    A steps row pools to one token when any child has one. A cells row keeps every child token, so its width is
+    ``None`` when any child width depends on the observed collections.
     """
-    return ROW_WIDTHS[type(grain)](widths)
+    if grain is Grain.steps:
+        return int(any(width != 0 for width in widths))
+    return None if None in widths else sum(cast(list[int], widths))
 
 
 def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | None = None) -> SchemaField:
@@ -324,6 +304,16 @@ class Schema(Node):
     @property
     def objectives(self) -> list[Address]:
         return list(self.roles.objectives)
+
+    @property
+    def scored(self) -> list[Address]:
+        """Addresses that own a training loss in pre-order: objective leaves and contrast branches."""
+        leaves = set(self.roles.objectives)
+        return [
+            node.address
+            for node in PreOrderIter(self.fields)
+            if node.address in leaves or (isinstance(node, Branch) and node.contrast is not None)
+        ]
 
     @property
     def decodes(self) -> list[Address]:

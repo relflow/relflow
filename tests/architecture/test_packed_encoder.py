@@ -5,8 +5,7 @@ import torch
 from torch.utils._python_dispatch import TorchDispatchMode
 
 import relflow as rf
-from relflow.architecture.encoder import BranchEncoder
-from relflow.architecture.mixers import TransformerMixer
+from relflow.architecture.encoder import BranchEncoder, TransformerMixer
 from relflow.structs.packages import Parcel
 
 

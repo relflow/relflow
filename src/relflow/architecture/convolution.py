@@ -1,44 +1,28 @@
 """Dilated convolution blocks over ordered steps, shared by mixers and embedders."""
 
-from collections.abc import Callable, Mapping
-from types import MappingProxyType
 from typing import override
 
 import torch
 import torch.nn.functional as F
 
 from relflow.architecture.packed import Packed
-from relflow.structs.enums import Direction
-
-type Padding = Callable[[int], tuple[int, tuple[int, int]]]
 
 KERNEL = 3
-
-# For one dilation: the symmetric padding of the convolution and the extra
-# (left, right) padding applied before it. A causal convolution pads only the
-# past, so no output reads a later step.
-padding: Mapping[Direction, Padding] = MappingProxyType(
-    {
-        Direction.bidirectional: lambda dilation: ((KERNEL - 1) // 2 * dilation, (0, 0)),
-        Direction.causal: lambda dilation: (0, ((KERNEL - 1) * dilation, 0)),
-    }
-)
 
 
 class Block(torch.nn.Module):
     """Pre-norm residual block of two dilated convolutions over observed steps.
 
     Unobserved steps are zero on entry to every convolution, so a sequence
-    encodes the same whatever the batch pads it with.
-
-    Attributes:
-        direction: Whether a step may read later steps.
+    encodes the same whatever the batch pads it with. A causal block pads only
+    the past, so no output reads a later step.
     """
 
-    def __init__(self, *, width: int, dilation: int, direction: Direction) -> None:
+    def __init__(self, *, width: int, dilation: int, causal: bool) -> None:
         super().__init__()
-        self.direction = direction
-        same, self.extra = padding[direction](dilation)
+        reach = (KERNEL - 1) * dilation
+        # The symmetric padding of each convolution and the (left, right) padding applied before it.
+        same, self.extra = (0, (reach, 0)) if causal else (reach // 2, (0, 0))
         self.norm = torch.nn.RMSNorm(width)
         self.first = torch.nn.Conv1d(width, width, kernel_size=KERNEL, padding=same, dilation=dilation)
         self.second = torch.nn.Conv1d(width, width, kernel_size=KERNEL, padding=same, dilation=dilation)
@@ -69,10 +53,10 @@ class ConvMixer(torch.nn.Module):
     ``1 + 4 * (2**n_blocks - 1)`` rows.
     """
 
-    def __init__(self, *, width: int, n_blocks: int, direction: Direction) -> None:
+    def __init__(self, *, width: int, n_blocks: int, causal: bool) -> None:
         super().__init__()
         self.blocks = torch.nn.ModuleList(
-            [Block(width=width, dilation=2**depth, direction=direction) for depth in range(n_blocks)]
+            [Block(width=width, dilation=2**depth, causal=causal) for depth in range(n_blocks)]
         )
 
     @override
@@ -102,4 +86,4 @@ class ConvMixer(torch.nn.Module):
         return hidden
 
 
-__all__ = ["KERNEL", "Block", "ConvMixer", "padding"]
+__all__ = ["KERNEL", "Block", "ConvMixer"]

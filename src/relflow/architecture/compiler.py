@@ -9,8 +9,7 @@ from typing import Any, Generic, ParamSpec, cast
 
 import torch
 
-from relflow.architecture.encoder import BranchEncoder
-from relflow.architecture.mixers import TransformerMixer
+from relflow.architecture.encoder import BranchEncoder, TransformerMixer
 from relflow.architecture.packed import customized
 from relflow.architecture.pool import CrossAttentionBlock, LearnedQueryCrossAttention
 

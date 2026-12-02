@@ -1,63 +1,18 @@
-"""Grain stages of a branch, picked once from a table by grain setting."""
+"""The steps grain of a branch: one sequence token per row, and the row readout of its leaf decoders."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Protocol, override
+from typing import TYPE_CHECKING, override
 
 import torch
 
 from relflow.architecture.pool import LearnedQueryCrossAttention
-from relflow.structs.grain import Cells, Steps
 from relflow.structs.packages import Parcel
 
 if TYPE_CHECKING:
     from relflow.structs.experiment import Schema
     from relflow.structs.structure import Branch
-
-
-class Grain(Protocol):
-    """Decide what one sequence token of a branch stands for."""
-
-    def __call__(self, parcels: list[Parcel], *, items: int) -> list[Parcel]:
-        """Return the parcels whose tokens form the branch sequence; ``items`` is their item count."""
-        ...
-
-
-class GrainBuilder[S](Protocol):
-    """Build the grain stage of one branch from its grain setting."""
-
-    def __call__(self, grain: S, *, branch: Branch, schema: Schema, dropout: float) -> Grain: ...
-
-
-def keep(parcels: list[Parcel], *, items: int) -> list[Parcel]:
-    """Keep one token for every leaf of every row.
-
-    Args:
-        parcels: Contextualized child parcels.
-        items: Item count of the branch instance; unused.
-
-    Returns:
-        The same parcels.
-    """
-    return parcels
-
-
-def cells(grain: Cells, *, branch: Branch, schema: Schema, dropout: float) -> Grain:
-    """Build the cells grain, which has no weights and so is a plain function.
-
-    Args:
-        grain: The cells setting.
-        branch: Branch that owns the sequence.
-        schema: Schema that owns the branch.
-        dropout: Unused; the stage has no weights.
-
-    Returns:
-        The stage that keeps every leaf token.
-    """
-    return keep
 
 
 def extents(*, parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
@@ -75,7 +30,7 @@ def extents(*, parcels: list[Parcel]) -> tuple[int, list[torch.Tensor]]:
     first = parcels[0]
     shape = tuple(first.payload.shape[:-2])
     declared = next((parcel.widths for parcel in parcels if parcel.widths is not None), None)
-    # Cells hold one token per item, so the narrowest undeclared parcel sets the item count.
+    # Leaf parcels hold one token per item, so the narrowest undeclared parcel sets the item count.
     items = declared.shape[-1] if declared is not None else min(parcel.payload.shape[-2] for parcel in parcels)
     widths: list[torch.Tensor] = []
     for parcel in parcels:
@@ -131,7 +86,7 @@ class StepStage(torch.nn.Module):
     runs coordinate attention again.
     """
 
-    def __init__(self, grain: Steps, *, branch: Branch, schema: Schema, dropout: float) -> None:
+    def __init__(self, *, branch: Branch, schema: Schema, dropout: float) -> None:
         super().__init__()
         self.origin = branch.address
         self.pool = LearnedQueryCrossAttention(
@@ -144,17 +99,17 @@ class StepStage(torch.nn.Module):
         )
 
     @override
-    def forward(self, parcels: list[Parcel], *, items: int) -> list[Parcel]:
+    def forward(self, parcels: list[Parcel]) -> list[Parcel]:
         """Pool each row to one token.
 
         Args:
             parcels: Contextualized child parcels of one branch instance grid.
-            items: Item count of the parcels, as ``extents`` reports it.
 
         Returns:
             One parcel of shape ``(N, *dims, L, d_model)`` whose row is present when any of
             its tokens is present and its slot exists.
         """
+        items, _ = extents(parcels=parcels)
         first = parcels[0]
         shape = tuple(first.payload.shape[:-2])
         channels = first.payload.shape[-1]
@@ -187,21 +142,6 @@ class StepStage(torch.nn.Module):
         __call__ = forward
 
 
-def steps(grain: Steps, *, branch: Branch, schema: Schema, dropout: float) -> Grain:
-    """Build the stage that pools every row of a branch to one token.
-
-    Args:
-        grain: The steps setting.
-        branch: Branch that owns the sequence.
-        schema: Schema that owns the branch.
-        dropout: Dropout inherited from the branch.
-
-    Returns:
-        The pooling stage.
-    """
-    return StepStage(grain, branch=branch, schema=schema, dropout=dropout)
-
-
 class RowReadout(torch.nn.Module):
     """Hand each target coordinate the mixed token of its own row.
 
@@ -226,21 +166,4 @@ class RowReadout(torch.nn.Module):
         __call__ = forward
 
 
-# The decoder pool of a leaf by the grain of its parent branch; ``None`` keeps the leaf pooling.
-readouts: Mapping[type, type[RowReadout] | None] = MappingProxyType({Cells: None, Steps: RowReadout})
-
-grains: Mapping[type, GrainBuilder[Any]] = MappingProxyType({Cells: cells, Steps: steps})
-
-__all__ = [
-    "Grain",
-    "GrainBuilder",
-    "RowReadout",
-    "StepStage",
-    "cells",
-    "extents",
-    "grains",
-    "keep",
-    "readouts",
-    "rows",
-    "steps",
-]
+__all__ = ["RowReadout", "StepStage", "extents", "rows"]

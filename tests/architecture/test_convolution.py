@@ -1,8 +1,7 @@
 import pytest
 import torch
 
-import relflow as rf
-from relflow.architecture.convolution import ConvMixer, padding
+from relflow.architecture.convolution import ConvMixer
 
 
 def reach(mixer: ConvMixer, *, length: int, at: int) -> tuple[int, int]:
@@ -18,7 +17,7 @@ def reach(mixer: ConvMixer, *, length: int, at: int) -> tuple[int, int]:
 def test_bidirectional_receptive_field_is_four_times_depth_dilation(n_blocks):
     side = 2 * (2**n_blocks - 1)
     centre = side + 3
-    mixer = ConvMixer(width=8, n_blocks=n_blocks, direction=rf.Direction.bidirectional)
+    mixer = ConvMixer(width=8, n_blocks=n_blocks, causal=False)
     assert reach(mixer, length=2 * centre + 1, at=centre) == (centre - side, centre + side)
 
 
@@ -26,13 +25,13 @@ def test_bidirectional_receptive_field_is_four_times_depth_dilation(n_blocks):
 def test_causal_conv_sees_only_past_rows(n_blocks):
     back = 4 * (2**n_blocks - 1)
     at = back + 3
-    mixer = ConvMixer(width=8, n_blocks=n_blocks, direction=rf.Direction.causal)
+    mixer = ConvMixer(width=8, n_blocks=n_blocks, causal=True)
     assert reach(mixer, length=at + 10, at=at) == (at - back, at)
 
 
 def test_missing_rows_are_zero_and_do_not_leak():
     torch.manual_seed(2)
-    mixer = ConvMixer(width=8, n_blocks=2, direction=rf.Direction.bidirectional)
+    mixer = ConvMixer(width=8, n_blocks=2, causal=False)
     present = torch.ones(1, 9, dtype=torch.bool)
     present[0, 3] = False
     tokens = torch.randn(1, 9, 8)
@@ -42,7 +41,3 @@ def test_missing_rows_are_zero_and_do_not_leak():
     output = mixer(tokens, **kwargs)
     assert not output[0, 3].any()
     assert torch.equal(output, mixer(changed, **kwargs))
-
-
-def test_every_direction_has_a_padding():
-    assert set(padding) == set(rf.Direction)

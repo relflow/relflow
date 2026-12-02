@@ -1,6 +1,7 @@
 """Contrast trains the rows of a chronological branch from two crops of one history."""
 
 from logging.handlers import BufferingHandler
+from typing import cast
 
 import polars as pl
 import pytest
@@ -53,10 +54,17 @@ def test_crops_replay_for_a_batch_ordinal_and_differ_between_ordinals():
     assert not torch.allclose(first, other)
 
 
-@pytest.mark.parametrize("strata", [Strata.validate, Strata.test, Strata.predict])
-def test_no_loss_outside_training(strata):
+@pytest.mark.parametrize("strata", [Strata.validate, Strata.test])
+def test_evaluation_strata_score_their_own_repeatable_crops(strata):
     model = build().eval()
-    assert shares(model, strata) is None
+    first, again = shares(model, strata), shares(model, strata)
+    assert first is not None and torch.isfinite(first).all()
+    torch.testing.assert_close(first, again)
+    assert not torch.allclose(first, cast(torch.Tensor, shares(model, Strata.train)))
+
+
+def test_prediction_scores_no_crops():
+    assert shares(build().eval(), Strata.predict) is None
 
 
 def test_an_eval_mode_model_still_trains_its_crops_on_the_train_stratum():
@@ -66,13 +74,13 @@ def test_an_eval_mode_model_still_trains_its_crops_on_the_train_stratum():
     assert torch.isfinite(loss) and loss.requires_grad and loss.item() > 0
 
 
-def test_a_contrast_only_model_logs_no_validation_loss_and_does_not_crash(monkeypatch):
+def test_a_contrast_only_model_logs_a_validation_loss_at_the_branch(monkeypatch):
     model = build().eval()
     logged: list[tuple] = []
-    monkeypatch.setattr(model, "track", lambda names, value, **kwargs: logged.append(names) or value)
+    monkeypatch.setattr(model, "track", lambda names, value, **kwargs: logged.append(tuple(map(str, names))) or value)
     inputs = model.encode(frame(), strata=Strata.validate)
     result = runtime.step(model, inputs, 0, strata=Strata.validate)
-    assert result["loss"].item() == 0.0 and logged == []
+    assert result["loss"].item() > 0 and ("/h", "validate", "loss") in logged
 
 
 def test_the_objective_is_the_weighted_sum_of_shares_logged_at_the_branch_address(monkeypatch):
@@ -93,7 +101,7 @@ def test_the_objective_is_the_weighted_sum_of_shares_logged_at_the_branch_addres
 
 
 @pytest.mark.integration
-def test_fit_on_a_chronological_branch_trains_without_a_validation_loss():
+def test_a_contrast_only_fit_monitors_its_validation_loss_by_default(tmp_path):
     model = build()
     datamodule = rf.PolarsDataModule(
         model=model, train=frame(), validate=frame(), num_workers=0, persistent_workers=False, pin_memory=False
@@ -104,13 +112,10 @@ def test_fit_on_a_chronological_branch_trains_without_a_validation_loss():
         max_epochs=1,
         limit_train_batches=1,
         limit_val_batches=1,
-        early_stopping=False,
-        rollback=False,
         logger=False,
-        enable_checkpointing=False,
+        default_root_dir=tmp_path,
     )
-    assert "loss/validate" not in model.trainer.callback_metrics
-    assert "loss/train_epoch" in model.trainer.callback_metrics
+    assert model.trainer.callback_metrics["loss/validate"] > 0
 
 
 def test_transformer_mixer_crops_are_contrasted_with_the_same_loss_shape():
@@ -126,23 +131,6 @@ def test_crops_run_through_the_compute_method_that_compilation_replaces(monkeypa
     monkeypatch.setattr(encoder, "compute", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
     shares(model, Strata.train)
     assert len(calls) == 2  # the full record, then the two crops together
-
-
-@pytest.mark.integration
-def test_a_contrast_only_fit_rejects_the_default_validation_monitors():
-    model = build()
-    datamodule = rf.PolarsDataModule(
-        model=model, train=frame(), validate=frame(), num_workers=0, persistent_workers=False, pin_memory=False
-    )
-    with pytest.raises(ValueError, match="early_stopping=False and rollback=False"):
-        model.fit(
-            datamodule,
-            max_epochs=1,
-            limit_train_batches=1,
-            limit_val_batches=1,
-            logger=False,
-            enable_checkpointing=True,
-        )
 
 
 def skipped_batches(model: rf.Model, data: pl.DataFrame, strata: Strata) -> list[str]:

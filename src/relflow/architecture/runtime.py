@@ -18,7 +18,6 @@ from relflow.architecture import output
 from relflow.architecture.binding import bind
 from relflow.architecture.contracts import sanitize
 from relflow.architecture.encoder import BranchEncoder, locate, sequence
-from relflow.architecture.grain import readouts
 from relflow.architecture.node import NodeModule
 from relflow.architecture.objectives import Objective, objectives
 from relflow.architecture.output import OutputPlan
@@ -36,7 +35,7 @@ from relflow.data.processors import (
 )
 from relflow.distributed import all_reduce_max
 from relflow.logging import logger
-from relflow.structs.enums import Component, Metric, Strata, TensorKey
+from relflow.structs.enums import Component, Grain, Metric, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address
 from relflow.tensorfields.base import (
@@ -87,7 +86,7 @@ class ExecutionPlan:
 def row_branch(*, module: Model, address: Address) -> Address | None:
     """Return the parent branch of a leaf when its decoder reads that branch row tokens."""
     parent = cast("Branch", module.schema.requests[address].parent)
-    return parent.address if readouts[type(parent.grain)] is not None else None
+    return parent.address if parent.grain is Grain.steps else None
 
 
 def execution(module: Model) -> ExecutionPlan:
@@ -145,39 +144,6 @@ def participation(
         {entry.address for entry, active in zip(entries, selected[0], strict=True) if active},
         {entry.address for entry, active in zip(entries, selected[1], strict=True) if active},
     )
-
-
-def contrast_only(*, module: Model) -> bool:
-    """Tell whether the model has objectives and every one is a train-only contrast task."""
-    entries = execution(module).objectives
-    return bool(entries) and all(entry.address in module.schema.branches for entry in entries)
-
-
-def check_monitors(*, module: Model) -> None:
-    """Reject a fit that watches the validation loss when only contrast objectives train.
-
-    A contrast objective is scored on the train stratum alone, so ``loss/validate`` is never logged and a
-    callback monitoring it would fail or never act.
-
-    Args:
-        module: Model about to fit.
-
-    Raises:
-        ValueError: A callback monitors ``loss/validate`` although every objective is a contrast task.
-    """
-    if not contrast_only(module=module):
-        return
-    watching = [
-        type(callback).__name__
-        for callback in getattr(module.trainer, "callbacks", ())
-        if getattr(callback, "monitor", None) == f"{Metric.loss}/{Strata.validate}"
-    ]
-    if watching:
-        message = (
-            f"{', '.join(watching)} monitor(s) loss/validate, but a model trained only by rf.contrast(...) logs no "
-            "validation loss; pass early_stopping=False and rollback=False, or a monitor such as loss/train_epoch"
-        )
-        raise ValueError(message)
 
 
 def rows(module: Model, inputs: EncodedInput) -> int:
@@ -268,7 +234,8 @@ def forward(
 ) -> list[Prediction]:
     """Validate encoded fields and decode the routes active in this loop phase.
 
-    ``ordinal`` is the batch ordinal that keys the crop draws of contrast tasks on the train stratum.
+    ``ordinal`` is the batch ordinal that keys the crop draws of contrast tasks. Training crops also follow the
+    epoch; validation and test crops repeat every epoch, so their loss stays comparable.
     """
     strata = Strata.normalize(strata)
     sanitize(module, inputs, strata=strata, dataloader_idx=dataloader_idx)
@@ -282,13 +249,12 @@ def forward(
     draw = partial(
         draws,
         seed=int(os.environ.get("PL_GLOBAL_SEED", 0)),
-        epoch=0 if trainer is None else trainer.current_epoch,
+        strata=strata,
+        epoch=trainer.current_epoch if trainer is not None and strata == Strata.train else 0,
         ordinal=ordinal,
         device=module.device,
     )
-    return compute(
-        module, inputs, plan=plan, decoders=decoders, predict=predict, draw=draw if strata == Strata.train else None
-    )
+    return compute(module, inputs, plan=plan, decoders=decoders, predict=predict, draw=None if predict else draw)
 
 
 def compute(
@@ -302,7 +268,7 @@ def compute(
 ) -> list[Prediction]:
     """Execute the model graph after host validation and objective selection.
 
-    ``draw`` makes the crop generator of a branch address; it is set exactly on the train stratum.
+    ``draw`` makes the crop generator of a branch address; prediction leaves it unset and crops nothing.
     """
 
     processed: dict[Address, list[Parcel]] = defaultdict(list)
@@ -575,14 +541,13 @@ def step(
             compiled=compiled,
         )
 
-    if not participating and not contrast_only(module=module):
+    if not participating:
         logger.bind(
             component="runtime",
             strata=strata.value,
             rank=module.global_rank,
             batch=batch_idx,
         ).warning("skipping batch because no rank selected any targets")
-    if not participating:
         if strata == Strata.train:
             return None
         return Output(loss=torch.tensor(0.0, device=inputs.device))

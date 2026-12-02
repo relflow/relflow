@@ -47,11 +47,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Mean"
       },
       {
-        "name": "rf.Cells",
-        "guide": "/advanced/chronological-branches/"
-      },
-      {
-        "name": "rf.Steps",
+        "name": "rf.Grain",
         "guide": "/advanced/chronological-branches/"
       },
       {

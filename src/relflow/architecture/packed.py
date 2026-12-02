@@ -14,8 +14,6 @@ import torch
 import torch.nn.functional as F
 
 from relflow.architecture.anchor import anchor
-from relflow.architecture.direction import kernel
-from relflow.structs.enums import Direction
 
 SDPA_BATCH_MAX = 65535
 
@@ -39,14 +37,14 @@ class Group:
 class Packed:
     """Original token coordinates and attention groups shared by an encoder stack.
 
-    A causal ``direction`` lets a token see only the live tokens of its record at or before its own,
+    ``causal`` lets a token see only the live tokens of its record at or before its own,
     which is exact because a causal branch holds one token per row in row order.
     """
 
     indices: torch.Tensor
     positions: torch.Tensor
     groups: tuple[Group, ...]
-    direction: Direction = Direction.bidirectional
+    causal: bool = False
 
 
 def customized(layers: Iterable[torch.nn.Module], *, additional: tuple[type[torch.nn.Module], ...] = ()) -> bool:
@@ -89,7 +87,7 @@ def pack(
     present: torch.Tensor,
     positions: torch.Tensor | None = None,
     *,
-    direction: Direction = Direction.bidirectional,
+    causal: bool = False,
 ) -> tuple[torch.Tensor, Packed]:
     """Select live values once, retaining their original positions and row ownership."""
     if present.dtype != torch.bool or tuple(present.shape) != tuple(inputs.shape[:2]):
@@ -127,7 +125,7 @@ def pack(
             groups.append(Group(rows, length, tokens[cursor : cursor + span]))
         cursor += span
     return inputs.reshape(batch * capacity, width).index_select(0, indices), Packed(
-        indices, positions, tuple(groups), direction=direction
+        indices, positions, tuple(groups), causal=causal
     )
 
 
@@ -170,7 +168,7 @@ def attend(
                 selected_v,
                 dropout_p=attention.dropout_p if attention.training else 0.0,
                 enable_gqa=attention.nhead != attention.n_kv_heads,
-                **kernel[packing.direction],
+                is_causal=packing.causal,
             )
             attended = attended.transpose(1, 2).reshape(-1, attention.nhead, attention.head_dim)
             outputs.append(attended)

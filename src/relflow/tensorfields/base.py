@@ -42,11 +42,11 @@ from tensordict import TensorClass, TensorDict, TensorDictBase
 from typing_extensions import TypeVar as DefaultTypeVar
 
 from relflow.architecture.anchor import anchor
-from relflow.architecture.grain import RowReadout, readouts
+from relflow.architecture.grain import RowReadout
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.architecture.rotary import coordinates, flatten, signal
 from relflow.data.arrow import Geometry, variants
-from relflow.structs.enums import Component, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Grain, Strata, TensorKey, Tokens
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, Leaf
 from relflow.structs.twigs import Twig
@@ -410,9 +410,8 @@ class DecoderBase(torch.nn.Module):
                 return axes[:-1] == self.axes and output == 1
             return math.prod(cast(tuple[int, ...], (*lengths[1:-1], output))) == n_context
 
-        # A leaf under a row-token grain reads its own row, so no sibling conditions it.
-        readout = readouts[type(cast("Branch", request.parent).grain)]
-        self.row_readout = readout is not None
+        # A leaf under a steps branch reads its own row token, so no sibling conditions it.
+        self.row_readout = cast("Branch", request.parent).grain is Grain.steps
         if self.row_readout:
             self.context_addresses = ()
         self.aligned_addresses = frozenset(item for item in self.context_addresses if aligns(item))
@@ -429,8 +428,8 @@ class DecoderBase(torch.nn.Module):
         )
         self.pool: LearnedQueryCrossAttention | MeanPool | RowReadout
         match request.pooling:
-            case _ if readout:
-                self.pool = readout()
+            case _ if self.row_readout:
+                self.pool = RowReadout()
             case "query":
                 self.pool = LearnedQueryCrossAttention(
                     ffnx=request.ffnx,

@@ -5,7 +5,6 @@ from __future__ import annotations
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
 from typing import TYPE_CHECKING, cast
 
 import numpy as np
@@ -14,8 +13,7 @@ import pyarrow.compute as pc
 import torch
 
 from relflow.data.arrow import Geometry, Retain, retention
-from relflow.structs.enums import TensorKey, Tokens
-from relflow.structs.grain import Cells, Steps
+from relflow.structs.enums import Grain, TensorKey, Tokens
 from relflow.structs.packages import Prediction
 from relflow.structs.tree import Address, Node
 from relflow.tensorfields.base import TENSORFIELDS, Write
@@ -30,7 +28,6 @@ __all__ = [
     "OutputEntry",
     "OutputPlan",
     "Projection",
-    "TOKENWISE",
     "metadata",
     "passthrough",
     "plan",
@@ -42,18 +39,15 @@ __all__ = [
 RESERVED = frozenset({TensorKey.state.name, TensorKey.inferred.name})
 LIST_MAX = np.iinfo(np.int32).max
 
-# Whether an unreduced branch writes one coordinate per token or one per row.
-TOKENWISE: Mapping[type, bool] = MappingProxyType({Cells: True, Steps: False})
-
 
 def passthrough(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per token."""
-    return branch.reduction is None and TOKENWISE[type(branch.grain)]
+    return branch.reduction is None and branch.grain is Grain.cells
 
 
 def rowwise(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per row."""
-    return branch.reduction is None and not TOKENWISE[type(branch.grain)]
+    return branch.reduction is None and branch.grain is Grain.steps
 
 
 @dataclass(frozen=True, slots=True)

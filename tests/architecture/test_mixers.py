@@ -1,18 +1,10 @@
-import typing
-
 import torch
 
 import relflow as rf
 from relflow.architecture.convolution import ConvMixer
-from relflow.architecture.encoder import BranchEncoder, RotaryTransformerEncoderLayer
-from relflow.architecture.mixers import TransformerMixer, mixers
+from relflow.architecture.encoder import BranchEncoder, RotaryTransformerEncoderLayer, TransformerMixer
 from relflow.architecture.packed import pack, unpack
-from relflow.structs.mixer import Conv, MixerConfig
-
-
-def test_every_mixer_setting_has_a_builder():
-    union = typing.get_args(typing.get_args(MixerConfig)[0])
-    assert set(mixers) == set(union)
+from relflow.structs.mixer import Conv
 
 
 def test_plain_branch_builds_todays_transformer_stack():
@@ -33,9 +25,7 @@ def test_conv_setting_builds_a_conv_mixer_with_the_branch_direction():
         d_model=8,
         n_layers=1,
         n_heads=2,
-        events=rf.Branch(
-            length=4, grain=rf.Steps(), mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number
-        ),
+        events=rf.Branch(length=4, grain="steps", mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is ConvMixer and len(encoder.encoder.blocks) == 2
@@ -61,7 +51,7 @@ def causal_stack() -> TransformerMixer:
         d_model=8,
         n_layers=3,
         n_heads=2,
-        events=rf.Branch(length=4, n_layers=3, grain=rf.Steps(), direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(length=4, n_layers=3, grain="steps", direction=rf.Direction.causal, a=rf.Number),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder
     assert isinstance(stack, TransformerMixer) and len(stack) == 3
@@ -69,11 +59,11 @@ def causal_stack() -> TransformerMixer:
 
 
 def test_causal_stack_builds_the_visibility_mask_once_for_all_layers(monkeypatch):
-    from relflow.architecture import attention
+    from relflow.architecture import encoder
 
     calls = []
-    original = attention.visible
-    monkeypatch.setattr(attention, "visible", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
+    original = encoder.triangle
+    monkeypatch.setattr(encoder, "triangle", lambda *args, **kwargs: calls.append(1) or original(*args, **kwargs))
     tokens = torch.randn(2, 6, 8)
     present = torch.ones(2, 6, dtype=torch.bool)
     present[0, 5] = False
@@ -87,7 +77,7 @@ def test_causal_stack_matches_between_fast_padded_and_packed_layouts():
     present = torch.tensor([[True] * 5, [True] * 3 + [False] * 2, [True] * 5])
     tokens = tokens.masked_fill(~present.unsqueeze(-1), 0.0)
     dense = stack(tokens, present=present, positions=None, packing=None)
-    values, packing = pack(tokens, present, direction=rf.Direction.causal)
+    values, packing = pack(tokens, present, causal=True)
     packed = unpack(
         stack(values, present=None, positions=None, packing=packing), packing, tokens, present, tuple(stack)
     )

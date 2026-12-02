@@ -602,7 +602,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
                 "self-supervised training."
             )
             raise RuntimeError(message)
-        runtime.check_monitors(module=self)
         if self.jacobian:
             from relflow.architecture.jacobian import validate
 

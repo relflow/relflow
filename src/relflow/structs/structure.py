@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import builtins
 from collections.abc import Mapping
-from types import MappingProxyType
 from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 
 import pydantic
 
 from relflow.structs import declaration
-from relflow.structs.enums import AttentionInput, AttentionMode, Direction, Overflow, OverflowInput
-from relflow.structs.grain import Cells, GrainConfig, Steps
+from relflow.structs.enums import (
+    AttentionInput,
+    AttentionMode,
+    Direction,
+    DirectionInput,
+    Grain,
+    GrainInput,
+    Overflow,
+    OverflowInput,
+)
 from relflow.structs.mixer import Conv, MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.tasks import Contrast, Names, TaskInput, selection
@@ -25,12 +32,6 @@ __all__ = ["Branch", "RequestTypes", "OMITTED"]
 RequestTypes: TypeAlias = Leaf
 
 OMITTED = object()
-
-# Options left at these values are omitted from dumps, so a plain branch keeps
-# the schema, YAML and checkpoint text it had before the options existed.
-IMPLICIT: Mapping[str, object] = MappingProxyType(
-    {"grain": Cells(), "mixer": Transformer(), "direction": Direction.bidirectional}
-)
 
 
 def bounds(branch: Branch) -> None:
@@ -77,11 +78,12 @@ class Branch(Field, metaclass=BranchMeta):
     compute. Use finite branch lengths and enforce request-size limits before
     parsing public requests. Batch size alone does not bound nested collections.
 
-    ``grain`` chooses what one sequence token stands for: ``rf.Cells()`` keeps a
-    token per leaf of every row and ``rf.Steps()`` pools each row to one token.
+    ``grain`` chooses what one sequence token stands for: ``"cells"`` keeps a
+    token per leaf of every row and ``"steps"`` pools each row to one token.
     ``mixer`` chooses how the sequence mixes: ``rf.Transformer()`` or
-    ``rf.Conv()``, which needs ``grain=rf.Steps()``. ``direction`` sets which
-    rows a token may see and applies to child branches only. Use
+    ``rf.Conv()``, which needs ``grain="steps"``. ``direction`` sets which
+    rows a token may see, needs ``grain="steps"`` when causal, and applies to
+    child branches only. Use
     ``Branch.chronological(...)`` for ordered rows. Children named ``grain``,
     ``mixer`` or ``direction`` go in ``fields``.
 
@@ -108,7 +110,7 @@ class Branch(Field, metaclass=BranchMeta):
     overflow: Overflow | None = None
     n_layers: Annotated[int, pydantic.Field(gt=0, default=1)] = 1
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
-    grain: GrainConfig = pydantic.Field(default_factory=Cells)
+    grain: Grain = Grain.cells
     mixer: MixerConfig = pydantic.Field(default_factory=Transformer)
     direction: Direction = Direction.bidirectional
     ignore: Names = ()
@@ -132,9 +134,9 @@ class Branch(Field, metaclass=BranchMeta):
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
-        grain: GrainConfig = cast(GrainConfig, OMITTED),
+        grain: GrainInput = cast(GrainInput, OMITTED),
         mixer: MixerConfig = cast(MixerConfig, OMITTED),
-        direction: Direction = cast(Direction, OMITTED),
+        direction: DirectionInput = cast(DirectionInput, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
         hide: HideInput = (),
         ignore: str | tuple[str, ...] = (),
@@ -180,7 +182,7 @@ class Branch(Field, metaclass=BranchMeta):
         """Build a branch of ordered rows with time series defaults.
 
         The result is a plain ``Branch`` with one token per row
-        (``grain=Steps()``), a dilated convolution mixer (``mixer=Conv()``),
+        (``grain="steps"``), a dilated convolution mixer (``mixer=Conv()``),
         causal rows (``direction=Direction.causal``) and, when ``length`` is
         set, ``overflow="tail"`` to keep the most recent rows. Every explicit
         option replaces its default.
@@ -196,17 +198,10 @@ class Branch(Field, metaclass=BranchMeta):
         Returns:
             A plain ``Branch``.
         """
-        defaults: dict[str, Any] = {"grain": Steps(), "mixer": Conv(), "direction": Direction.causal}
+        defaults: dict[str, Any] = {"grain": Grain.steps, "mixer": Conv(), "direction": Direction.causal}
         if length is not None:
             defaults["overflow"] = Overflow.tail
         return cls(length=length, **{**defaults, **options})
-
-    @pydantic.model_serializer(mode="wrap")
-    def serialize_options(self, handler: pydantic.SerializerFunctionWrapHandler) -> dict[str, Any]:
-        """Dump the branch without options that still hold their implicit value."""
-        payload = handler(self)
-        implicit = {name for name, value in IMPLICIT.items() if getattr(self, name) == value}
-        return {key: value for key, value in payload.items() if key not in implicit}
 
     @pydantic.field_validator("fields", mode="before")
     @classmethod
@@ -265,14 +260,14 @@ class Branch(Field, metaclass=BranchMeta):
         Raises:
             ValueError: If a child branch has ``reduction=None``.
         """
-        if not isinstance(self.grain, Steps):
+        if self.grain is not Grain.steps:
             return self
         unreduced = next(
             (field for field in self.fields if isinstance(field, Branch) and field.reduction is None), None
         )
         if unreduced is not None:
             message = (
-                f"branch '{self.address or self.name}' sets grain=Steps(), so rows pool to one token, but child "
+                f"branch '{self.address or self.name}' sets grain='steps', so rows pool to one token, but child "
                 f"branch '{unreduced.name}' has reduction=None; set reduction=rf.Attention() or rf.Mean() on it"
             )
             raise ValueError(message)
@@ -286,12 +281,12 @@ class Branch(Field, metaclass=BranchMeta):
             The branch.
 
         Raises:
-            ValueError: If the mixer is ``Conv`` and the grain is not ``Steps``.
+            ValueError: If the mixer is ``Conv`` and the grain is not ``steps``.
         """
-        if isinstance(self.mixer, Conv) and not isinstance(self.grain, Steps):
+        if isinstance(self.mixer, Conv) and self.grain is not Grain.steps:
             message = (
                 f"branch '{self.address or self.name}' sets mixer=Conv(), which convolves over rows and requires "
-                "grain=Steps(); set grain=rf.Steps() or mixer=rf.Transformer()"
+                "grain='steps'; set grain='steps' or mixer=rf.Transformer()"
             )
             raise ValueError(message)
         return self
@@ -304,12 +299,12 @@ class Branch(Field, metaclass=BranchMeta):
             The branch.
 
         Raises:
-            ValueError: If the direction is causal and the grain is not ``Steps``.
+            ValueError: If the direction is causal and the grain is not ``steps``.
         """
-        if self.direction is Direction.causal and not isinstance(self.grain, Steps):
+        if self.direction is Direction.causal and self.grain is not Grain.steps:
             message = (
-                f"branch '{self.address or self.name}' sets direction=causal, which orders one token per row and "
-                "requires grain=Steps(); set grain=rf.Steps() or direction=rf.Direction.bidirectional"
+                f"branch '{self.address or self.name}' sets direction='causal', which orders one token per row and "
+                "requires grain='steps'; set grain='steps' or direction='bidirectional'"
             )
             raise ValueError(message)
         return self

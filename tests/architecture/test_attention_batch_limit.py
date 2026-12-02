@@ -51,7 +51,9 @@ def test_packed_attention_chunks_whole_rows_and_preserves_values_and_gradients(m
     ]
     assert [query for query, _, _ in calls] == expected_shapes
     assert all(key[1] == kv_heads for _, key, _ in calls)
-    assert all(options == {"dropout_p": 0.0, "enable_gqa": kv_heads != 4} for _, _, options in calls)
+    assert all(
+        options == {"dropout_p": 0.0, "enable_gqa": kv_heads != 4, "is_causal": False} for _, _, options in calls
+    )
     torch.testing.assert_close(actual, expected, rtol=1e-10, atol=1e-10)
     assert not actual[~present].any()
 

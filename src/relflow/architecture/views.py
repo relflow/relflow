@@ -6,6 +6,7 @@ from dataclasses import dataclass
 
 import torch
 
+from relflow.structs.enums import Strata
 from relflow.structs.tasks import Contrast
 from relflow.structs.tree import Address
 
@@ -29,15 +30,18 @@ class Views:
     shift: torch.Tensor
 
 
-def draws(*, seed: int, epoch: int, ordinal: int, address: Address, device: torch.device) -> torch.Generator:
-    """Seed the crop draws of one branch in one training batch.
+def draws(
+    *, seed: int, strata: Strata, epoch: int, ordinal: int, address: Address, device: torch.device
+) -> torch.Generator:
+    """Seed the crop draws of one branch in one batch.
 
-    The stream depends only on the run seed, epoch, batch ordinal and branch address, so a seeded run repeats its
-    crops without consuming the process-wide generator that dropout and other layers share.
+    The stream depends only on the run seed, stratum, epoch, batch ordinal and branch address, so a seeded run
+    repeats its crops without consuming the process-wide generator that dropout and other layers share.
 
     Args:
         seed: Run seed.
-        epoch: Training epoch.
+        strata: Stratum of the batch.
+        epoch: Training epoch; ``0`` outside training, so evaluation crops repeat every epoch.
         ordinal: Batch ordinal within the epoch.
         address: Address of the branch that owns the crops.
         device: Device of the row tokens.
@@ -45,7 +49,7 @@ def draws(*, seed: int, epoch: int, ordinal: int, address: Address, device: torc
     Returns:
         A generator on ``device``.
     """
-    payload = f"relflow-contrast-v1:{seed}:{epoch}:{ordinal}:{address}".encode()
+    payload = f"relflow-contrast:{seed}:{strata}:{epoch}:{ordinal}:{address}".encode()
     return torch.Generator(device=device).manual_seed(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big") >> 1)
 
 

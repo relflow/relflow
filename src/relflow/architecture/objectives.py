@@ -6,7 +6,6 @@ from functools import partial
 from typing import TYPE_CHECKING, cast
 
 import torch
-from anytree import PreOrderIter
 from tensordict import TensorDict
 
 from relflow.data.arrow import Geometry
@@ -77,10 +76,9 @@ def reconstruction(*, module: "Model", address: Address) -> Objective:
 
 
 def holds(inputs: EncodedInput, strata: Strata, *, address: Address) -> torch.Tensor:
-    """Report whether a branch has records and trains its crops in this batch."""
+    """Report whether a branch has records to crop in this batch."""
     # Encoding keeps the geometry of every branch under the root address, so these casts only narrow the type.
-    slots = cast(Geometry, cast(TensorDict, inputs[Address()])[address]).slots
-    return slots.any() & torch.tensor(strata == Strata.train, device=slots.device)
+    return cast(Geometry, cast(TensorDict, inputs[Address()])[address]).slots.any()
 
 
 def divergence(
@@ -113,19 +111,17 @@ def contrast(*, module: "Model", address: Address) -> Objective:
 
 
 def objectives(*, module: "Model") -> tuple[Objective, ...]:
-    """Build every objective of a model in schema order.
+    """Build every objective of a model in schema pre-order.
 
     Args:
         module: Model that owns the schema.
 
     Returns:
-        Weighted leaf and branch objectives in pre-order of the schema.
+        Weighted leaf and branch objectives.
     """
-    leaves = (reconstruction(module=module, address=address) for address in module.schema.objectives)
-    branches = (
+    return tuple(
         contrast(module=module, address=address)
-        for address, branch in module.schema.branches.items()
-        if branch.contrast is not None
+        if address in module.schema.branches
+        else reconstruction(module=module, address=address)
+        for address in module.schema.scored
     )
-    order = {Address(str(node.address)): index for index, node in enumerate(PreOrderIter(module.schema.fields))}
-    return tuple(sorted((*leaves, *branches), key=lambda entry: order[entry.address]))

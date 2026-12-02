@@ -51,6 +51,7 @@ from relflow.structs.enums import (
     AttentionMode,
     Component,
     Direction,
+    Grain,
     Metric,
     Overflow,
     OverflowInput,
@@ -69,7 +70,6 @@ from relflow.structs.experiment import (
     predicate,
     where,
 )
-from relflow.structs.grain import Cells, Steps
 from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.reduction import Attention, Mean, ReductionConfig
 from relflow.structs.structure import Branch
@@ -181,7 +181,6 @@ __all__ = [
     "Index",
     "Jitter",
     "Leaf",
-    "Cells",
     "Metric",
     "Task",
     "Reconstruction",
@@ -200,6 +199,7 @@ __all__ = [
     "Number",
     "Ordinal",
     "Direction",
+    "Grain",
     "Duration",
     "Quantile",
     "OptimizerConfig",
@@ -225,7 +225,6 @@ __all__ = [
     "SchedulerOptions",
     "SchemaField",
     "SyntheticDataModule",
-    "Steps",
     "Strata",
     "StrataInput",
     "StratumConfig",

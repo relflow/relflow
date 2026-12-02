@@ -92,6 +92,17 @@ class Overflow(enum.StrEnum):
     error = "error"
 
 
+class Grain(enum.StrEnum):
+    """What one sequence token of a branch stands for.
+
+    ``cells`` keeps a token for every leaf of every row. ``steps`` pools each
+    row to one token, so leaf decoders read the token of their own row.
+    """
+
+    cells = "cells"
+    steps = "steps"
+
+
 class Direction(enum.StrEnum):
     """Which rows of a branch sequence one token may see.
 
@@ -105,6 +116,8 @@ class Direction(enum.StrEnum):
 
 AttentionInput: TypeAlias = AttentionMode | Literal["mha", "gqa", "mqa"] | None
 OverflowInput: TypeAlias = Overflow | Literal["head", "tail", "random", "error"]
+GrainInput: TypeAlias = Grain | Literal["cells", "steps"]
+DirectionInput: TypeAlias = Direction | Literal["bidirectional", "causal"]
 StrataInput: TypeAlias = Strata | Literal["train", "validate", "test", "predict"]
 
 

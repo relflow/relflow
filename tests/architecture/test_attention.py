@@ -15,13 +15,14 @@ def test_rotary_attention_rejects_kv_heads_that_do_not_divide_query_heads():
 def test_rotary_attention_passes_grouped_heads_to_sdpa(monkeypatch: pytest.MonkeyPatch):
     seen = {}
 
-    def sdpa(query, key, value, attn_mask, dropout_p, enable_gqa):
+    def sdpa(query, key, value, attn_mask, dropout_p, enable_gqa, is_causal):
         seen["query_heads"] = query.shape[1]
         seen["key_heads"] = key.shape[1]
         seen["value_heads"] = value.shape[1]
         seen["attn_mask"] = attn_mask
         seen["dropout_p"] = dropout_p
         seen["enable_gqa"] = enable_gqa
+        seen["is_causal"] = is_causal
         return torch.zeros_like(query)
 
     monkeypatch.setattr("relflow.architecture.attention.F.scaled_dot_product_attention", sdpa)
@@ -37,13 +38,14 @@ def test_rotary_attention_passes_grouped_heads_to_sdpa(monkeypatch: pytest.Monke
         "attn_mask": None,
         "dropout_p": 0.2,
         "enable_gqa": True,
+        "is_causal": False,
     }
 
 
 def test_rotary_attention_padding_mask_uses_sdpa_keep_mask(monkeypatch: pytest.MonkeyPatch):
     seen = {}
 
-    def sdpa(query, key, value, attn_mask, dropout_p, enable_gqa):
+    def sdpa(query, key, value, attn_mask, dropout_p, enable_gqa, is_causal):
         seen["attn_mask"] = attn_mask
         return torch.zeros_like(query)
 
