@@ -16,6 +16,8 @@ __all__ = ["Conv", "MixerConfig", "Transformer", "merge"]
 class Transformer(pydantic.BaseModel):
     """Mix the sequence tokens of a branch with ``n_layers`` rotary self-attention layers.
 
+    ``n_heads`` sets the query heads of every layer and, left unset, takes the
+    ``n_heads`` of the branch, as ``rf.Attention`` does for the reduction.
     ``attention`` shares key and value heads across query heads: ``"mha"``
     keeps one per query head, ``"gqa"`` one per pair and ``"mqa"`` a single
     one. This is the standard mixer and the default of ``Branch(mixer=...)``.
@@ -25,7 +27,16 @@ class Transformer(pydantic.BaseModel):
 
     type: Literal["transformer"] = "transformer"
     n_layers: StrictPositiveInt = 1
+    n_heads: StrictPositiveInt | None = None
     attention: AttentionMode = AttentionMode.mha
+
+    @pydantic.field_validator("n_heads")
+    @classmethod
+    def check_n_heads(cls, value: int | None) -> int | None:
+        """Require an even head count, as on every node, so grouped heads divide it."""
+        if value is not None and value % 2:
+            raise ValueError(f"Transformer n_heads must be even, got {value}")
+        return value
 
 
 class Conv(pydantic.BaseModel):

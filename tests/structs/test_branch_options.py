@@ -14,7 +14,12 @@ def test_branch_defaults_keep_cells_transformer_and_bidirectional():
 
 def test_every_option_is_dumped_like_any_other():
     dumped = rf.Branch(length=4, value=rf.Number).model_dump(mode="json")
-    assert dumped["tokens"] == "cells" and dumped["mixer"] == {"type": "transformer", "n_layers": 1, "attention": "mha"}
+    assert dumped["tokens"] == "cells" and dumped["mixer"] == {
+        "type": "transformer",
+        "n_layers": 1,
+        "n_heads": None,
+        "attention": "mha",
+    }
     assert dumped["direction"] == "bidirectional"
 
 

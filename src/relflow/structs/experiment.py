@@ -451,13 +451,21 @@ class Schema(Node):
             )
         for branch in self.branches.values():
             branch.post_bind_validate()
-            if (branch.attention is not None or isinstance(branch.mixer, Transformer)) and (
+            mixer_heads = branch.mixer.n_heads if isinstance(branch.mixer, Transformer) else None
+            inherited = isinstance(branch.mixer, Transformer) and mixer_heads is None
+            if (branch.attention is not None or inherited) and (
                 self.d_model % branch.n_heads != 0 or self.d_model // branch.n_heads < 2
             ):
                 raise ValueError(
                     f"branch '{branch.address}' encoder: d_model must be divisible by nhead "
                     f"with at least two dimensions per head; got d_model={self.d_model}, "
                     f"n_heads={branch.n_heads}; override d_model or this branch's n_heads"
+                )
+            if mixer_heads is not None and (self.d_model % mixer_heads != 0 or self.d_model // mixer_heads < 2):
+                raise ValueError(
+                    f"branch '{branch.address}' Transformer requires n_heads to divide d_model with at least two "
+                    f"dimensions per head; got d_model={self.d_model}, n_heads={mixer_heads}; override d_model or "
+                    "the Transformer's n_heads"
                 )
             if branch.embed and self.branch_outputs[branch.address] == 0:
                 raise ValueError(

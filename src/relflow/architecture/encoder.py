@@ -270,13 +270,14 @@ class BranchEncoder(torch.nn.Module):
             case Conv(n_blocks=n_blocks):
                 # Branch validation resolves an unset depth from the branch capacity.
                 self.encoder = ConvMixer(width=schema.d_model, n_blocks=cast(int, n_blocks), causal=self.causal)
-            case Transformer(n_layers=n_layers, attention=mode):
+            case Transformer(n_layers=n_layers, n_heads=n_heads, attention=mode):
+                heads = n_heads or branch.n_heads
                 self.encoder = TransformerMixer(
                     [
                         RotaryTransformerEncoderLayer(
                             d_model=schema.d_model,
-                            nhead=branch.n_heads,
-                            n_kv_heads=mode.kv_heads(branch.n_heads),
+                            nhead=heads,
+                            n_kv_heads=mode.kv_heads(heads),
                             dropout=dropout,
                             ffnx=branch.ffnx,
                         )

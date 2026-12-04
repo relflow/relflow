@@ -1,3 +1,4 @@
+import pydantic
 import pytest
 import torch
 
@@ -109,3 +110,22 @@ def test_causal_stack_matches_between_fast_padded_and_packed_layouts():
     torch.testing.assert_close(packed[present], dense[present], atol=1e-5, rtol=1e-5)
     fast = stack(tokens[[0]], present=None, positions=None, packing=None)
     torch.testing.assert_close(fast, dense[[0]], atol=1e-5, rtol=1e-5)
+
+
+def test_transformer_heads_default_to_the_branch_and_override_only_the_mixer():
+    schema = rf.Schema.from_tree(
+        d_model=16, n_heads=4, mixer=rf.Transformer(n_heads=8, attention="gqa"), a=rf.Number, b=rf.Number
+    )
+    encoder = BranchEncoder(schema=schema, address="/")
+    coordinate = encoder.coordinate_encoder
+    assert isinstance(coordinate, RotaryTransformerEncoderLayer) and coordinate.attention.nhead == 4
+    assert (encoder.encoder[0].attention.nhead, encoder.encoder[0].attention.n_kv_heads) == (8, 4)
+    inherited = BranchEncoder(schema=rf.Schema.from_tree(d_model=16, n_heads=4, a=rf.Number), address="/")
+    assert inherited.encoder[0].attention.nhead == 4
+
+
+def test_transformer_heads_must_be_even_and_divide_the_model_width():
+    with pytest.raises(pydantic.ValidationError, match="Transformer n_heads must be even"):
+        rf.Transformer(n_heads=3)
+    with pytest.raises(ValueError, match="Transformer requires n_heads to divide d_model"):
+        rf.Schema.from_tree(d_model=12, n_heads=4, mixer=rf.Transformer(n_heads=8), a=rf.Number)

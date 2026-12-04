@@ -214,7 +214,9 @@ model = rf.Model(
   Under a preset, an explicit `rf.Transformer(...)` takes the preset mixer's
   options it leaves unset. `attention=` on a `Branch` or `Model` sets only the
   attention between the fields of one row, and `None` disables it; sequence
-  depth and head sharing belong to `rf.Transformer`. `Model(mixer=...)` sets
+  depth and head sharing belong to `rf.Transformer`. `n_heads` on a branch
+  sets the heads of all its attention; `rf.Transformer(n_heads=...)` and
+  `rf.Attention(n_heads=...)` override it for the mixer and the reduction. `Model(mixer=...)` sets
   the root mixer. `Branch.chronological(length=...)` is a plain `Branch` with
   row tokens, Conv and causal rows; whole-series targets need
   bidirectional. A row-token branch with `reduction=None` and `embed=True`
