@@ -32,6 +32,7 @@ from relflow.tensorfields.base import (
     resolve,
 )
 from relflow.tensorfields.output import array, struct
+from relflow.tensorfields.shared import copula
 from relflow.tensorfields.shared.counter import Counter, CounterUpdateCallback, tally
 from relflow.tensorfields.shared.jitter import Jitter
 from relflow.tensorfields.shared.reconstruction import Errors, Metrics, Scores, errors
@@ -211,12 +212,15 @@ def observe(
         return None
     content, state = encode(field, address=address)
     values = content.masked_select(state.eq(Tokens.valued.value))
+    jitter = cast(Request, schema.requests[address]).jitter
     # Both scales keep statistics: lanes read their own, and a log target scores on its own.
     return TensorDict(
         {
             TensorKey.state: tally(state, len(Tokens)),
             TensorKey.content: moments(values),
             "log": moments(compress(values)),
+            # Copula jitter reads the field's whole training distribution, summarized per batch as a t-digest.
+            **({"copula": copula.summarize(values)} if copula.enabled(jitter) else {}),
         },
         batch_size=[],
     )
@@ -464,6 +468,7 @@ class Embedder(EmbedderBase):
         self.register_buffer("max_fourier_input", torch.tensor(FOURIER_SAFE_MAX_ANGLE) / self.weights.abs().max())
 
         self.jitter: Jitter = request.jitter
+        self.distribution = copula.Distribution() if copula.enabled(self.jitter) else None
         self.weights: torch.Tensor
         self.max_fourier_input: torch.Tensor
 
@@ -508,6 +513,11 @@ class Embedder(EmbedderBase):
         ``normalize=True`` sizes the perturbation in standardized raw units and
         returns to source units before the lanes derive their own scales.
         """
+        if self.distribution is not None:
+            # Copula jitter once the field's quantile table exists; the affine jitter until then.
+            knots = self.distribution.table(content.device, content.dtype)
+            if knots is not None:
+                return copula.perturb(content, eligible, knots, self.jitter)
         if not self.jitter.normalize:
             return self.jitter.apply(content, eligible)
         raw = cast(GlobalOnlineNormalizer, self.normalizers["raw"])
@@ -592,6 +602,8 @@ def learn(
     embedder.counter.learn(cast(torch.Tensor, observation[TensorKey.state]))
     cast(GlobalOnlineNormalizer, embedder.normalizers["raw"]).learn(cast(TensorDict, observation[TensorKey.content]))
     cast(GlobalOnlineNormalizer, embedder.normalizers["log"]).learn(cast(TensorDict, observation["log"]))
+    if embedder.distribution is not None and "copula" in observation.keys():
+        embedder.distribution.learn(cast(TensorDict, observation["copula"]))
     if address in module.schema.objectives:
         decoder: Decoder = cast(Decoder, module.nodes[address].decoder)
         decoder.normalizer.learn(cast(TensorDict, observation["log" if decoder.log else TensorKey.content]))

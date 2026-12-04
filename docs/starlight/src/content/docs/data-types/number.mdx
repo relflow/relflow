@@ -51,7 +51,13 @@ while scalar channels retain access to magnitude. `n_bands` and `offset`
 set the base-two frequency exponents from `-n_bands` through `offset`,
 inclusive, before multiplication by π. Unsafe Fourier inputs are clamped
 to keep the embedding finite. Training jitter perturbs inputs while retaining
-pristine reconstruction targets.
+pristine reconstruction targets. `rf.Jitter(add=0.05, method="copula")` applies
+that noise in standard-normal space through the field's learned training
+distribution instead of standardized units. A value then moves equally far in
+rank whatever the field's shape: on a roughly normal field it matches the
+default affine jitter, while on a skewed field, or one with outliers or
+placeholder values, ordinary values still get meaningful noise and extreme
+ones are not flung outside the observed range.
 
 ## How is this leaf trained?
 
