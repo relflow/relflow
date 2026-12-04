@@ -120,7 +120,6 @@ def test_frozen_probe_reads_every_root_representation_and_excludes_leaf_embeddin
     proof = load("P073")
     model = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         embed=True,
         reduction=rf.Attention(n_outputs=outputs),

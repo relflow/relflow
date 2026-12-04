@@ -15,7 +15,6 @@ def test_schema_representations_include_extension_options_without_parent_cycles(
 
         schema = rf.Schema.from_tree(
             d_model=8,
-            n_layers=1,
             n_heads=2,
             transactions=rf.Branch(length=4, amount=Request(units="EUR")),
         )
@@ -38,7 +37,7 @@ def test_schema_representations_include_extension_options_without_parent_cycles(
 
 
 def test_schema_selection_returns_independent_plain_lists() -> None:
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, amount=rf.Number)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, amount=rf.Number)
     predicate = rf.where("name") == "amount"
     selected = schema.select(predicate)
 

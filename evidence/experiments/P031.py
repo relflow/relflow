@@ -231,7 +231,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=8, n_layers=2, reduction=rf.Attention(n_layers=2))
+    items = Item(length=8, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
     answer = rf.Number(predict=True, objective="mse")
     operation = rf.Category(p_unavailable=0.0)
 
@@ -239,7 +239,7 @@ class PredictionModel(rf.Model):
 @experiment("P031", seed=15)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     data = rf.SyntheticDataModule(
         train=partial(records, bags=768, length=8, seed=seed + 135),
         validate=partial(records, bags=96, length=8, seed=seed + 136),

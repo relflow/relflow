@@ -23,7 +23,6 @@ def test_ragged_text_and_input_only_fields_preserve_dense_objective_and_gradient
     model = rf.Model(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=0.0,
         transactions=rf.Branch(
             length=None,
@@ -116,7 +115,6 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
         model = rf.Model(
             d_model=8,
             n_heads=2,
-            n_layers=1,
             dropout=0.0,
             events=rf.Branch(
                 length=None,

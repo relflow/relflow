@@ -19,7 +19,7 @@ def branch(*fields, attention="mha", dropout=0.0, device="cpu", dtype=torch.floa
     schema = rf.Schema.from_tree(
         fields={name: rf.Number for name in fields or ("value",)},
         d_model=32,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=4,
         attention=attention,
         dropout=dropout,
@@ -303,7 +303,9 @@ def test_custom_compute_preserves_dense_tensor_protocol(device, kind):
             def compute(self, inputs, present):
                 return compute(inputs, present)
 
-        schema = rf.Schema.from_tree(value=rf.Number, d_model=32, n_layers=2, n_heads=4, dropout=0.0, reduction=None)
+        schema = rf.Schema.from_tree(
+            value=rf.Number, d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, dropout=0.0, reduction=None
+        )
         encoder = Encoder(schema, "/").to(device)
 
     present = torch.ones(3, 5, dtype=torch.bool, device=device)

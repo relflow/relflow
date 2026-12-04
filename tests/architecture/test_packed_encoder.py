@@ -13,7 +13,7 @@ def branch(*fields, attention="mha", dropout=0.0):
     schema = rf.Schema.from_tree(
         fields={name: rf.Number for name in fields or ("value",)},
         d_model=20,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=4,
         attention=attention,
         dropout=dropout,

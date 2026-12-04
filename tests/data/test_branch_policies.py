@@ -20,7 +20,6 @@ def test_field_budget_skips_unselected_targets_decoders_and_losses():
     model = rf.Model(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         task=rf.reconstruct(fields=3, ablate=True),
         fields=dict.fromkeys(names, rf.Number),
     )
@@ -66,7 +65,6 @@ def test_branch_field_draws_are_reproducible_and_independent_of_encoder_omission
     def schema(ablate):
         return rf.Schema.from_tree(
             d_model=8,
-            n_layers=1,
             n_heads=2,
             events=rf.Branch(
                 task=rf.reconstruct(fields=3, rate=0.8, span=2, query="keep", ignore="always", ablate=ablate),
@@ -101,7 +99,6 @@ def test_branch_field_draws_are_reproducible_and_independent_of_encoder_omission
 def test_mask_unions_shared_branch_decisions_and_preserves_exempt_subtrees():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             hide=("flag", 0.4),
@@ -143,7 +140,6 @@ def test_mask_unions_shared_branch_decisions_and_preserves_exempt_subtrees():
 def test_sampled_spans_share_targets_stop_at_query_boundaries_and_repeat_during_validation(ablate):
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             task=rf.reconstruct(rate=0.4, query="eligible", span=3, ignore="planned", ablate=ablate),
@@ -189,7 +185,6 @@ def test_sampled_spans_share_targets_stop_at_query_boundaries_and_repeat_during_
 def test_ablation_deactivates_whole_nested_collections_per_parent_only_in_training():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         customers=rf.Branch(
             credit=rf.Number(predict=True),
@@ -219,7 +214,6 @@ def test_ablation_deactivates_whole_nested_collections_per_parent_only_in_traini
 def test_complete_ablation_removes_training_objectives_and_prediction_restores_collection():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         orders=rf.Branch(ablate=1.0, items=rf.Branch(units=rf.Number(predict=True))),
     )
@@ -285,7 +279,6 @@ def test_reconstruction_span_stops_at_null_rows_and_parent_boundaries(monkeypatc
     monkeypatch.setattr(ragged, "scores", first_draw_only)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(task=rf.reconstruct(rate=0.5, span=6), value=rf.Number),
     )
@@ -296,9 +289,9 @@ def test_reconstruction_span_stops_at_null_rows_and_parent_boundaries(monkeypatc
 
 def test_root_and_span_restrictions():
     with pytest.raises(TypeError, match="Set predict on a leaf or child branch"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, predict=True, value=rf.Number)
+        rf.Model(d_model=8, n_heads=2, predict=True, value=rf.Number)
     with pytest.raises(TypeError, match="Set ablate on a leaf or child branch"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, ablate=1.0, value=rf.Number)
+        rf.Model(d_model=8, n_heads=2, ablate=1.0, value=rf.Number)
     with pytest.raises(ValueError, match=r"reconstruct\(span=.*child branch"):
         rf.Number(task=rf.reconstruct(rate=0.2, span=2))
     with pytest.raises(ValueError, match=r"reconstruct\(ignore=.*branch or model"):

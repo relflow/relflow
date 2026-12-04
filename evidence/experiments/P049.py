@@ -200,7 +200,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     order = rng.permutation(len(test))
     shuffled = [{**row, "b": test[index]["b"]} for row, index in zip(test, order, strict=True)]
     changed = [{**row, "b": -row["b"]} for row in test]
-    model = PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    model = PredictionModel(d_model=32, n_heads=4, dropout=0.0)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=2048, seed=seed + 1),
         validate=partial(records, rows=512, seed=seed + 2),

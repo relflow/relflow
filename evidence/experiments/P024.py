@@ -189,13 +189,13 @@ class MemoryRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    memory = MemoryRecord(length=2 * PAIR_COUNT, n_layers=2, reduction=rf.Attention())
+    memory = MemoryRecord(length=2 * PAIR_COUNT, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention())
 
 
 @experiment("P024", seed=17)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=rf.Attention())
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention())
     data = rf.SyntheticDataModule(
         train=partial(records, rows=2048, seed=seed + 1, namespace="train"),
         validate=partial(records, rows=512, seed=seed + 2, namespace="validate"),

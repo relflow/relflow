@@ -210,7 +210,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, attention=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, attention=None, mixer=None, reduction=rf.Mean())
     mean_contribution = rf.Number(predict=True, objective="mse")
     weighted_sum = rf.Number(predict=True, objective="mse")
 
@@ -221,7 +221,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(repeated_contribution_records(rows=1024, seed=seed + 1))
     test = list(repeated_contribution_records(rows=512, seed=seed + 3))
-    model = PredictionModel(d_model=24, n_layers=1, n_heads=4)
+    model = PredictionModel(d_model=24, n_heads=4)
     datamodule = rf.SyntheticDataModule(
         train=lambda: repeated_contribution_records(rows=1024, seed=seed + 1),
         validate=lambda: repeated_contribution_records(rows=256, seed=seed + 2),

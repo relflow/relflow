@@ -29,7 +29,7 @@ def test_factory_accepts_one_name_and_round_trips_through_every_serializer(tmp_p
         dedent(
             """
             d_model: 16
-            n_layers: 1
+            mixer: {type: transformer, n_layers: 1}
             n_heads: 2
             fields:
               history:

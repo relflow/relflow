@@ -82,7 +82,6 @@ def test_two_sources_derive_before_numeric_observation_and_target_masking(arithm
 def test_source_resolution_keeps_observations_before_masking():
     schema = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         value=rf.Number(task=rf.reconstruct(rate=1.0)),
     )

@@ -15,6 +15,7 @@ def build_model(*, alpha: float | None = None) -> rf.Model:
         preset="small",
         d_model=8,
         attention=None,
+        mixer=None,
         amount=rf.Number(alpha=alpha),
     )
 

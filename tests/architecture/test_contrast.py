@@ -27,7 +27,7 @@ def build(**options) -> rf.Model:
     seed_everything(0, workers=True)
     task = rf.contrast(width=6, mask=0.2, weight=WEIGHT)
     branch = rf.Branch.chronological(length=LENGTH, task=task, y=rf.Number, x=rf.Number, t=rf.Index, **options)
-    return rf.Model(d_model=16, n_layers=1, n_heads=4, h=branch)
+    return rf.Model(d_model=16, n_heads=4, h=branch)
 
 
 def shares(model: rf.Model, strata: Strata, *, ordinal: int = 0) -> torch.Tensor | None:
@@ -149,6 +149,6 @@ def test_a_contrast_only_validation_step_does_not_warn_about_missing_targets():
 
 
 def test_a_model_without_targets_still_warns_about_the_batch():
-    model = rf.Model(d_model=16, n_layers=1, n_heads=4, x=rf.Number)
+    model = rf.Model(d_model=16, n_heads=4, x=rf.Number)
     data = pl.DataFrame({"x": [1.0, 2.0]})
     assert len(skipped_batches(model.eval(), data, Strata.validate)) == 1

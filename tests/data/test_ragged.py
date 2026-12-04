@@ -26,14 +26,14 @@ def request(field_type: str, *, query: str | None = None):
 
 
 def test_coalesce_requires_table():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number)
 
     with pytest.raises(TypeError, match="must be a pyarrow.Table"):
         coalesce({"value": [1.0]}, schema=schema, strata=Strata.predict).fields  # type: ignore[arg-type]
 
 
 def test_ragged_field_distinguishes_value_null_and_missing():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number)
     source = table(
         [{"value": 1.5}, {"value": None}, {}],
         schema=pa.schema([pa.field("value", pa.float64())]),
@@ -55,9 +55,7 @@ def test_ragged_field_distinguishes_value_null_and_missing():
 
 
 def test_sibling_fields_share_branch_geometry_without_sharing_leaf_state():
-    schema = rf.Schema.from_tree(
-        n_layers=1, n_heads=2, d_model=8, items=rf.Branch(left=rf.Number, right=rf.Number, length=3)
-    )
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, items=rf.Branch(left=rf.Number, right=rf.Number, length=3))
     fields = coalesce(
         table(
             [
@@ -145,7 +143,7 @@ def test_union_leaf_uses_selected_child_validity(values):
 
 
 def test_coalesce_rejects_modeled_field_missing_from_arrow_schema():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number)
 
     with pytest.raises(ValueError, match="field 'value' is absent"):
         coalesce(
@@ -164,7 +162,7 @@ def test_mask_spelling_is_ordinary_string_content():
 
 
 def test_structured_leaf_mask_spelling_is_ordinary_codec_input():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, labels=rf.Set(p_unavailable=0.0))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, labels=rf.Set(p_unavailable=0.0))
     field = (
         coalesce(
             table([{"labels": ["<MASK>", "A"]}]),
@@ -182,7 +180,7 @@ def test_structured_leaf_mask_spelling_is_ordinary_codec_input():
 
 def test_tail_overflow_finishes_before_leaf_codec_observes_values():
     schema = rf.Schema.from_tree(
-        n_layers=1, n_heads=2, d_model=8, items=rf.Branch(value=rf.Vector(n_dim=2), length=2, overflow="tail")
+        n_heads=2, d_model=8, items=rf.Branch(value=rf.Vector(n_dim=2), length=2, overflow="tail")
     )
     field = (
         coalesce(
@@ -202,7 +200,6 @@ def test_tail_overflow_finishes_before_leaf_codec_observes_values():
 
 def test_branch_overflow_precedes_queries_on_discarded_children():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         d_model=8,
         items=rf.Branch(value=rf.Number(query='attributes["x"]'), length=1, overflow="head"),
@@ -237,9 +234,7 @@ def test_branch_overflow_precedes_queries_on_discarded_children():
 
 
 def test_error_overflow_names_address_and_axis():
-    schema = rf.Schema.from_tree(
-        n_layers=1, n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=1, overflow="error")
-    )
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=1, overflow="error"))
     with pytest.raises(ValueError, match="branch overflow at dimension 2 for /items/value"):
         coalesce(
             table([{"items": [{"value": 1}, {"value": 2}]}]),
@@ -250,7 +245,6 @@ def test_error_overflow_names_address_and_axis():
 
 def test_all_empty_deep_branches_resolve_zero_extents():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         d_model=8,
         outer=rf.Branch(inner=rf.Branch(deep=rf.Branch(value=rf.Number, length=2), length=2), length=2),
@@ -279,7 +273,7 @@ def test_all_empty_deep_branches_resolve_zero_extents():
 
 
 def test_typed_empty_nested_batch_preserves_row_axis_with_zero_extent():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=3))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=3))
     item = pa.struct([pa.field("value", pa.float64())])
     field = (
         coalesce(
@@ -299,7 +293,7 @@ def test_typed_empty_nested_batch_preserves_row_axis_with_zero_extent():
 
 
 def test_singleton_branch_accepts_one_item_list():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, details=rf.Branch(value=rf.Number, length=1))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, details=rf.Branch(value=rf.Number, length=1))
     field = (
         coalesce(
             table([{"details": [{"value": 4}]}]),
@@ -317,7 +311,7 @@ def test_singleton_branch_accepts_one_item_list():
 
 def test_singleton_branch_lists_nest_inside_repeated_branch():
     schema = rf.Schema.from_tree(
-        n_layers=1, n_heads=2, d_model=8, items=rf.Branch(details=rf.Branch(value=rf.Number, length=1), length=3)
+        n_heads=2, d_model=8, items=rf.Branch(details=rf.Branch(value=rf.Number, length=1), length=3)
     )
     source = table(
         [
@@ -344,7 +338,7 @@ def test_singleton_branch_lists_nest_inside_repeated_branch():
 
 
 def test_branch_rejects_struct_where_list_axis_is_required():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=2))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=2))
 
     with pytest.raises(ValueError, match="expected a list"):
         coalesce(
@@ -355,7 +349,7 @@ def test_branch_rejects_struct_where_list_axis_is_required():
 
 
 def test_coalesce_ignores_unmodeled_arrow_columns():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, identifier=rf.Hash)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, identifier=rf.Hash)
     source = table([{"identifier": "A", "metadata": {"tags": [1, 2]}}])
 
     field = coalesce(source, schema=schema, strata=Strata.train).fields["/identifier"].single().pristine
@@ -365,7 +359,7 @@ def test_coalesce_ignores_unmodeled_arrow_columns():
 
 
 def test_coalesce_does_not_ingest_inactive_field_values():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number, unused=rf.Hash(active=False))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number, unused=rf.Hash(active=False))
     source = table([{"value": 1.0, "unused": {"opaque": True}}])
 
     field = coalesce(source, schema=schema, strata=Strata.train).fields["/value"].single().pristine
@@ -404,7 +398,7 @@ def test_query_only_branch_ignores_same_named_direct_source_value():
 
 def test_inactive_only_branch_does_not_ingest_same_named_source_value():
     schema = rf.Schema.from_tree(
-        n_layers=1, n_heads=2, d_model=8, value=rf.Number, synthetic=rf.Branch(unused=rf.Hash(active=False), length=2)
+        n_heads=2, d_model=8, value=rf.Number, synthetic=rf.Branch(unused=rf.Hash(active=False), length=2)
     )
     source = table([{"value": 1.0, "synthetic": {"opaque": True}}])
 
@@ -415,7 +409,7 @@ def test_inactive_only_branch_does_not_ingest_same_named_source_value():
 
 
 def test_datetime_leaf_remains_arrow_backed():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, created=rf.Period(parts=["day_of_year"]))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, created=rf.Period(parts=["day_of_year"]))
     value = datetime.datetime(2025, 2, 3, 4, 5, 6)
     field = (
         coalesce(
@@ -478,7 +472,7 @@ def test_set_treats_scalar_bytes_as_one_label(query):
 
 
 def test_place_validates_encoded_count_and_value_shape():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number)
     field = (
         coalesce(
             table([{"value": 1}, {"value": 2}]),
@@ -501,7 +495,6 @@ def test_place_validates_encoded_count_and_value_shape():
 
 def test_root_combines_only_the_columns_the_schema_reads():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         d_model=8,
         amount=rf.Number(task=rf.reconstruct(query="eligible")),
@@ -536,7 +529,7 @@ def test_root_combines_only_the_columns_the_schema_reads():
 
 
 def test_rate_masks_vary_by_batch_ordinal_and_reproduce():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, amount=rf.Number(task=rf.reconstruct(rate=0.5)))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, amount=rf.Number(task=rf.reconstruct(rate=0.5)))
     table = pa.table({"amount": [float(value) for value in range(16)]})
 
     patterns = [

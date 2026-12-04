@@ -80,7 +80,7 @@ class Branch(Field, metaclass=BranchMeta):
 
     ``tokens`` chooses what one sequence token stands for: ``"cells"`` keeps a
     token per leaf of every row and ``"rows"`` pools each row to one token.
-    ``mixer`` chooses how the sequence mixes: ``rf.Transformer()``,
+    ``mixer`` chooses how the sequence mixes: ``rf.Transformer(n_layers=1)``,
     ``rf.Conv()``, which needs ``tokens="rows"``, or ``None``, which leaves the
     tokens unmixed. ``direction`` sets which
     rows a token may see, needs ``tokens="rows"`` when causal, and applies to
@@ -88,8 +88,9 @@ class Branch(Field, metaclass=BranchMeta):
     ``Branch.chronological(...)`` for ordered rows. Children named ``tokens``,
     ``mixer`` or ``direction`` go in ``fields``.
 
-    ``attention=None`` disables coordinate and sequence attention independently
-    of the reduction. ``cross=True`` mixes this branch's fields with a rank-eight
+    ``attention`` sets the attention between the fields of one row, and
+    ``attention=None`` disables it; the sequence mixer and the reduction keep
+    their own settings. ``cross=True`` mixes this branch's fields with a rank-eight
     multiplicative cross. ``ffnx`` multiplies this node's feed-forward hidden width
     and defaults to 8 independently of its parent.
     ``hide`` hides selected rows across descendants, except direct children named by ``ignore``.
@@ -109,7 +110,6 @@ class Branch(Field, metaclass=BranchMeta):
     cross: pydantic.StrictBool = False
     length: Annotated[pydantic.StrictInt | None, pydantic.Field(gt=0)] = None
     overflow: Overflow | None = None
-    n_layers: Annotated[int, pydantic.Field(gt=0, default=1)] = 1
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
     tokens: Token = Token.cells
     mixer: MixerConfig | None = pydantic.Field(default_factory=Transformer)
@@ -131,7 +131,6 @@ class Branch(Field, metaclass=BranchMeta):
         overflow: OverflowInput | None = None,
         attention: AttentionInput = cast(AttentionInput, OMITTED),
         cross: bool = cast(bool, OMITTED),
-        n_layers: int = cast(int, OMITTED),
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
@@ -159,7 +158,6 @@ class Branch(Field, metaclass=BranchMeta):
             overflow=overflow,
             attention=attention,
             cross=cross,
-            n_layers=n_layers,
             n_heads=n_heads,
             ffnx=ffnx,
             reduction=reduction,

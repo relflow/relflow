@@ -286,7 +286,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     test = list(records(rows=1024, seed=seed + 3))
     means = {name: float(np.mean([row[name] for row in training])) for name in TARGETS}
     scales = {name: float(np.std([row[name] for row in training])) for name in TARGETS}
-    source = PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    source = PredictionModel(d_model=32, n_heads=4, dropout=0.0)
     source_fit = fit(source, seed=seed, split=seed + 1, budget=source_budget, accelerator=accelerator)
     reference = prediction(source, test)
     initial = scores(test, reference, means)

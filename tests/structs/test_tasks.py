@@ -123,7 +123,6 @@ def test_disabled_tasks_do_not_claim_answers_and_unknown_kinds_fail_before_train
 def test_only_unconditionally_ablated_reconstruction_removes_static_encoder_inputs():
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         task=rf.reconstruct(ablate=True, ignore=("context", "sometimes")),
         context=rf.Branch(value=rf.Number),

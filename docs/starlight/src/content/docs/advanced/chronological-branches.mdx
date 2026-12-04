@@ -52,7 +52,7 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 | --- | --- | --- |
 | `tokens` | `"cells"` | One token per leaf of every row. |
 | `tokens` | `"rows"` | One token per row. A learned query pools the leaves of the row. |
-| `mixer` | `rf.Transformer()` | Rotary self-attention layers. |
+| `mixer` | `rf.Transformer(n_layers=1, attention="mha")` | `n_layers` rotary self-attention layers. `attention="gqa"` or `"mqa"` shares key and value heads. |
 | `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
 | `mixer` | `None` | No mixing: each token keeps only its own row. |
 | `direction` | `"bidirectional"` | Every token sees every row. |
@@ -85,6 +85,8 @@ and row tokens give 336. Attention cost grows with the square of that width.
 - `tokens="rows"` rejects a child branch with `reduction=None`.
 - A leaf decoder under a row-token branch reads only the token of its own row.
 - `direction` applies to child branches; the generated root rejects it.
+- `attention=` sets only the attention between the fields of one row;
+  `attention=None` disables it and keeps the mixer.
 - Children named `tokens`, `mixer`, or `direction` go in `fields`.
 
 :::caution[Whole-series targets need `direction="bidirectional"`]
@@ -110,10 +112,11 @@ class Station(rf.Model):
     ett = Reading.chronological(length=336, mixer=rf.Transformer())
 ```
 
-On a row-token branch the index rotates each row token. A `Conv` mixer reads row
-order and ignores index positions, so pair an `Index` with `rf.Transformer()`
-when spacing is uneven. With `mixer=None`, only a positional `rf.Attention()`
-reduction reads the index.
+On a row-token branch the index rotates each row token. Only a Transformer
+mixer and a positional `rf.Attention()` reduction read the index. `rf.Conv()`
+reads row order instead, so pair an `Index` with `rf.Transformer()` when
+spacing is uneven. With `rf.Conv()` or `mixer=None`, an `Index` needs a
+positional reduction.
 
 ## Representations
 

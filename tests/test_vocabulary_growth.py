@@ -27,6 +27,7 @@ def build(kind, *, train_signal=False):
         preset="small",
         d_model=8,
         attention=None,
+        mixer=None,
         reduction=rf.Mean(),
         batch_size=2,
         embed=True,

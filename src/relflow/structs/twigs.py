@@ -105,6 +105,7 @@ class Index(Twig):
 
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
+        from relflow.structs.mixer import Transformer
         from relflow.structs.reduction import Attention
 
         branch = cast("Branch", self.parent)
@@ -117,12 +118,12 @@ class Index(Twig):
         if len(others) > 1:
             raise ValueError(f"branch '{branch.address}' declares Index twigs {others}; a branch takes at most one")
         positional = isinstance(branch.reduction, Attention) and branch.reduction.position
-        unmixed = "attention=None" if branch.attention is None else "mixer=None" if branch.mixer is None else None
-        if unmixed is not None and not positional:
+        if not isinstance(branch.mixer, Transformer) and not positional:
+            mixer = "None" if branch.mixer is None else f"rf.{type(branch.mixer).__name__}()"
             raise ValueError(
                 f"Index '{self.address}' has no rotary attention to position: branch '{branch.address}' sets "
-                f"{unmixed} and its reduction has no position; enable a Transformer mixer, use a positional "
-                "rf.Attention() reduction, or remove the Index"
+                f"mixer={mixer}, which reads no index positions, and its reduction has no position; set "
+                "mixer=rf.Transformer(), use a positional rf.Attention() reduction, or remove the Index"
             )
 
 

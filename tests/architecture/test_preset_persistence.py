@@ -13,7 +13,7 @@ def configured() -> rf.Model:
     return rf.Model(
         preset="small",
         d_model=16,
-        n_layers=1,
+        mixer=rf.Transformer(),
         n_heads=2,
         amount=rf.Number,
         events=rf.Branch(length=2, amount=rf.Number),
@@ -23,7 +23,7 @@ def configured() -> rf.Model:
 
 def test_checkpoint_preserves_policy_and_resolved_overrides_despite_new_defaults(tmp_path, monkeypatch):
     original = configured()
-    original.update(rf.where("address") == "/events", n_layers=3)
+    original.update(rf.where("address") == "/events", mixer=rf.Transformer(n_layers=3))
     path = original.save(tmp_path / "preset.ckpt")
     saved = torch.load(path, weights_only=False, map_location="cpu")
     assert saved["preset"] == original.preset.model_dump(mode="json")
@@ -34,7 +34,7 @@ def test_checkpoint_preserves_policy_and_resolved_overrides_despite_new_defaults
         presets.SMALL.model_copy(
             update={
                 "revision": 2,
-                "branch": presets.SMALL.branch.model_copy(update={"n_layers": 4, "n_heads": 2}),
+                "branch": presets.SMALL.branch.model_copy(update={"mixer": rf.Transformer(n_layers=4), "n_heads": 2}),
                 "leaf": presets.SMALL.leaf.model_copy(update={"n_heads": 2}),
             }
         ),
@@ -52,13 +52,13 @@ def test_checkpoint_preserves_policy_and_resolved_overrides_despite_new_defaults
             score=rf.Number(predict=True, n_heads=2),
         )
         added = model.schema.branches[rf.Address("purchases")]
-        assert added.n_layers == 1
+        assert added.mixer.n_layers == 1
         assert added.n_heads == 4
         assert added.reduction.n_outputs == 4
         assert model.schema.requests[rf.Address("purchases", "price")].n_heads == 4
         assert model.schema.requests[rf.Address("score")].n_heads == 2
-        assert model.schema.branches[rf.Address("events")].n_layers == 3
-        assert model.schema.fields.n_layers == 1
+        assert model.schema.branches[rf.Address("events")].mixer.n_layers == 3
+        assert model.schema.fields.mixer.n_layers == 1
         assert model.schema.fields.n_heads == 2
     assert restored.schema.model_dump(mode="json") == original.schema.model_dump(mode="json")
 
@@ -67,7 +67,7 @@ def test_lightning_metadata_restores_and_clears_construction_policy():
     original = configured()
     checkpoint = {}
     original.on_save_checkpoint(checkpoint)
-    restored = rf.Model(d_model=16, n_layers=1, n_heads=2, value=rf.Number)
+    restored = rf.Model(d_model=16, n_heads=2, value=rf.Number)
     restored.on_load_checkpoint(checkpoint)
     assert restored.preset == original.preset
 
@@ -101,7 +101,7 @@ def test_failed_restore_preserves_previous_policy_and_graph(failure):
 
 
 def test_in_place_restore_of_ordinary_model_clears_policy():
-    original = rf.Model(d_model=16, n_layers=1, n_heads=2, value=rf.Number)
+    original = rf.Model(d_model=16, n_heads=2, value=rf.Number)
     checkpoint = {"state_dict": original.state_dict()}
     original.on_save_checkpoint(checkpoint)
     target = configured()
@@ -123,10 +123,10 @@ def test_failed_extension_does_not_change_policy_or_existing_schema():
 def test_presets_apply_only_to_new_nodes_during_update_and_override():
     model = configured()
     selector = rf.where("address") == "/events"
-    model.update(selector, n_layers=3, reduction=None)
+    model.update(selector, mixer=rf.Transformer(n_layers=3), reduction=None)
     assert model.schema.branches[rf.Address("events")].reduction is None
-    with model.override(selector, n_layers=2):
-        assert model.schema.branches[rf.Address("events")].n_layers == 2
+    with model.override(selector, mixer=rf.Transformer(n_layers=2)):
+        assert model.schema.branches[rf.Address("events")].mixer.n_layers == 2
         assert model.schema.branches[rf.Address("events")].reduction is None
-    assert model.schema.branches[rf.Address("events")].n_layers == 3
+    assert model.schema.branches[rf.Address("events")].mixer.n_layers == 3
     assert model.schema.branches[rf.Address("events")].reduction is None

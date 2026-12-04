@@ -33,7 +33,6 @@ def build_schema(
 ) -> Schema:
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(
@@ -71,7 +70,7 @@ def tensorfield(
 
 
 def test_hashable_request_defaults_load():
-    schema = rf.Schema.from_tree(d_model=16, n_layers=1, n_heads=4, items=rf.Branch(length=2, identifier=rf.Hash))
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, items=rf.Branch(length=2, identifier=rf.Hash))
     request = schema.requests[ADDRESS]
 
     assert request.type == "hash"

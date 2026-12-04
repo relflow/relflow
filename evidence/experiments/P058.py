@@ -164,7 +164,7 @@ class PredictionModel(rf.Model):
 
 
 def build() -> rf.Model:
-    return PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    return PredictionModel(d_model=32, n_heads=4, dropout=0.0)
 
 
 def prediction(model: rf.Model, rows: list[dict]) -> tuple[np.ndarray, list[set[str]]]:

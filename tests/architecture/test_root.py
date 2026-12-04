@@ -28,7 +28,7 @@ from tests.arrow import table
 
 
 def configuration() -> Schema:
-    return rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=4, dropout=0.1, label=rf.Category)
+    return rf.Schema.from_tree(d_model=8, n_heads=4, dropout=0.1, label=rf.Category)
 
 
 def test_model_accepts_schema_positionally_and_by_keyword() -> None:
@@ -53,7 +53,7 @@ def test_model_rejects_schema_combined_with_tree_configuration() -> None:
 
 
 def test_model_tree_constructor_requires_architecture_options() -> None:
-    with pytest.raises(TypeError, match="requires n_layers, n_heads"):
+    with pytest.raises(TypeError, match="requires n_heads"):
         Model(amount=rf.Number, d_model=8)
 
 
@@ -93,7 +93,7 @@ def test_save_writes_loadable_checkpoint(tmp_path: Path) -> None:
 def prediction_schema() -> Schema:
     return rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=4,
         embed=True,
         attention=None,
@@ -251,7 +251,7 @@ def test_configure_optimizers_uses_user_supplied_scheduler() -> None:
 
 
 def test_configure_callbacks_collects_and_deduplicates_active_extension_callbacks() -> None:
-    model = Model(d_model=8, n_layers=1, n_heads=4, label=rf.Category, tags=rf.Set, batch_size=2)
+    model = Model(d_model=8, n_heads=4, label=rf.Category, tags=rf.Set, batch_size=2)
     callback_types = [type(callback) for callback in model.configure_callbacks()]
 
     for callback_type in (
@@ -276,7 +276,6 @@ def test_fit_start_rejects_a_model_without_training_objectives() -> None:
     model = rf.Model(
         value=rf.Number,
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
 
@@ -543,7 +542,7 @@ def test_training_step_returns_only_loss_to_avoid_retaining_prediction_graphs(mo
 def test_inactive_leaf_nodes_are_ignored_by_encoding_and_forward() -> None:
     model = Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=4,
         embed=True,
         attention=None,
@@ -621,7 +620,7 @@ def test_encode_returns_tensorfield_inputs_for_raw_batch() -> None:
 
 
 def test_encode_branch_tail_overflow_keeps_last_values() -> None:
-    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="tail"), d_model=8, n_layers=1, n_heads=4)
+    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="tail"), d_model=8, n_heads=4)
 
     inputs = model.encode(
         table(
@@ -642,7 +641,7 @@ def test_encode_branch_tail_overflow_keeps_last_values() -> None:
 
 
 def test_encode_branch_error_overflow_raises() -> None:
-    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="error"), d_model=8, n_layers=1, n_heads=4)
+    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="error"), d_model=8, n_heads=4)
 
     with pytest.raises(ValueError, match="branch overflow at dimension 2 for /events/amount"):
         model.encode(
@@ -664,7 +663,6 @@ def test_encode_allows_null_inputs_by_default() -> None:
     model = rf.Model(
         amount=rf.Number,
         d_model=8,
-        n_layers=1,
         n_heads=4,
     )
 
@@ -679,7 +677,6 @@ def test_encode_nullable_false_rejects_null_inputs() -> None:
     model = rf.Model(
         amount=rf.Number(nullable=False),
         d_model=8,
-        n_layers=1,
         n_heads=4,
     )
 
@@ -736,7 +733,7 @@ def test_leaf_embed_uses_decoder_pooled_embedding() -> None:
         def forward(self, memory: torch.Tensor, *, present: torch.Tensor) -> torch.Tensor:
             return torch.ones(memory.shape[0], 1, memory.shape[-1], device=memory.device)
 
-    model = Model(d_model=8, n_layers=1, n_heads=4, color=rf.Category(embed=True), batch_size=2)
+    model = Model(d_model=8, n_heads=4, color=rf.Category(embed=True), batch_size=2)
     model.nodes[Address("/", "color")].decoder.pool = ConstantPool()
 
     inputs = model.encode(table([{"color": "red"}, {"color": "blue"}]))

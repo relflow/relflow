@@ -145,7 +145,7 @@ def build(p_unavailable: float) -> rf.Model:
         tags = rf.Set(p_unavailable=p_unavailable)
         nonempty = rf.Number(predict=True, objective="mse")
 
-    model = PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    model = PredictionModel(d_model=32, n_heads=4, dropout=0.0)
     return model
 
 

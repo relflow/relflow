@@ -187,7 +187,7 @@ class Transaction(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    transactions = Transaction(length=6, attention=None, reduction=rf.Mean())
+    transactions = Transaction(length=6, attention=None, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
     global_total = rf.Number(predict=True, objective="mse")
 
@@ -199,7 +199,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     train = partial(records, rows=1024, seed=data_seed + 1)
     validate = partial(records, rows=256, seed=data_seed + 2)
     test = list(records(rows=512, seed=data_seed + 3))
-    model = PredictionModel(d_model=24, n_layers=1, n_heads=4)
+    model = PredictionModel(d_model=24, n_heads=4)
     data = rf.SyntheticDataModule(train=train, validate=validate, seed=seed)
     model.fit(
         data,

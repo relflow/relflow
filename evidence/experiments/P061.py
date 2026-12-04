@@ -173,7 +173,7 @@ def build(unavailable: float) -> rf.Model:
         entity = rf.Category(p_unavailable=unavailable)
         label = rf.Category(predict=True)
 
-    model = PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    model = PredictionModel(d_model=32, n_heads=4, dropout=0.0)
     return model
 
 

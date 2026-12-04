@@ -33,7 +33,6 @@ ADDRESS = "/groups/items/enabled"
 def build_schema(*, threshold: float | list[float] = 0.5, predict: bool = False) -> Schema:
     return rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=4,
         groups=rf.Branch(
             length=2,

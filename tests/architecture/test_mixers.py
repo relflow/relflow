@@ -9,25 +9,35 @@ from relflow.structs.mixer import Conv
 
 
 def test_plain_branch_builds_todays_transformer_stack():
-    schema = rf.Schema.from_tree(d_model=16, n_layers=2, n_heads=4, a=rf.Number, b=rf.Number)
+    schema = rf.Schema.from_tree(d_model=16, mixer=rf.Transformer(n_layers=2), n_heads=4, a=rf.Number, b=rf.Number)
     encoder = BranchEncoder(schema=schema, address="/")
     assert type(encoder.encoder) is TransformerMixer and len(encoder.encoder) == 2
     assert all(type(layer) is RotaryTransformerEncoderLayer for layer in encoder.encoder)
 
 
-def test_attention_none_keeps_both_stacks_empty_under_the_transformer_mixer():
-    schema = rf.Schema.from_tree(d_model=16, n_layers=1, n_heads=4, attention=None, a=rf.Number, b=rf.Number)
+def test_attention_none_disables_only_the_attention_between_fields():
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, attention=None, a=rf.Number, b=rf.Number)
     encoder = BranchEncoder(schema=schema, address="/")
-    assert len(encoder.encoder) == 0 and encoder.coordinate_encoder is None
+    assert len(encoder.encoder) == 1 and encoder.coordinate_encoder is None
+
+
+def test_field_attention_and_the_transformer_mixer_share_heads_independently():
+    schema = rf.Schema.from_tree(
+        d_model=16, n_heads=4, attention="mqa", mixer=rf.Transformer(attention="gqa"), a=rf.Number, b=rf.Number
+    )
+    encoder = BranchEncoder(schema=schema, address="/")
+    coordinate = encoder.coordinate_encoder
+    assert isinstance(coordinate, RotaryTransformerEncoderLayer) and coordinate.attention.n_kv_heads == 1
+    assert encoder.encoder[0].attention.n_kv_heads == 2
 
 
 @pytest.mark.parametrize("tokens", ["cells", "rows"])
 def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(tokens):
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=2,
-        events=rf.Branch(length=4, n_layers=2, tokens=tokens, mixer=None, a=rf.Number, b=rf.Number),
+        events=rf.Branch(length=4, tokens=tokens, mixer=None, a=rf.Number, b=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is TransformerMixer and len(encoder.encoder) == 0
@@ -37,7 +47,6 @@ def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(tokens):
 def test_conv_setting_builds_a_conv_mixer_with_the_branch_direction():
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(length=4, tokens="rows", mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
     )
@@ -63,9 +72,11 @@ def causal_stack() -> TransformerMixer:
     torch.manual_seed(0)
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=3,
+        mixer=rf.Transformer(n_layers=3),
         n_heads=2,
-        events=rf.Branch(length=4, n_layers=3, tokens="rows", direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(
+            length=4, mixer=rf.Transformer(n_layers=3), tokens="rows", direction=rf.Direction.causal, a=rf.Number
+        ),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder
     assert isinstance(stack, TransformerMixer) and len(stack) == 3

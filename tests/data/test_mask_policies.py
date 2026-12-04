@@ -29,7 +29,7 @@ def test_mask_configuration_matrix(options, selection, reconstruct, skip, sample
     size = 256
     eligible = [index % 2 == 0 for index in range(size)]
     source = pa.table({"value": [float(index) for index in range(size)], "eligible": eligible})
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, value=rf.Number(**options))
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number(**options))
     projection = coalesce(source, schema, strata, seed=19, epoch=3).fields["/value"].single()
     inputs, targets = projection.split()
 
@@ -61,7 +61,6 @@ def test_overlapping_reconstruction_rules_keep_one_answer_at_its_original_positi
     model = rf.Model(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         events=rf.Branch(
             value=rf.Number(task=(rf.reconstruct(query="hide_it"), rf.reconstruct(query="omit_it", ablate=True)))
         ),

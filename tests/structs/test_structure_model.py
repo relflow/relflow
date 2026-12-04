@@ -146,7 +146,7 @@ def test_valid_raw_root_options_normalize_to_the_singleton(options):
 
 
 def test_collection_bound_mutations_preserve_the_pair_and_roll_back_failures():
-    schema = Schema.from_tree(d_model=8, n_layers=1, n_heads=2, events=Branch(length=3, value=rf.Number))
+    schema = Schema.from_tree(d_model=8, n_heads=2, events=Branch(length=3, value=rf.Number))
     selected = rf.where("address") == "/events"
     before = schema.model_dump()
 

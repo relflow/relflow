@@ -42,7 +42,7 @@ class Probe(EmbedderBase):
 
 
 def test_plain_input_node_allocates_only_an_embedder():
-    model = rf.Model(value=rf.Number, d_model=8, n_layers=1, n_heads=2)
+    model = rf.Model(value=rf.Number, d_model=8, n_heads=2)
 
     node = model.nodes["/value"]
 
@@ -124,7 +124,7 @@ def test_all_present_extension_matches_padded_geometry_and_preserves_copy_isolat
         pytest.skip("CUDA is unavailable")
 
     torch.manual_seed(13)
-    schema = rf.Model(value=rf.Number, d_model=8, n_heads=2, n_layers=1).schema
+    schema = rf.Model(value=rf.Number, d_model=8, n_heads=2).schema
     full = Probe(schema).to(device).train()
     padded = deepcopy(full)
     fields = []
@@ -184,7 +184,6 @@ def test_embedder_compacts_present_coordinates_and_restores_fixed_geometry():
     model = rf.Model(
         value=rf.Number(query="record.value"),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     inputs = model.encode(
@@ -213,7 +212,6 @@ def test_embedder_is_not_called_for_an_all_skipped_field():
     model = rf.Model(
         value=rf.Number(query="record.value"),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     field = model.encode(
@@ -242,7 +240,6 @@ def test_runtime_keeps_mixed_skip_rows_out_of_branch_context():
     model = rf.Model(
         value=rf.Number(query="record.value"),
         d_model=8,
-        n_layers=1,
         n_heads=2,
         embed=True,
     )
@@ -266,7 +263,6 @@ def test_peer_objective_selection_runs_the_same_decoder_and_anchors_local_backwa
         first=rf.Boolean(task=rf.reconstruct(query="first_selected")),
         second=rf.Boolean(task=rf.reconstruct(query="second_selected")),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     inputs = model.encode(
@@ -314,7 +310,6 @@ def test_evaluation_loss_does_not_require_a_gradient_anchor(strata, step):
         context=rf.Number,
         label=rf.Boolean(predict=True),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     inputs = model.encode(
@@ -340,7 +335,6 @@ def test_evaluation_returns_zero_when_only_a_peer_rank_has_targets(monkeypatch):
         context=rf.Number,
         label=rf.Boolean(task=rf.reconstruct(query="selected")),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     inputs = model.encode(
@@ -370,7 +364,6 @@ def test_globally_empty_objective_skips_the_training_update(monkeypatch):
         context=rf.Number,
         label=rf.Boolean(task=rf.reconstruct(query="selected")),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     inputs = model.encode(

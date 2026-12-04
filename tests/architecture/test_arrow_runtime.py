@@ -467,7 +467,14 @@ def test_root_embedding_exposes_each_configured_reduction_output():
 
 def test_none_reduction_root_embedding_exposes_every_input_token():
     configured = rf.Model(
-        preset="small", first=rf.Number, second=rf.Number, d_model=8, embed=True, attention=None, reduction=None
+        preset="small",
+        first=rf.Number,
+        second=rf.Number,
+        d_model=8,
+        embed=True,
+        attention=None,
+        mixer=None,
+        reduction=None,
     )
 
     result = pa.table(configured.predict(pa.table({"first": [1.0], "second": [2.0]})))

@@ -15,6 +15,7 @@ from relflow import presets
 from relflow.structs.declaration import check_root_policies
 from relflow.structs.enums import AttentionInput
 from relflow.structs.experiment import TreeFieldInput
+from relflow.structs.mixer import MixerConfig
 from relflow.structs.reduction import ReductionConfig
 from relflow.structs.structure import Branch
 from relflow.structs.tasks import TaskInput
@@ -32,7 +33,6 @@ class Options(TypedDict, total=False):
     """Root architecture and runtime overrides; fields and preset belong to the file."""
 
     d_model: int
-    n_layers: int
     n_heads: int
     ffnx: int
     batch_size: int
@@ -41,6 +41,7 @@ class Options(TypedDict, total=False):
     embed: bool
     attention: AttentionInput
     cross: bool
+    mixer: MixerConfig | None
     reduction: ReductionConfig | None
     dropout: Rate | None
     hide: HideInput

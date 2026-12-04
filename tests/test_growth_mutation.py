@@ -29,6 +29,7 @@ def build(kind):
         preset="small",
         d_model=8,
         attention=None,
+        mixer=None,
         reduction=rf.Mean(),
         value=field,
     )

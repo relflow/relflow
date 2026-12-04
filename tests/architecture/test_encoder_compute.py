@@ -11,7 +11,9 @@ from relflow.structs.packages import Parcel
 @pytest.mark.integration
 @pytest.mark.parametrize("dropout", [0.0, 0.2])
 def test_branch_compute_compiles_without_breaks_and_preserves_compacted_training(dropout):
-    schema = rf.Schema.from_tree(value=rf.Number, d_model=16, n_layers=2, n_heads=4, dropout=dropout, reduction=None)
+    schema = rf.Schema.from_tree(
+        value=rf.Number, d_model=16, mixer=rf.Transformer(n_layers=2), n_heads=4, dropout=dropout, reduction=None
+    )
     eager = BranchEncoder(schema, "/")
     compiled = copy.deepcopy(eager)
     graphs = []
@@ -85,9 +87,7 @@ class Traced(BranchEncoder):
 
 def test_subclass_compute_receives_structural_positions_on_packed_and_dense_paths():
     torch.manual_seed(3)
-    schema = rf.Schema.from_tree(
-        fields={"value": rf.Number, "other": rf.Number}, d_model=20, n_layers=1, n_heads=4, reduction=None
-    )
+    schema = rf.Schema.from_tree(fields={"value": rf.Number, "other": rf.Number}, d_model=20, n_heads=4, reduction=None)
     reference = BranchEncoder(schema, "/").double().eval()
     traced = Traced(schema, "/").double().eval()
     traced.load_state_dict(reference.state_dict())
@@ -129,7 +129,7 @@ def test_custom_layers_and_pools_receive_structural_positions():
 
     torch.manual_seed(4)
     schema = rf.Schema.from_tree(
-        fields={"value": rf.Number, "other": rf.Number}, d_model=20, n_layers=1, n_heads=4, reduction=rf.Attention()
+        fields={"value": rf.Number, "other": rf.Number}, d_model=20, n_heads=4, reduction=rf.Attention()
     )
     reference = BranchEncoder(schema, "/").double().eval()
     present = torch.tensor([[True, True, False, False], [True, False, True, True]])

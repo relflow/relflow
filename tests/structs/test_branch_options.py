@@ -14,7 +14,7 @@ def test_branch_defaults_keep_cells_transformer_and_bidirectional():
 
 def test_every_option_is_dumped_like_any_other():
     dumped = rf.Branch(length=4, value=rf.Number).model_dump(mode="json")
-    assert dumped["tokens"] == "cells" and dumped["mixer"] == {"type": "transformer"}
+    assert dumped["tokens"] == "cells" and dumped["mixer"] == {"type": "transformer", "n_layers": 1, "attention": "mha"}
     assert dumped["direction"] == "bidirectional"
 
 
@@ -59,12 +59,12 @@ def test_causal_branch_rejects_a_target_in_a_child_branch():
     child = rf.Branch(length=2, y=rf.Number(predict=True))
     parent = rf.Branch(length=4, tokens="rows", direction=rf.Direction.causal, x=rf.Number, parts=child)
     with pytest.raises(ValueError, match="'/ev/parts/y'.*causal branch '/ev'.*move the target"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, ev=parent)
+        rf.Model(d_model=8, n_heads=2, ev=parent)
 
 
 def test_causal_branch_accepts_a_target_on_itself():
     branch = rf.Branch(length=4, tokens="rows", direction=rf.Direction.causal, x=rf.Number, y=rf.Number(predict=True))
-    rf.Model(d_model=8, n_layers=1, n_heads=2, ev=branch)
+    rf.Model(d_model=8, n_heads=2, ev=branch)
 
 
 def test_row_tokens_require_reduced_child_branches():
@@ -73,7 +73,7 @@ def test_row_tokens_require_reduced_child_branches():
 
 
 def test_direction_is_rejected_on_the_model_root():
-    payload = rf.Model(d_model=8, n_layers=1, n_heads=2, x=rf.Number).schema.model_dump(mode="json")
+    payload = rf.Model(d_model=8, n_heads=2, x=rf.Number).schema.model_dump(mode="json")
     payload["fields"].update(direction="causal", tokens="rows")
     with pytest.raises(ValueError, match="direction applies to child branches"):
         rf.Schema.model_validate(payload)

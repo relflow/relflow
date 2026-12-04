@@ -20,7 +20,6 @@ def decoder(*, length=8, dropout=0.0, pooling="query", decoder_type=NumberDecode
     schema = rf.Schema.from_tree(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=dropout,
         events=rf.Branch(
             length=length, evidence=rf.Number, target=rf.Number(predict=True, pooling=pooling, dropout=dropout)
@@ -214,7 +213,6 @@ def test_scalar_reconstruction_preserves_narrow_training_and_packs_wide_contexts
     torch.manual_seed(127)
     schema = rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         evidence=rf.Number,
         target=rf.Number(task=rf.reconstruct(query="chosen", ablate=True), pooling=pooling),
@@ -335,7 +333,6 @@ def test_ragged_extension_losses_and_full_model_gradients_match_dense_execution(
     model = rf.Model(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=0.0,
         events=rf.Branch(
             length=None,

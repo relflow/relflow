@@ -15,7 +15,6 @@ def events(**options) -> rf.Branch:
 def test_bare_and_configured_index_bind_like_leaves_without_runtime_modules():
     model = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         events=events(),
         visits=rf.Branch(when=rf.Index(query="started", granularity="hours"), amount=rf.Number),
@@ -49,33 +48,31 @@ def test_index_owns_only_its_source_and_granularity():
 
 def test_index_rejects_the_root_a_second_index_and_ancestor_sources():
     with pytest.raises(ValueError, match="model root holds one record per observation"):
-        rf.Model(d_model=16, n_layers=1, n_heads=2, at=rf.Index, amount=rf.Number)
+        rf.Model(d_model=16, n_heads=2, at=rf.Index, amount=rf.Number)
     with pytest.raises(ValueError, match=r"declares Index twigs \['at', 'also'\]; a branch takes at most one"):
-        rf.Model(d_model=16, n_layers=1, n_heads=2, events=rf.Branch(at=rf.Index, also=rf.Index, amount=rf.Number))
+        rf.Model(d_model=16, n_heads=2, events=rf.Branch(at=rf.Index, also=rf.Index, amount=rf.Number))
     with pytest.raises(ValueError, match="reads an ancestor branch"):
-        rf.Model(d_model=16, n_layers=1, n_heads=2, events=rf.Branch(at=rf.Index(query="../at"), amount=rf.Number))
+        rf.Model(d_model=16, n_heads=2, events=rf.Branch(at=rf.Index(query="../at"), amount=rf.Number))
 
 
-def test_index_requires_rotary_attention_in_its_branch():
-    with pytest.raises(ValueError, match="has no rotary attention to position"):
-        rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(attention=None, reduction=rf.Mean()))
-    with pytest.raises(ValueError, match="has no rotary attention to position"):
-        rf.Model(
-            d_model=16,
-            n_layers=1,
-            n_heads=2,
-            events=events(attention=None, reduction=rf.Attention(position=False)),
-        )
-    with pytest.raises(ValueError, match="sets mixer=None and its reduction has no position"):
-        rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(mixer=None, reduction=rf.Mean()))
-    assert rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(mixer=None)).schema.twigs["/events/at"]
-    pooled = rf.Model(d_model=16, n_layers=1, n_heads=2, events=events(attention=None))
+@pytest.mark.parametrize("mixer", [None, rf.Conv()], ids=["none", "conv"])
+@pytest.mark.parametrize("reduction", [rf.Mean(), rf.Attention(position=False)], ids=["mean", "unpositioned"])
+def test_index_without_a_transformer_mixer_needs_a_positional_reduction(mixer, reduction):
+    shown = "None" if mixer is None else r"rf\.Conv\(\)"
+    with pytest.raises(ValueError, match=rf"sets mixer={shown}, which reads no index positions"):
+        rf.Model(d_model=16, n_heads=2, events=events(tokens="rows", mixer=mixer, reduction=reduction))
+    pooled = rf.Model(d_model=16, n_heads=2, events=events(tokens="rows", mixer=mixer))
     assert pooled.schema.twigs["/events/at"].address == "/events/at"
+
+
+def test_index_ignores_the_attention_between_fields():
+    model = rf.Model(d_model=16, n_heads=2, events=events(attention=None, reduction=rf.Mean()))
+    assert model.schema.twigs["/events/at"].address == "/events/at"
 
 
 def test_index_round_trips_through_json_yaml_presets_and_class_declarations(tmp_path):
     configured = Schema.from_tree(
-        d_model=16, n_layers=1, n_heads=2, events=rf.Branch(at=rf.Index(granularity="days"), amount=rf.Number)
+        d_model=16, n_heads=2, events=rf.Branch(at=rf.Index(granularity="days"), amount=rf.Number)
     )
     restored = Schema.model_validate_json(configured.model_dump_json())
     assert restored.model_dump() == configured.model_dump()
@@ -86,7 +83,7 @@ def test_index_round_trips_through_json_yaml_presets_and_class_declarations(tmp_
         dedent(
             """
             d_model: 16
-            n_layers: 1
+            mixer: {type: transformer, n_layers: 1}
             n_heads: 2
             fields:
               events:
@@ -111,14 +108,12 @@ def test_index_round_trips_through_json_yaml_presets_and_class_declarations(tmp_
         at = rf.Index
         amount = rf.Number
 
-    declared = rf.Model(d_model=16, n_layers=1, n_heads=2, events=Events(length=4))
-    assert (
-        declared.schema.model_dump() == rf.Model(d_model=16, n_layers=1, n_heads=2, events=events()).schema.model_dump()
-    )
+    declared = rf.Model(d_model=16, n_heads=2, events=Events(length=4))
+    assert declared.schema.model_dump() == rf.Model(d_model=16, n_heads=2, events=events()).schema.model_dump()
 
 
 def test_schema_mutations_add_update_and_delete_an_index():
-    model = rf.Model(d_model=16, n_layers=1, n_heads=2, events=rf.Branch(amount=rf.Number))
+    model = rf.Model(d_model=16, n_heads=2, events=rf.Branch(amount=rf.Number))
 
     model.extend(rf.where("address") == "/events", at=rf.Index)
     assert set(model.schema.twigs) == {"/events/at"}

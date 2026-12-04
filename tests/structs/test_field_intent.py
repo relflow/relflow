@@ -10,7 +10,7 @@ import pytest
 import relflow as rf
 from relflow.structs.experiment import bind_tree_field
 
-BRANCH_OPTIONS = {"attention", "n_layers", "n_heads", "ffnx", "reduction", "dropout"}
+BRANCH_OPTIONS = {"attention", "mixer", "n_heads", "ffnx", "reduction", "dropout"}
 LEAF_OPTIONS = {"pooling", "n_heads", "ffnx", "n_linear", "dropout", "decoder_position"}
 
 
@@ -21,7 +21,7 @@ def test_branch_omissions_retain_ordinary_defaults_without_becoming_explicit():
     for branch in (definition, bound):
         assert branch.model_fields_set.isdisjoint(BRANCH_OPTIONS)
         assert branch.attention == rf.AttentionMode.mha
-        assert branch.n_layers == 1
+        assert branch.mixer.n_layers == 1
         assert branch.n_heads == 4
         assert branch.reduction == rf.Attention()
         assert branch.dropout is None
@@ -33,7 +33,8 @@ def test_branch_omissions_retain_ordinary_defaults_without_becoming_explicit():
     [
         ("attention", "mha"),
         ("attention", None),
-        ("n_layers", 1),
+        ("mixer", rf.Transformer()),
+        ("mixer", None),
         ("n_heads", 4),
         ("ffnx", 8),
         ("ffnx", 3),
@@ -55,7 +56,7 @@ def test_branch_binding_preserves_explicit_defaults_and_none(option, value):
 
 def test_binding_nested_definitions_preserves_leaf_intent_and_original_parents():
     leaf = rf.Number(pooling="query", n_heads=4, ffnx=8, n_linear=1, dropout=None, decoder_position=None)
-    inner = rf.Branch(n_layers=1, value=leaf)
+    inner = rf.Branch(mixer=rf.Transformer(), value=leaf)
     outer = rf.Branch(length=3, entries=inner, category=rf.Category)
     original = outer.model_dump(mode="python")
     left = bind_tree_field("left", outer)
@@ -64,7 +65,7 @@ def test_binding_nested_definitions_preserves_leaf_intent_and_original_parents()
     for branch in (outer, left, right):
         assert branch.model_fields_set.isdisjoint(BRANCH_OPTIONS)
         entries, category = branch.fields
-        assert entries.model_fields_set & BRANCH_OPTIONS == {"n_layers"}
+        assert entries.model_fields_set & BRANCH_OPTIONS == {"mixer"}
         assert entries.fields[0].model_fields_set & LEAF_OPTIONS == LEAF_OPTIONS
         assert category.model_fields_set.isdisjoint(LEAF_OPTIONS)
         assert entries.parent is branch
@@ -122,5 +123,5 @@ def test_binding_revalidates_corrupted_reusable_definitions(constructor, kind):
     setattr(definition, option, 0)
 
     with pytest.raises(ValueError, match=option):
-        constructor(d_model=8, n_layers=1, n_heads=2, value=definition)
+        constructor(d_model=8, mixer=rf.Transformer(), n_heads=2, value=definition)
     assert getattr(definition, option) == 0

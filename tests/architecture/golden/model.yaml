@@ -1,5 +1,4 @@
 d_model: 8
-n_layers: 1
 n_heads: 2
 embed: true
 fields:
@@ -11,6 +10,7 @@ fields:
     length: 4
     overflow: tail
     attention: gqa
+    mixer: {type: transformer, attention: gqa}
     embed: true
     fields:
       kind: {type: category}
@@ -31,5 +31,6 @@ fields:
     type: branch
     length: 2
     attention: null
+    mixer: null
     fields:
       score: {type: number}

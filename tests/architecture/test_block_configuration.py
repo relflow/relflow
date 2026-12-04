@@ -15,7 +15,7 @@ from relflow.architecture.pool import CrossAttentionBlock, LearnedQueryCrossAtte
 def configured(*, preset: str | None = None, ffnx: int = 8) -> rf.Model:
     options = dict(
         d_model=8,
-        n_layers=1,
+        mixer=rf.Transformer(),
         n_heads=2,
         ffnx=ffnx,
         batch_size=2,
@@ -26,7 +26,7 @@ def configured(*, preset: str | None = None, ffnx: int = 8) -> rf.Model:
         offset=rf.Number,
         events=rf.Branch(
             length=2,
-            n_layers=1,
+            mixer=rf.Transformer(),
             n_heads=2,
             ffnx=3,
             dropout=0.0,
@@ -100,7 +100,7 @@ def template(path: Path, *, preset: str | None = None, ffnx: int = 8) -> Path:
         prefix
         + f"ffnx: {ffnx!r}\n"
         + """d_model: 8
-n_layers: 1
+mixer: {type: transformer, n_layers: 1}
 n_heads: 2
 batch_size: 2
 dropout: 0.0
@@ -112,7 +112,7 @@ fields:
   events:
     type: branch
     length: 2
-    n_layers: 1
+    mixer: {type: transformer, n_layers: 1}
     n_heads: 2
     ffnx: 3
     dropout: 0.0
@@ -182,7 +182,6 @@ def test_ffnx_requires_a_positive_integer_at_every_constructor_boundary(tmp_path
 def test_node_defaults_are_independent_and_option_collisions_use_fields():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         ffnx=6,
         fields={"ffnx": rf.Number},
@@ -264,7 +263,7 @@ def test_extension_after_restore_uses_fixed_blocks_and_preserves_retained_weight
             target=rf.Number(predict=True, ffnx=6, objective="mse"),
         ),
     )
-    restored.update(rf.where("address") == rf.Address("purchases"), n_layers=2, ffnx=7)
+    restored.update(rf.where("address") == rf.Address("purchases"), mixer=rf.Transformer(n_layers=2), ffnx=7)
     restored.update(rf.where("address") == rf.Address("purchases", "target"), ffnx=3)
     assert_blocks(restored)
     branch = restored.nodes[rf.Address("purchases")].encoder

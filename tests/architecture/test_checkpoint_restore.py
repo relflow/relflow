@@ -11,13 +11,13 @@ import relflow as rf
 def model() -> rf.Model:
     return rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=4,
         attention=None,
         reduction=rf.Attention(n_layers=2),
         nested=rf.Branch(
             length=2,
-            n_layers=1,
+            mixer=None,
             n_heads=4,
             attention=None,
             reduction=rf.Attention(n_layers=2),
@@ -40,7 +40,6 @@ def target() -> rf.Model:
     return rf.Model(
         original=rf.Number,
         d_model=8,
-        n_layers=1,
         n_heads=4,
         batch_size=3,
     ).eval()

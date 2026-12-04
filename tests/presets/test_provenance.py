@@ -17,15 +17,16 @@ def test_bundled_architecture_and_fit_defaults_match_the_retained_source(name, i
     assert entry["source"]["candidate_index"] == index
     assert entry["selected_tasks"] == tasks
     assert profile.d_model == config["d_model"]
-    for key in ("n_layers", "n_heads", "ffnx", "dropout"):
+    assert profile.root.mixer is not None and profile.root.mixer.n_layers == config["n_layers"]
+    for key in ("n_heads", "ffnx", "dropout"):
         assert getattr(profile.root, key) == config[key]
     for source, target in (
-        ("branch_layers", "n_layers"),
         ("branch_heads", "n_heads"),
         ("branch_ffnx", "ffnx"),
         ("branch_dropout", "dropout"),
     ):
         assert getattr(profile.branch, target) == config[source]
+    assert profile.branch.mixer is not None and profile.branch.mixer.n_layers == config["branch_layers"]
     assert profile.branch.reduction.n_outputs == config["branch_outputs"]
     for source, target in (
         ("decoder_layers", "n_linear"),

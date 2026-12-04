@@ -43,7 +43,6 @@ def build_schema(
         options["p_unavailable"] = p_unavailable
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(length=2, category=rf.Category(predict=predict, task=task, **options)),
@@ -497,7 +496,7 @@ def test_category_strip_and_cased_fold_look_alike_labels(tmp_path):
 
 
 def test_category_folding_options_round_trip_through_the_schema():
-    schema = rf.Schema.from_tree(d_model=8, n_heads=2, n_layers=1, code=rf.Category(strip=True, cased=False))
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, code=rf.Category(strip=True, cased=False))
     dumped = schema.model_dump(mode="json")
     restored = rf.Schema.model_validate(dumped).requests[rf.Address("code")]
     assert restored.strip is True and restored.cased is False

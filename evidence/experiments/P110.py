@@ -206,7 +206,7 @@ class Model(rf.Model):
 @experiment("P110", seed=11001)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = Model(d_model=32, n_layers=1, n_heads=4)
+    model = Model(d_model=32, n_heads=4)
     data = rf.SyntheticDataModule(
         train=partial(records, seed=seed * 100 + 1),
         validate=partial(records, seed=seed * 100 + 2, repeats=4),

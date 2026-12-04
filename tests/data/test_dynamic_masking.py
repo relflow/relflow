@@ -13,7 +13,6 @@ from tests.arrow import table as arrow_table
 
 def test_branch_query_reconstruction_is_atomic_across_descendants():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         d_model=8,
         items=rf.Branch(
@@ -50,7 +49,7 @@ def test_branch_query_reconstruction_is_atomic_across_descendants():
 
 
 def test_rate_mask_is_stable_for_one_batch_and_changes_by_epoch():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number(hide=0.5))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number(hide=0.5))
     source = arrow_table([{"value": float(index)} for index in range(512)])
 
     whole = coalesce(source, schema, Strata.train, seed=17, epoch=3).fields["/value"].single()
@@ -63,7 +62,6 @@ def test_rate_mask_is_stable_for_one_batch_and_changes_by_epoch():
 
 def test_query_and_rate_sample_only_eligible_owner_coordinates():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         d_model=8,
         value=rf.Number(task=rf.reconstruct(query="eligible", rate=0.5)),
@@ -187,7 +185,7 @@ def test_observation_learning_is_frozen_outside_training():
     [(rf.Number(hide="selected"), "hide"), (rf.Number(task=rf.reconstruct(query="selected")), "reconstruct")],
 )
 def test_query_selector_requires_non_null_scalar_booleans(selector, message, field, option):
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=field)
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=field)
     source = arrow_table([{"value": 1.0, "selected": selector[0]}, {"value": 2.0, "selected": selector[1]}])
 
     with pytest.raises((TypeError, ValueError), match=f"{option} query 'selected' at '/value' {message}"):
@@ -195,7 +193,7 @@ def test_query_selector_requires_non_null_scalar_booleans(selector, message, fie
 
 
 def test_source_less_prediction_uses_vacancy_and_fixed_routing():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, label=rf.Category(predict=True))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, label=rf.Category(predict=True))
     source = arrow_table([{"unused": 1}, {"unused": 2}])
 
     projection = coalesce(source, schema, Strata.predict).fields["/label"].single()
@@ -212,7 +210,7 @@ def test_source_less_prediction_uses_vacancy_and_fixed_routing():
 
 @pytest.mark.parametrize("strata", [Strata.train, Strata.validate, Strata.test])
 def test_source_less_reconstruction_fails_outside_prediction(strata):
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, value=rf.Number, label=rf.Category(predict=True))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, value=rf.Number, label=rf.Category(predict=True))
     source = arrow_table([{"value": 1.0}, {"value": 2.0}])
 
     with pytest.raises(ValueError, match="field 'label' is absent"):
@@ -220,7 +218,7 @@ def test_source_less_reconstruction_fails_outside_prediction(strata):
 
 
 def test_source_less_learned_mask_reconstruction_remains_present():
-    schema = rf.Schema.from_tree(n_layers=1, n_heads=2, d_model=8, label=rf.Category(task=rf.reconstruct()))
+    schema = rf.Schema.from_tree(n_heads=2, d_model=8, label=rf.Category(task=rf.reconstruct()))
     source = arrow_table([{"unused": 1}, {"unused": 2}])
 
     projection = coalesce(source, schema, Strata.predict).fields["/label"].single()

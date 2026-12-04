@@ -30,7 +30,7 @@ def build(**options) -> rf.Model:
         y=rf.Number(predict=True),
         **{"tokens": "rows", "reduction": rf.Mean(), **options},
     )
-    return rf.Model(d_model=16, n_layers=1, n_heads=4, ett=branch).eval()
+    return rf.Model(d_model=16, n_heads=4, ett=branch).eval()
 
 
 def readout(model: rf.Model, values: list[list[float]]) -> np.ndarray:
@@ -52,9 +52,8 @@ def test_bidirectional_rows_see_later_rows(mixer):
     assert not np.array_equal(readout(model, BASE)[:, 0], readout(model, CHANGED)[:, 0])
 
 
-@pytest.mark.parametrize("options", [{"attention": None}, {"mixer": None}], ids=["attention", "mixer"])
-def test_unmixed_row_decoders_read_only_their_own_row(options):
-    model = build(reduction=None, **options)
+def test_unmixed_row_decoders_read_only_their_own_row():
+    model = build(reduction=None, mixer=None)
     first = readout(model, BASE)
     changed = [list(row) for row in BASE]
     for row in changed:
@@ -67,7 +66,6 @@ def test_unmixed_row_decoders_read_only_their_own_row(options):
 def test_row_token_branch_without_reduction_writes_one_representation_per_row():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         ett=rf.Branch.chronological(length=4, reduction=None, embed=True, x=rf.Number, y=rf.Number),
     )
@@ -82,7 +80,7 @@ def test_row_token_branch_without_reduction_writes_one_representation_per_row():
 
 def test_leaves_branch_without_reduction_keeps_one_representation_per_token():
     model = rf.Model(
-        d_model=8, n_layers=1, n_heads=2, ett=rf.Branch(length=4, reduction=None, embed=True, x=rf.Number, y=rf.Number)
+        d_model=8, n_heads=2, ett=rf.Branch(length=4, reduction=None, embed=True, x=rf.Number, y=rf.Number)
     )
     rows = [{"ett": [{"x": 1.0, "y": 2.0}, {"x": 2.0, "y": 1.0}, {"x": 3.0, "y": 0.0}]}]
     first = model.predict(pl.DataFrame(rows))["representations"].to_list()[0]
@@ -93,7 +91,6 @@ def test_leaves_branch_without_reduction_keeps_one_representation_per_token():
 def test_nested_row_tokens_carry_parent_and_row_ordinals():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         visits=rf.Branch(
             length=2,
@@ -111,7 +108,6 @@ def test_conv_ignores_index_positions_but_the_pool_reads_them():
         seed_everything(0, workers=True)
         model = rf.Model(
             d_model=16,
-            n_layers=1,
             n_heads=2,
             events=rf.Branch.chronological(
                 length=4, direction=rf.Direction.bidirectional, at=rf.Index(granularity="hours"), amount=rf.Number
@@ -137,7 +133,6 @@ def test_index_rotates_row_tokens_of_a_transformer():
         seed_everything(0, workers=True)
         model = rf.Model(
             d_model=16,
-            n_layers=1,
             n_heads=2,
             events=rf.Branch(
                 length=4,
@@ -164,9 +159,7 @@ def test_index_rotates_row_tokens_of_a_transformer():
 
 def test_ordinary_branch_state_dict_keys_are_unchanged():
     seed_everything(0, workers=True)
-    model = rf.Model(
-        d_model=8, n_layers=1, n_heads=2, items=rf.Branch(length=3, x=rf.Number, y=rf.Number(predict=True))
-    )
+    model = rf.Model(d_model=8, n_heads=2, items=rf.Branch(length=3, x=rf.Number, y=rf.Number(predict=True)))
     keys = list(model.state_dict())
     assert len(keys) == 150
     assert hashlib.sha256("\n".join(keys).encode()).hexdigest() == (
@@ -175,9 +168,7 @@ def test_ordinary_branch_state_dict_keys_are_unchanged():
 
 
 def test_row_tokens_and_conv_add_only_their_own_state():
-    keys = rf.Model(
-        d_model=8, n_layers=1, n_heads=2, ett=rf.Branch.chronological(length=3, x=rf.Number, y=rf.Number)
-    ).state_dict()
+    keys = rf.Model(d_model=8, n_heads=2, ett=rf.Branch.chronological(length=3, x=rf.Number, y=rf.Number)).state_dict()
     assert any(key.startswith("nodes./ett.encoder.rows.") for key in keys)
     assert any(key.startswith("nodes./ett.encoder.encoder.blocks.5.") for key in keys)
     assert not any(key.startswith("nodes./ett.encoder.encoder.0.") for key in keys)
@@ -188,7 +179,6 @@ def test_chronological_model_trains_and_predicts(tmp_path):
     seed_everything(0, workers=True)
     model = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         ett=rf.Branch.chronological(length=LENGTH, reduction=rf.Mean(), a=rf.Number, y=rf.Number(predict=True)),
     )
@@ -240,7 +230,7 @@ def test_row_readout_keeps_each_row_token_when_the_batch_is_narrower_than_the_ca
         a=rf.Number,
         y=rf.Number(predict=True),
     )
-    model = rf.Model(d_model=16, n_layers=1, n_heads=2, ett=branch).eval()
+    model = rf.Model(d_model=16, n_heads=2, ett=branch).eval()
     rows = [[{"a": float(i + j), "y": None} for j in range(size)] for i, size in enumerate([3, 5, 6, 2])]
     schema = pl.List(pl.Struct({"a": pl.Float64, "y": pl.Float64}))
     records = model.predict(pl.DataFrame({"ett": rows}, schema={"ett": schema}))["predictions"].struct.field("ett")
@@ -252,7 +242,7 @@ def test_causal_rows_ignore_later_rows_around_a_null_parent_item():
     seed_everything(0, workers=True)
     child = rf.Branch(length=2, reduction=rf.Mean(), b=rf.Number)
     parent = rf.Branch.chronological(length=3, reduction=None, embed=True, a=rf.Number, sub=child)
-    model = rf.Model(d_model=16, n_layers=1, n_heads=2, ev=parent).eval()
+    model = rf.Model(d_model=16, n_heads=2, ev=parent).eval()
     schema = pl.List(pl.Struct({"a": pl.Float64, "sub": pl.List(pl.Struct({"b": pl.Float64}))}))
 
     def tokens(last: float) -> list[list[float]]:

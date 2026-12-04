@@ -166,7 +166,7 @@ class PredictionModel(rf.Model):
 
 
 def build(size: int) -> rf.Model:
-    model = PredictionModel(d_model=16, n_layers=1, n_heads=2, dropout=0.0)
+    model = PredictionModel(d_model=16, n_heads=2, dropout=0.0)
     # Experimental storage control only: allocation is not a schema option.
     node = model.nodes["/labels"]
     resize = Resize()

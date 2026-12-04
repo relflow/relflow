@@ -33,10 +33,10 @@ def test_feed_forward_defaults_to_eightfold_channels():
 def test_branch_multiplier_reaches_sequence_coordinate_and_pool_blocks_independently():
     schema = rf.Schema.from_tree(
         d_model=16,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=4,
         ffnx=6,
-        group=rf.Branch(length=4, ffnx=3, n_layers=2, left=rf.Number, right=rf.Number),
+        group=rf.Branch(length=4, ffnx=3, mixer=rf.Transformer(n_layers=2), left=rf.Number, right=rf.Number),
         answer=rf.Boolean(predict=True),
     )
     root = BranchEncoder(schema, rf.Address())

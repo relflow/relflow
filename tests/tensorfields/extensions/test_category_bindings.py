@@ -19,6 +19,7 @@ def build(*, embed: bool = False) -> rf.Model:
         d_model=8,
         batch_size=2,
         attention=None,
+        mixer=None,
         embed=embed,
         category=rf.Category(p_unavailable=0.0),
     )

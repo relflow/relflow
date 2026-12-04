@@ -669,7 +669,7 @@ FLAGS = pa.array([[1], [0]])
 )
 @pytest.mark.parametrize("strata", [Strata.train, Strata.predict])
 def test_scalar_builtins_reject_list_valued_columns_by_address(field, values, strata):
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, x=field, y=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, x=field, y=rf.Number)
 
     with pytest.raises(TypeError, match=r"at address '/x' expects one scalar value per record, got list type"):
         model.encode(pa.table({"x": values, "y": [1.0, 2.0]}), strata=strata)

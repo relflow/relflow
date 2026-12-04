@@ -34,7 +34,6 @@ def build_schema(
     options = {} if jitter is None else {"jitter": jitter}
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(
@@ -324,7 +323,6 @@ def test_vector_omits_targets_without_reconstruction(strata: Strata):
 def test_vector_retains_targets_for_reconstruction(owner: str, strata: Strata):
     schema = rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         task=rf.reconstruct() if owner == "root" else None,
@@ -372,7 +370,6 @@ def test_vector_unused_target_omission_preserves_training(monkeypatch: pytest.Mo
         torch.manual_seed(2718)
         model = rf.Model(
             d_model=16,
-            n_layers=1,
             n_heads=4,
             dropout=0.0,
             batch_size=2,

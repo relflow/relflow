@@ -149,7 +149,7 @@ class PredictionModel(rf.Model):
 
 
 def build() -> rf.Model:
-    return PredictionModel(d_model=16, n_layers=1, n_heads=4, dropout=0.0)
+    return PredictionModel(d_model=16, n_heads=4, dropout=0.0)
 
 
 def predict(model: rf.Model, rows: list[dict]) -> np.ndarray:

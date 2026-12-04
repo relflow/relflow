@@ -15,7 +15,7 @@ from relflow.structs.experiment import Schema
 
 
 def schema(**fields):
-    return Schema.from_tree(d_model=8, n_layers=1, n_heads=2, **fields)
+    return Schema.from_tree(d_model=8, n_heads=2, **fields)
 
 
 def events(rows):

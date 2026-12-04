@@ -252,7 +252,6 @@ schema = rf.Schema.from_tree(
     query="payload",
     value=rf.Number(query='["value"]'),
     d_model=8,
-    n_layers=1,
     n_heads=2,
 )
 field = coalesce(convert(source), schema, Strata.predict).fields["/value"].single().pristine
@@ -294,7 +293,6 @@ def test_typed_empty_union_branch_encodes_zero_extent():
 
 def test_coalesce_returns_arrow_backed_projections():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         items=rf.Branch(length=3, value=rf.Number),
         d_model=8,

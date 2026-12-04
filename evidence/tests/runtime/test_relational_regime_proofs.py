@@ -124,7 +124,7 @@ def test_aggregation_readers_accept_named_scalar_outputs(name, target, arguments
     proof = load(name)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=2,
         attention=None,
         fields={"items": rf.Branch(length=5, value=rf.Number), target: rf.Number(predict=True)},
@@ -146,7 +146,7 @@ def test_structure_readers_accept_named_scalar_outputs(name):
     proof = load(name)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=2,
         attention=None,
         items=rf.Branch(length=5, value=rf.Number),
@@ -170,7 +170,7 @@ def test_peer_readers_score_real_items_without_cap_padding(name):
     proof = load(name)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=2,
         attention=None,
         items=rf.Branch(length=5, value=rf.Number, deviation=rf.Number(predict=True)),
@@ -194,7 +194,7 @@ def test_subtotal_reader_preserves_each_observed_length_and_inferred_flag():
     proof = load("P030")
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=2,
         attention=None,
         items=rf.Branch(

@@ -38,8 +38,8 @@ Minimal supervised model:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     amount=rf.Number,
     merchant=rf.Category,
     label=rf.Category(predict=True),
@@ -51,8 +51,8 @@ Nested repeated context:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     line_items=rf.Branch(
         length=32,
         sku=rf.Category,
@@ -69,7 +69,6 @@ with `/`, such as `/amount` or `/line_items/sku`.
 ```python
 model = rf.Model(
     d_model=32,
-    n_layers=1,
     n_heads=4,
     embed=True,
     amount=rf.Number,
@@ -202,15 +201,18 @@ model = rf.Model(
   on aware versus naive semantics.
 - `Branch(tokens=, mixer=, direction=)` choose the sequence of a child branch:
   `tokens="cells"` (default) keeps a token per row-field cell and `"rows"` one
-  per row; `rf.Transformer()` (default), `rf.Conv(n_blocks=6)`, which needs
-  `"rows"` and reads row order, not `Index`, or `None`, which leaves the tokens
-  unmixed; `direction="bidirectional"` (default) or `"causal"`, which needs
-  `"rows"` and rejects a target in a child branch below it; rejected on the
-  root. `rf.Token` and `rf.Direction` name the same values.
-  `Branch.chronological(length=...)` is a plain `Branch` with row tokens, Conv,
-  causal and `overflow="tail"`; whole-series targets need bidirectional. A
-  row-token branch with `reduction=None` and `embed=True` writes one
-  representation per row.
+  per row; `mixer=rf.Transformer(n_layers=1, attention="mha")` (default),
+  `rf.Conv(n_blocks=6)`, which needs `"rows"` and reads row order, not `Index`,
+  or `None`, which leaves the tokens unmixed; `direction="bidirectional"`
+  (default) or `"causal"`, which needs `"rows"` and rejects a target in a child
+  branch below it; the root rejects `direction`. `rf.Token` and `rf.Direction`
+  name the same values. `attention=` on a `Branch` or `Model` sets only the
+  attention between the fields of one row, and `None` disables it; sequence
+  depth and head sharing belong to `rf.Transformer`. `Model(mixer=...)` sets
+  the root mixer. `Branch.chronological(length=...)` is a plain `Branch` with
+  row tokens, Conv, causal and `overflow="tail"`; whole-series targets need
+  bidirectional. A row-token branch with `reduction=None` and `embed=True`
+  writes one representation per row.
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
   `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
   hides the last `horizon` except `known` leaves, and supervises `targets`. At
@@ -231,7 +233,7 @@ model = rf.Model(
   collection's smallest value, instead of its ordinal; routed sequences and
   decoders keep structural positions. Integers reject `granularity`; dates and
   timestamps default to days. At most one Index per Branch, none at the root,
-  nulls rejected, and the Branch needs attention and a mixer, or a positional
+  nulls rejected, and the Branch needs a Transformer mixer or a positional
   Attention reduction. Positions travel as float32 `Geometry.positions`.
 - `Period` is for calendar parts, selected positionally or with `parts=`.
   Use `Duration` for elapsed time, or `Number` when it is already derived upstream.

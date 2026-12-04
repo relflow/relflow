@@ -76,13 +76,15 @@ def schema_api() -> None:
     assert_type(branch.task, rf.Task | tuple[rf.Task, ...] | None)
     rf.Branch(length=3, overflow="random", value=rf.Number)
     rf.Branch(fields={"length": number, "description": rf.Category}, reduction=rf.Mean())
-    rf.Model(d_model=32, n_heads=4, n_layers=1, items=branch, label=rf.Boolean(predict=True))
+    rf.Model(d_model=32, n_heads=4, items=branch, label=rf.Boolean(predict=True))
     rf.Model(preset="small", value=rf.Quantile, target=quantile)
     rf.Model(preset="small", target=enum)
     candidate = rf.Model(preset="small", jacobian=True, first=rf.Boolean(predict=True), second=rf.Number(predict=True))
     assert_type(candidate.jacobian, bool)
-    rf.Model(d_model=32, n_heads=4, n_layers=1, jacobian=True, label=rf.Boolean(predict=True))
-    rf.Model(d_model=32, n_heads=4, n_layers=1, attention=None, items=rf.Branch(attention=None, value=rf.Number))
+    rf.Model(d_model=32, n_heads=4, jacobian=True, label=rf.Boolean(predict=True))
+    rf.Model(
+        d_model=32, n_heads=4, mixer=None, attention=None, items=rf.Branch(attention=None, mixer=None, value=rf.Number)
+    )
 
 
 def group_assignments(model: rf.Model) -> None:

@@ -79,7 +79,7 @@ def test_yaml_without_preset_keeps_ordinary_constructor_defaults(tmp_path):
         tmp_path,
         """
         d_model: 16
-        n_layers: 1
+        mixer: {type: transformer, n_layers: 1}
         n_heads: 2
         fields:
           amount:
@@ -95,7 +95,6 @@ def test_yaml_without_preset_keeps_ordinary_constructor_defaults(tmp_path):
     loaded = rf.Model.from_yaml(str(path))
     expected = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         amount=rf.Number,
         events=rf.Branch(kind=rf.Category),
@@ -111,7 +110,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
         """
         preset: medium
         d_model: 32
-        n_layers: 2
+        mixer: {type: transformer, n_layers: 2}
         batch_size: 3
         reduction:
           type: attention
@@ -131,7 +130,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
     loaded = rf.Model.from_yaml(
         path,
         d_model=16,
-        n_layers=1,
+        mixer=rf.Transformer(),
         batch_size=7,
         attention=None,
         reduction=rf.Attention(n_outputs=1),
@@ -140,10 +139,10 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
     )
 
     assert loaded.schema.d_model == 16
-    assert loaded.schema.fields.n_layers == 1
+    assert loaded.schema.fields.mixer.n_layers == 1
     assert loaded.schema.fields.attention is None
     assert loaded.schema.fields.reduction == rf.Attention(n_outputs=1)
-    assert loaded.schema.branches["/events"].n_layers == rf.presets.MEDIUM.branch.n_layers
+    assert loaded.schema.branches["/events"].mixer.n_layers == rf.presets.MEDIUM.branch.mixer.n_layers
     assert loaded.schema.branches["/events"].reduction == rf.presets.MEDIUM.branch.reduction
     assert loaded.batch_size == 7
     assert loaded.optimizer is optimizer
@@ -448,9 +447,9 @@ def test_yaml_python_tags_cannot_construct_objects(tmp_path):
     assert "python/object/apply" in str(caught.value)
 
 
-@pytest.mark.parametrize("option", ["d_model", "n_layers", "batch_size", "attention"])
+@pytest.mark.parametrize("option", ["d_model", "mixer", "batch_size", "attention"])
 def test_invalid_root_option_values_without_preset_report_the_source(tmp_path, option):
-    options = {"d_model": 16, "n_layers": 1, "n_heads": 2, option: "wrong"}
+    options = {"d_model": 16, "n_heads": 2, option: "wrong"}
     path = template(
         tmp_path,
         "\n".join(f"{name}: {value}" for name, value in options.items()) + "\nfields: {amount: {type: number}}",

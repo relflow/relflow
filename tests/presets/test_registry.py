@@ -19,8 +19,8 @@ def profile() -> presets.Preset:
         name="merchant-small",
         revision=3,
         d_model=16,
-        root=presets.BranchDefaults(n_layers=2, n_heads=2, reduction=rf.Attention(n_outputs=2)),
-        branch=presets.BranchDefaults(n_layers=1, n_heads=4, reduction=rf.Attention(n_outputs=2)),
+        root=presets.BranchDefaults(mixer=rf.Transformer(n_layers=2), n_heads=2, reduction=rf.Attention(n_outputs=2)),
+        branch=presets.BranchDefaults(mixer=rf.Transformer(), n_heads=4, reduction=rf.Attention(n_outputs=2)),
         leaf=presets.LeafDefaults(n_heads=4),
     )
 
@@ -35,7 +35,7 @@ def test_custom_registration_preserves_subclass_and_node_overrides():
     assert registered == selected
     model = MerchantModel(
         preset=selected.name,
-        n_layers=1,
+        mixer=rf.Transformer(),
         attention=None,
         reduction=None,
         batch_size=3,
@@ -51,11 +51,11 @@ def test_custom_registration_preserves_subclass_and_node_overrides():
     assert model.preset == selected
     assert model.batch_size == 3
     assert model.schema.fields.name is None
-    assert model.schema.fields.n_layers == 1
+    assert model.schema.fields.mixer.n_layers == 1
     assert model.schema.fields.attention is None
     assert model.schema.fields.reduction is None
     events = model.schema.branches["/events"]
-    assert (events.n_layers, events.n_heads, events.reduction.n_outputs) == (1, 4, 2)
+    assert (events.mixer.n_layers, events.n_heads, events.reduction.n_outputs) == (1, 4, 2)
     assert model.schema.requests["/target"].n_heads == 4
     assert {"/name", "/preset", "/profile", "/cls"} <= set(model.schema.requests)
 
@@ -68,7 +68,7 @@ def test_custom_policy_survives_checkpoint_without_registration_and_defaults_new
     original = MerchantModel(
         preset=selected.name, events=rf.Branch(length=2, amount=rf.Number), label=rf.Category(predict=True)
     )
-    original.update(rf.where("address") == "/events", n_layers=2)
+    original.update(rf.where("address") == "/events", mixer=rf.Transformer(n_layers=2))
     pathname = original.save(tmp_path / "custom.ckpt")
     del registry.PRESETS[selected.name]
     loaded = rf.Model.load(pathname)
@@ -78,7 +78,7 @@ def test_custom_policy_survives_checkpoint_without_registration_and_defaults_new
     for key, weight in original.state_dict().items():
         torch.testing.assert_close(loaded.state_dict()[key], weight, rtol=0, atol=0)
     loaded.extend(rf.where("address") == "/", purchases=rf.Branch(length=2, amount=rf.Number))
-    assert loaded.schema.branches["/events"].n_layers == 2
+    assert loaded.schema.branches["/events"].mixer.n_layers == 2
     assert loaded.schema.branches["/purchases"].n_heads == 4
     assert loaded.schema.branches["/purchases"].reduction.n_outputs == 2
 
@@ -145,12 +145,12 @@ def test_readable_names_select_the_existing_bundled_policies(name, selected):
     model = rf.Model(preset=name, d_model=16, value=rf.Number)
     assert presets.get(name) is selected
     assert model.preset == selected
-    assert model.schema.fields.n_layers == selected.root.n_layers
+    assert model.schema.fields.mixer.n_layers == selected.root.mixer.n_layers
     assert model.schema.requests["/value"].n_heads == selected.leaf.n_heads
 
 
 def test_none_preset_keeps_explicit_architecture_construction():
-    with pytest.raises(TypeError, match="d_model, n_layers, n_heads"):
+    with pytest.raises(TypeError, match="d_model, n_heads"):
         rf.Model(preset=None, value=rf.Number)
-    model = rf.Model(preset=None, d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    model = rf.Model(preset=None, d_model=8, mixer=rf.Transformer(), n_heads=2, value=rf.Number)
     assert model.preset is None

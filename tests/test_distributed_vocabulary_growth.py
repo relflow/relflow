@@ -229,7 +229,6 @@ def train(directory, bucket_view, accumulation, init_sync):
     selected = rf.reconstruct(query="selected")
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         batch_size=2,
         category=rf.Category(p_unavailable=0, task=selected),

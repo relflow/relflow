@@ -27,7 +27,6 @@ ADDRESS = "/items/group"
 def build_schema(*, n_groups: int = 4, p_unavailable: float = 0.0, predict: bool = False, task=None) -> Schema:
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(

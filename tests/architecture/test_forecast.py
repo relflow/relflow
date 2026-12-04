@@ -37,7 +37,7 @@ def frame(count: int = LENGTH + HORIZON, *, future: int = 0, x: float = 0.0, k: 
 def build(kind: str) -> rf.Model:
     seed_everything(0, workers=True)
     task = rf.forecast(horizon=HORIZON, targets="y", known="k")
-    return rf.Model(d_model=16, n_layers=1, n_heads=4, h=BRANCHES[kind](task)).eval()
+    return rf.Model(d_model=16, n_heads=4, h=BRANCHES[kind](task)).eval()
 
 
 def readout(model: rf.Model, source: pl.DataFrame) -> tuple[np.ndarray, np.ndarray]:

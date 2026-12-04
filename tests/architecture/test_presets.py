@@ -45,7 +45,7 @@ def test_factories_apply_presets_to_root_nested_branches_and_leaves(
     assert model.schema.branches["/orders"].overflow == "tail"
     assert model.schema.branches["/orders/items"].length == 2
     for address, branch in model.schema.branches.items():
-        assert branch.n_layers == (root_depth if address == rf.Address() else branch_depth)
+        assert branch.mixer.n_layers == (root_depth if address == rf.Address() else branch_depth)
         assert branch.n_heads == (heads if address == rf.Address() else 4)
         assert branch.ffnx == (ffnx if address == rf.Address() else 8)
         assert branch.attention == "mha"
@@ -69,7 +69,7 @@ def test_constructor_exposes_typed_preset_and_architecture_options():
     for option in (
         "preset",
         "d_model",
-        "n_layers",
+        "mixer",
         "n_heads",
         "fields",
         "attention",
@@ -95,19 +95,19 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        n_layers=1,
+        mixer=rf.Transformer(),
         n_heads=4,
         attention=None,
         reduction=None,
         dropout=None,
         events=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(),
             n_heads=4,
             dropout=None,
             attention=None,
             reduction=None,
             items=rf.Branch(
-                n_layers=1,
+                mixer=rf.Transformer(),
                 n_heads=4,
                 attention="mha",
                 reduction=rf.Attention(),
@@ -118,7 +118,7 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
 
     for address in ("/", "/events", "/events/items"):
         branch = model.schema.branches[address]
-        assert branch.n_layers == 1
+        assert branch.mixer.n_layers == 1
         assert branch.n_heads == 4
     for address in ("/", "/events"):
         branch = model.schema.branches[address]
@@ -153,12 +153,12 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        n_layers=1,
+        mixer=rf.Transformer(),
         n_heads=2,
         attention="mqa",
         dropout=0.1,
         events=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(),
             n_heads=4,
             dropout=0.2,
             items=rf.Branch(value=rf.Number),
@@ -167,11 +167,11 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
     )
 
     root = model.schema.fields
-    assert (root.n_layers, root.n_heads, root.attention, root.dropout) == (1, 2, "mqa", 0.1)
+    assert (root.mixer.n_layers, root.n_heads, root.attention, root.dropout) == (1, 2, "mqa", 0.1)
     branch = model.schema.branches["/events"]
-    assert (branch.n_layers, branch.n_heads, branch.dropout) == (1, 4, 0.2)
+    assert (branch.mixer.n_layers, branch.n_heads, branch.dropout) == (1, 4, 0.2)
     nested = model.schema.branches["/events/items"]
-    assert (nested.n_layers, nested.n_heads, nested.attention, nested.dropout) == (2, 4, "mha", 0.0)
+    assert (nested.mixer.n_layers, nested.n_heads, nested.attention, nested.dropout) == (2, 4, "mha", 0.0)
     for request in model.schema.requests.values():
         assert request.n_heads == 4
         assert request.dropout == 0.0
@@ -232,17 +232,17 @@ def test_factory_constructs_subclass_and_forwards_runtime_configuration():
 
 @pytest.mark.parametrize("name", [profile[0] for profile in PROFILES])
 def test_factory_rejects_an_already_resolved_schema(name):
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number)
 
     with pytest.raises(TypeError, match=r"Model\(schema="):
         rf.Model(preset=name, schema=schema)
 
 
 def test_ordinary_constructor_preserves_required_dimensions_and_no_policy():
-    with pytest.raises(TypeError, match="d_model, n_layers, n_heads"):
+    with pytest.raises(TypeError, match="d_model, n_heads"):
         rf.Model(value=rf.Number)
 
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, value=rf.Number)
     restored = rf.Model(schema=model.schema)
 
     assert model.preset is None

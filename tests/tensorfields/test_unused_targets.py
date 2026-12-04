@@ -40,7 +40,6 @@ def test_targets_follow_objectives(field_type, value, options, objective, strata
     monkeypatch.setattr(CachedModel, "get_tokenizer", classmethod(lambda cls, key: Tokenizer()))
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=4,
         value=field_type(task=rf.reconstruct() if objective else None, **options),
     )
@@ -65,7 +64,6 @@ def test_targets_follow_objectives(field_type, value, options, objective, strata
 def test_unused_targets_preserve_masked_pristine_validation(field_type, invalid):
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=4,
         value=field_type(hide="hide"),
     )

@@ -17,7 +17,7 @@ def schema(task: rf.Task | None = None, **options) -> Schema:
     history = rf.Branch(
         length=LENGTH, overflow="tail", at=rf.Index, y=rf.Number, x=rf.Number, k=rf.Number, **options
     ).model_copy(update={"task": task or rf.forecast(horizon=HORIZON, targets="y", known="k")})
-    return Schema.from_tree(d_model=8, n_layers=1, n_heads=2, history=history)
+    return Schema.from_tree(d_model=8, n_heads=2, history=history)
 
 
 def rows(count: int, *, nulls: int = 0, **columns) -> list[dict]:
@@ -86,7 +86,7 @@ def test_a_missing_collection_selects_nothing():
 def test_random_overflow_draws_a_contiguous_window_of_length_plus_horizon():
     source = table(*[rows(30)] * 64)
     history = rf.Branch(length=LENGTH, overflow="random", y=rf.Number, task=rf.forecast(horizon=HORIZON, targets="y"))
-    configured = Schema.from_tree(d_model=8, n_layers=1, n_heads=2, history=history)
+    configured = Schema.from_tree(d_model=8, n_heads=2, history=history)
     resolved = coalesce(source, configured, rf.Strata.train, seed=3, epoch=1)
     y = np.asarray(resolved.fields["/history/y"].single().pristine.values).reshape(64, LENGTH + HORIZON)
     assert np.all(np.diff(y, axis=1) == 1) and len(set(y[:, 0])) > 1
@@ -152,7 +152,7 @@ def test_a_missing_target_column_makes_every_row_a_future_row():
 def test_other_leaves_can_still_be_reconstructed_under_the_same_branch():
     task = (rf.forecast(horizon=HORIZON, targets="y"), rf.reconstruct(ignore=("y", "at"), rate=1.0))
     history = rf.Branch(length=LENGTH, overflow="tail", at=rf.Index, y=rf.Number, x=rf.Number, task=task)
-    configured = Schema.from_tree(d_model=8, n_layers=1, n_heads=2, history=history)
+    configured = Schema.from_tree(d_model=8, n_heads=2, history=history)
     resolved = coalesce(table(rows(12)), configured, rf.Strata.train)
     assert resolved.fields["/history/y"].single().trainable.tolist() == [False] * LENGTH + [True] * HORIZON
     assert resolved.fields["/history/x"].single().trainable.all()

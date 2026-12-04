@@ -68,7 +68,7 @@ def test_enum_positional_labels_preserve_types_options_and_keyword_schema(labels
     assert positional.model_dump() == keyword.model_dump()
     assert positional.values == labels
     assert [type(value) for value in positional.values] == [type(value) for value in labels]
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, status=positional)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, status=positional)
     restored = rf.Schema.model_validate_json(schema.model_dump_json())
     assert restored.requests[ADDRESS].model_dump(exclude={"name"}) == keyword.model_dump(exclude={"name"})
 

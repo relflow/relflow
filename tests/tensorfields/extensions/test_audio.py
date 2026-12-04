@@ -82,7 +82,7 @@ def acoustic(monkeypatch, tmp_path):
 
 
 def build(base, **options):
-    return rf.Model(d_model=8, n_heads=2, n_layers=1, clip=rf.Audio(model="tiny", base=str(base), **options))
+    return rf.Model(d_model=8, n_heads=2, clip=rf.Audio(model="tiny", base=str(base), **options))
 
 
 def vectors(model, paths):
@@ -250,7 +250,6 @@ def test_nested_fields_share_pristine_vectors_and_preserve_holes(acoustic, tmp_p
 
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         calls=rf.Branch(clip=recording(embed=True)),
         answer=recording(predict=True),
@@ -543,9 +542,9 @@ def test_whisper_hubert_ast_and_clap_encoder_contracts(tmp_path):
     whisper_fe = WhisperFeatureExtractor.from_pretrained(whisper_dir)
     assert audio.native_window(whisper_fe) == 4.0
     for window in (None, 4):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Audio(model=str(whisper_dir), window=window, cache=False))
+        rf.Model(d_model=8, n_heads=2, clip=rf.Audio(model=str(whisper_dir), window=window, cache=False))
     with pytest.raises(ValueError, match=r"/clip.*4.1s.*up to 4s.*chunks"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Audio(model=str(whisper_dir), window=4.1, cache=False))
+        rf.Model(d_model=8, n_heads=2, clip=rf.Audio(model=str(whisper_dir), window=4.1, cache=False))
     whisper_out = audio.encode_clips(
         whisper_backbone.model,
         whisper_fe,
@@ -726,7 +725,7 @@ def test_offline_whisper_training_prediction_and_checkpoint_with_loader_worker(t
     def recording(**options):
         return rf.Audio(model=str(assets), store=str(tmp_path / "store"), **options)
 
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, clip=recording(embed=True), target=recording(predict=True))
+    model = rf.Model(d_model=8, n_heads=2, clip=recording(embed=True), target=recording(predict=True))
     data = pl.DataFrame({"clip": paths, "target": list(reversed(paths))})
     embedder = model.nodes["/clip"].embedder
     before = embedder.linear[0].weight.detach().clone()
@@ -904,7 +903,7 @@ def test_end_to_end_multiformat_relational_audio_pipeline(tmp_path, monkeypatch)
         escalated = rf.Boolean(predict=True)
         priority = rf.Enum("routine", "urgent", predict=True)
 
-    model = EscalationModel(d_model=32, n_layers=2, n_heads=4)
+    model = EscalationModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4)
     backbone = audio.CachedModel.get_model(str(encoder_dir)).model
     initial_backbone = {name: param.detach().clone() for name, param in backbone.named_parameters()}
 
@@ -1014,7 +1013,6 @@ def test_end_to_end_multiformat_relational_audio_pipeline(tmp_path, monkeypatch)
         yaml.safe_dump(
             {
                 "d_model": 16,
-                "n_layers": 1,
                 "n_heads": 2,
                 "fields": {
                     "voicemail": {

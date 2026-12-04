@@ -56,7 +56,6 @@ def distributed_lengths(rank, directory):
     torch.manual_seed(149)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             reduction=None,

@@ -34,7 +34,6 @@ def build_schema(
         options["threshold"] = threshold
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(length=2, tags=rf.Set(predict=predict, task=task, **options)),

@@ -341,7 +341,6 @@ def test_map_key_binding_is_exact():
 
 def test_root_and_branch_queries_feed_coalesce_from_arrow():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         query="payload",
         events=rf.Branch(
@@ -397,7 +396,6 @@ def test_root_and_branch_queries_feed_coalesce_from_arrow():
 
 def test_arrow_query_treats_mask_spelling_as_ordinary_content():
     schema = rf.Schema.from_tree(
-        n_layers=1,
         n_heads=2,
         amount=rf.Number(query="payload.amount"),
         d_model=8,

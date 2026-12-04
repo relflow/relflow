@@ -30,7 +30,7 @@ def test_defaults_and_round_trip_through_every_serializer(tmp_path):
         dedent(
             """
             d_model: 16
-            n_layers: 1
+            mixer: {type: transformer, n_layers: 1}
             n_heads: 2
             fields:
               history:

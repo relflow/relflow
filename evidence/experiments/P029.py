@@ -190,7 +190,7 @@ class PredictionModel(rf.Model):
 @experiment("P029", seed=3701)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=2, n_heads=4)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=2), n_heads=4)
     # Restart the training RNG independently of parameter initialization.
     lit.seed_everything(seed, workers=True)
     data = rf.SyntheticDataModule(

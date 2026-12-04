@@ -217,7 +217,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention=None, n_layers=2, reduction=rf.Mean())
+    items = Item(length=CAPACITY, attention=None, mixer=None, reduction=rf.Mean())
     item_count = rf.Number
     total = rf.Number(predict=True, objective="mse")
 
@@ -229,7 +229,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     train = list(random_records(rows=1024, seed=seed + 1))
     unseen = list(random_records(rows=512, seed=seed + 3, minimum=7, maximum=10))
     short = list(random_records(rows=256, seed=seed + 4, maximum=5))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: random_records(rows=1024, seed=seed + 1),
         validate=lambda: random_records(rows=256, seed=seed + 2),

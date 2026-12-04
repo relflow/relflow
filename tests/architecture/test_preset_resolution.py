@@ -31,7 +31,7 @@ def test_profiles_resolve_each_scope_at_every_depth(
     assert schema.d_model == width
     for address, branch in schema.branches.items():
         root = address == rf.Address()
-        assert branch.n_layers == (root_layers if root else branch_layers)
+        assert branch.mixer.n_layers == (root_layers if root else branch_layers)
         assert branch.n_heads == (heads if root else 4)
         assert branch.attention == "mha"
         assert branch.dropout == 0.0
@@ -55,13 +55,13 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
     schema = resolve(
         MEDIUM,
         d_model=64,
-        n_layers=1,
+        mixer=rf.Transformer(),
         n_heads=2,
         attention=None,
         dropout=None,
         reduction=reduction,
         items=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(),
             n_heads=4,
             attention=None,
             dropout=None,
@@ -74,13 +74,13 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
 
     for address in (rf.Address(), rf.Address("items")):
         branch = schema.branches[address]
-        assert branch.n_layers == 1
+        assert branch.mixer.n_layers == 1
         assert branch.attention is None
         assert branch.dropout is None
         assert branch.reduction == reduction
     assert schema.fields.n_heads == 2
     assert schema.branches[rf.Address("items")].n_heads == 4
-    assert schema.branches[rf.Address("implicit")].n_layers == 2
+    assert schema.branches[rf.Address("implicit")].mixer.n_layers == 2
     assert schema.branches[rf.Address("implicit")].n_heads == 4
     target = schema.requests[rf.Address("items", "target")]
     assert (target.n_heads, target.n_linear, target.dropout, target.decoder_position) == (4, 1, None, None)
@@ -237,6 +237,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         SMALL,
         d_model=1,
         attention=None,
+        mixer=None,
         reduction=rf.Mean(),
         input=rf.Number,
         target=rf.Number(predict=True, pooling="mean"),
@@ -248,6 +249,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         d_model=2,
         n_heads=2,
         attention=None,
+        mixer=None,
         reduction=rf.Attention(position=False),
         target=rf.Number(predict=True, n_heads=2),
     )
@@ -257,6 +259,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
             SMALL,
             d_model=2,
             attention=None,
+            mixer=None,
             reduction=rf.Mean(),
-            items=rf.Branch(length=2, attention=None, reduction=None, target=rf.Number(predict=True)),
+            items=rf.Branch(length=2, attention=None, mixer=None, reduction=None, target=rf.Number(predict=True)),
         )

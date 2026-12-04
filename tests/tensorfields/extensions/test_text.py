@@ -55,7 +55,6 @@ def build_schema(
         options["jitter"] = jitter
     return rf.Schema.from_tree(
         d_model=d_model,
-        n_layers=1,
         n_heads=n_heads,
         dropout=0.1,
         items=rf.Branch(

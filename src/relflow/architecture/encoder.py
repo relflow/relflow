@@ -18,7 +18,7 @@ from relflow.architecture.rows import RowStage, extents
 from relflow.architecture.views import crops, pairs
 from relflow.structs.enums import Direction, Token
 from relflow.structs.experiment import row_width
-from relflow.structs.mixer import Conv
+from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.packages import Parcel
 from relflow.structs.reduction import Attention, Mean
 from relflow.structs.tree import Address, Leaf, Node
@@ -266,24 +266,25 @@ class BranchEncoder(torch.nn.Module):
         attention = branch.attention
         self.causal = branch.direction is Direction.causal
         self.encoder: TransformerMixer | ConvMixer
-        if isinstance(branch.mixer, Conv):
-            self.encoder = ConvMixer(width=schema.d_model, n_blocks=branch.mixer.n_blocks, causal=self.causal)
-        elif attention is None or branch.mixer is None:
-            self.encoder = TransformerMixer(causal=self.causal)
-        else:
-            self.encoder = TransformerMixer(
-                [
-                    RotaryTransformerEncoderLayer(
-                        d_model=schema.d_model,
-                        nhead=branch.n_heads,
-                        n_kv_heads=attention.kv_heads(branch.n_heads),
-                        dropout=dropout,
-                        ffnx=branch.ffnx,
-                    )
-                    for _ in range(branch.n_layers)
-                ],
-                causal=self.causal,
-            )
+        match branch.mixer:
+            case Conv(n_blocks=n_blocks):
+                self.encoder = ConvMixer(width=schema.d_model, n_blocks=n_blocks, causal=self.causal)
+            case Transformer(n_layers=n_layers, attention=mode):
+                self.encoder = TransformerMixer(
+                    [
+                        RotaryTransformerEncoderLayer(
+                            d_model=schema.d_model,
+                            nhead=branch.n_heads,
+                            n_kv_heads=mode.kv_heads(branch.n_heads),
+                            dropout=dropout,
+                            ffnx=branch.ffnx,
+                        )
+                        for _ in range(n_layers)
+                    ],
+                    causal=self.causal,
+                )
+            case None:
+                self.encoder = TransformerMixer(causal=self.causal)
 
         # Twigs shape the branch but contribute no tokens.
         members = [child for child in branch.fields if not isinstance(child, Twig)]

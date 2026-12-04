@@ -182,7 +182,7 @@ class PredictionModel(rf.Model):
 
 
 def build() -> rf.Model:
-    model = PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    model = PredictionModel(d_model=32, n_heads=4, dropout=0.0)
     return model
 
 

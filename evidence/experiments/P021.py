@@ -199,7 +199,7 @@ def fit(*, identity: Literal["hash", "category"], seed: int, steps: int | None, 
         right_id = rf.Hash(n_hashes=4) if identity == "hash" else rf.Category(p_unavailable=0.0)
         equal = rf.Boolean(predict=True)
 
-    model = PredictionModel(d_model=48, n_layers=2, n_heads=4)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=2), n_heads=4)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=4096, seed=seed + 1, namespace="train"),
         validate=partial(records, rows=1024, seed=seed + 2, namespace="validate"),

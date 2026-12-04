@@ -13,6 +13,7 @@ from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
 from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata, Token
+from relflow.structs.mixer import MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -161,7 +162,6 @@ class Schema(Node):
         cls,
         *,
         d_model: int,
-        n_layers: int,
         n_heads: int,
         ffnx: int = 8,
         fields: Mapping[str, TreeFieldInput] | None = None,
@@ -170,6 +170,7 @@ class Schema(Node):
         embed: bool = False,
         attention: AttentionInput = AttentionMode.mha,
         cross: bool = False,
+        mixer: MixerConfig | None = Transformer(),
         reduction: ReductionConfig | None = Attention(),
         dropout: Rate | None = None,
         hide: HideInput = (),
@@ -189,7 +190,7 @@ class Schema(Node):
                 embed=embed,
                 attention=attention,
                 cross=cross,
-                n_layers=n_layers,
+                mixer=mixer,
                 n_heads=n_heads,
                 ffnx=ffnx,
                 reduction=reduction,
@@ -434,7 +435,7 @@ class Schema(Node):
             )
         for branch in self.branches.values():
             branch.post_bind_validate()
-            if branch.attention is not None and (
+            if (branch.attention is not None or isinstance(branch.mixer, Transformer)) and (
                 self.d_model % branch.n_heads != 0 or self.d_model // branch.n_heads < 2
             ):
                 raise ValueError(

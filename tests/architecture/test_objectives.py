@@ -23,9 +23,7 @@ def model(*, contrast: bool = False) -> rf.Model:
             second=rf.Boolean(predict=True, weight=0.5),
             x=rf.Number,
         )
-    return rf.Model(
-        d_model=8, n_layers=1, n_heads=2, dropout=0.0, first=rf.Boolean(predict=True, weight=3.0), history=history
-    )
+    return rf.Model(d_model=8, n_heads=2, dropout=0.0, first=rf.Boolean(predict=True, weight=3.0), history=history)
 
 
 def source() -> pl.DataFrame:

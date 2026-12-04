@@ -20,6 +20,7 @@ def build() -> rf.Model:
         d_model=8,
         batch_size=2,
         attention=None,
+        mixer=None,
         merchant_id=rf.Group(
             n_groups=3,
             task=rf.reconstruct(rate=0.1),

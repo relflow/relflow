@@ -254,17 +254,17 @@ class Link(rf.Branch):
 
 
 class Model(rf.Model):
-    source = Source(length=16, reduction=None, n_layers=2)
-    target = Target(length=2, reduction=None, n_layers=2)
+    source = Source(length=16, reduction=None, mixer=rf.Transformer(n_layers=2))
+    target = Target(length=2, reduction=None, mixer=rf.Transformer(n_layers=2))
 
 
 class LinkedModel(Model):
-    links = Link(length=16, reduction=None, n_layers=2)
+    links = Link(length=16, reduction=None, mixer=rf.Transformer(n_layers=2))
 
 
 def build(hops: int) -> rf.Model:
     model_type = LinkedModel if hops == 2 else Model
-    return model_type(preset=CONTROL.name, n_layers=2, n_heads=4, reduction=None)
+    return model_type(preset=CONTROL.name, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=None)
 
 
 def predict(model: rf.Model, rows: list[dict]) -> np.ndarray:

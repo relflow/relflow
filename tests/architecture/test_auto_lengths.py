@@ -30,7 +30,6 @@ def test_nested_automatic_context_is_independent_of_batchmates(reduction):
     torch.manual_seed(109)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         embed=True,
         reduction=reduction,
@@ -100,7 +99,6 @@ def test_dynamic_repeated_targets_share_queries_and_keep_optimizer_parameters():
     torch.manual_seed(113)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             reduction=None,
@@ -137,7 +135,6 @@ def test_repeated_targets_keep_coordinates_when_neighboring_axes_grow():
     torch.manual_seed(117)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             reduction=None,
@@ -163,7 +160,6 @@ def test_repeated_targets_keep_coordinates_when_neighboring_axes_grow():
 def test_empty_automatic_axes_support_backward_without_spurious_gradients(records):
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(reduction=None, amount=rf.Number, label=rf.Number(predict=True, embed=True)),
     )
@@ -185,7 +181,7 @@ def test_packed_and_dense_dynamic_positions_agree_with_nested_holes():
     torch.manual_seed(127)
     packed = rf.Model(
         d_model=8,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=2,
         embed=True,
         events=rf.Branch(reduction=None, amount=rf.Number, flag=rf.Boolean),
@@ -216,7 +212,6 @@ def test_packed_and_dense_dynamic_positions_agree_with_nested_holes():
 def test_finite_decoder_heritage_retains_original_flat_memory_positions():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         reduction=None,
         events=rf.Branch(
@@ -260,7 +255,6 @@ def test_three_dynamic_axes_preserve_ordered_scalar_and_repeated_predictions():
     torch.manual_seed(139)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         reduction=None,
         customers=rf.Branch(
@@ -304,7 +298,7 @@ def test_three_dynamic_axes_preserve_ordered_scalar_and_repeated_predictions():
 
 
 def test_encoded_models_pass_structural_geometry_to_custom_compute(monkeypatch):
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, amount=rf.Number, answer=rf.Number(predict=True)).eval()
+    model = rf.Model(d_model=8, n_heads=2, amount=rf.Number, answer=rf.Number(predict=True)).eval()
     encoder = model.nodes["/"].encoder
     pool = model.nodes["/answer"].decoder.pool
     encode, compute = encoder.compute, pool.compute
@@ -333,7 +327,6 @@ def test_encoded_models_pass_structural_geometry_to_custom_compute(monkeypatch):
 def test_custom_pool_compute_reports_incompatible_dynamic_queries(monkeypatch):
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(reduction=None, amount=rf.Number, target=rf.Number(predict=True)),
     ).eval()

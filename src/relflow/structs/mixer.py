@@ -6,20 +6,25 @@ from typing import Annotated, Literal, TypeAlias
 
 import pydantic
 
+from relflow.structs.enums import AttentionMode
 from relflow.structs.reduction import StrictPositiveInt
 
 __all__ = ["Conv", "MixerConfig", "Transformer"]
 
 
 class Transformer(pydantic.BaseModel):
-    """Mix the sequence tokens of a branch with rotary self-attention layers.
+    """Mix the sequence tokens of a branch with ``n_layers`` rotary self-attention layers.
 
-    This is the standard mixer and the default of ``Branch(mixer=...)``.
+    ``attention`` shares key and value heads across query heads: ``"mha"``
+    keeps one per query head, ``"gqa"`` one per pair and ``"mqa"`` a single
+    one. This is the standard mixer and the default of ``Branch(mixer=...)``.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", frozen=True)
 
     type: Literal["transformer"] = "transformer"
+    n_layers: StrictPositiveInt = 1
+    attention: AttentionMode = AttentionMode.mha
 
 
 class Conv(pydantic.BaseModel):

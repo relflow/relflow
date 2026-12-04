@@ -9,6 +9,7 @@ import pydantic
 
 from relflow.structs.enums import AttentionInput, AttentionMode
 from relflow.structs.experiment import Schema, TreeFieldInput, build
+from relflow.structs.mixer import MixerConfig
 from relflow.structs.reduction import ReductionConfig
 from relflow.structs.structure import OMITTED, Branch
 from relflow.structs.tasks import TaskInput
@@ -23,7 +24,7 @@ class BranchDefaults(pydantic.BaseModel):
 
     model_config = pydantic.ConfigDict(frozen=True, extra="forbid")
 
-    n_layers: Annotated[int, pydantic.Field(gt=0)]
+    mixer: MixerConfig | None
     n_heads: Annotated[int, pydantic.Field(gt=0, multiple_of=2)]
     ffnx: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 8
     attention: AttentionMode | None = AttentionMode.mha
@@ -87,7 +88,6 @@ def resolve(
     /,
     *,
     d_model: int = cast(int, OMITTED),
-    n_layers: int = cast(int, OMITTED),
     n_heads: int = cast(int, OMITTED),
     ffnx: int = cast(int, OMITTED),
     fields: Mapping[str, TreeFieldInput] | None = None,
@@ -96,6 +96,7 @@ def resolve(
     embed: bool = False,
     attention: AttentionInput = cast(AttentionInput, OMITTED),
     cross: bool = cast(bool, OMITTED),
+    mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
     reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
     dropout: Rate | None = cast(Rate | None, OMITTED),
     hide: HideInput = (),
@@ -108,11 +109,11 @@ def resolve(
     options["d_model"] = preset.d_model
     overrides = dict(
         d_model=d_model,
-        n_layers=n_layers,
         n_heads=n_heads,
         ffnx=ffnx,
         attention=attention,
         cross=cross,
+        mixer=mixer,
         reduction=reduction,
         dropout=dropout,
     )

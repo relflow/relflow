@@ -203,7 +203,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     if not all(flattened[index] == flattened[index + 1] for index in range(0, len(flattened), 2)):
         raise ValueError("regrouping pairs must contain identical flattened values")
 
-    model = PredictionModel(d_model=24, n_layers=1, n_heads=4, reduction=rf.Attention())
+    model = PredictionModel(d_model=24, n_heads=4, reduction=rf.Attention())
     data = rf.SyntheticDataModule(train=train, validate=validate, seed=seed)
     model.fit(
         data,

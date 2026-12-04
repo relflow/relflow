@@ -30,7 +30,6 @@ def model(*, index: bool = True, **options) -> rf.Model:
     children = {"at": rf.Index(granularity="hours")} if index else {}
     built = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(length=6, **children, amount=rf.Number, **options),
         score=rf.Number(predict=True),
@@ -52,7 +51,7 @@ def test_shifting_every_index_by_a_constant_changes_nothing():
     np.testing.assert_array_equal(scores(built, frame(HISTORIES)), scores(built, frame(shifted)))
 
 
-@pytest.mark.parametrize("options", [{}, {"n_layers": 2, "reduction": rf.Attention(n_outputs=2)}])
+@pytest.mark.parametrize("options", [{}, {"mixer": rf.Transformer(n_layers=2), "reduction": rf.Attention(n_outputs=2)}])
 def test_reordering_records_with_their_indexes_keeps_a_reduced_branch_unchanged(options):
     reordered = [list(reversed(history)) for history in HISTORIES]
 
@@ -93,7 +92,6 @@ def test_unreduced_indexed_branch_decodes_every_record_by_slot_and_ignores_index
     torch.manual_seed(5)
     built = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             length=6,
