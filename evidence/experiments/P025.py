@@ -234,7 +234,7 @@ class MemoryRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    memory = MemoryRecord(length=2 * PAIR_COUNT, mixer=rf.Transformer(n_layers=2), reduction=None)
+    memory = MemoryRecord(length=2 * PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
 
 
 def trial(seed: int, steps: int | None, accelerator: str) -> dict:

@@ -176,7 +176,7 @@ class Observation(rf.Branch):
 
 
 class Model(rf.Model):
-    observations = Observation(length=4, reduction=None)
+    observations = Observation(length=4, overflow="head", reduction=None)
     forecast_at = rf.Number
     answer = rf.Number(predict=True, objective="mse")
 

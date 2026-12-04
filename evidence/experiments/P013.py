@@ -210,7 +210,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, attention=None, mixer=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
     mean_contribution = rf.Number(predict=True, objective="mse")
     weighted_sum = rf.Number(predict=True, objective="mse")
 

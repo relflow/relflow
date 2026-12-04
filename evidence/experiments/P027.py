@@ -285,7 +285,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=12, mixer=rf.Transformer(n_layers=2), reduction=None)
+    items = Item(length=12, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
     answer = rf.Number(predict=True, objective="mse")
     operation = rf.Category(p_unavailable=0.0)
     selected_group = rf.Category(p_unavailable=0.0)

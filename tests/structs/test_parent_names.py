@@ -78,7 +78,7 @@ def test_extend_binds_reserved_names_and_keeps_rejected_mutations_atomic():
 def test_construction_policy_names_remain_available_as_children(constructor):
     model = constructor(
         d_model=8,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         defaults=rf.Number,
         fields={"preset": rf.Number},

@@ -226,7 +226,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention=None, mixer=None, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
 
 

@@ -84,7 +84,11 @@ from reporting import experiment, report
 class Model(rf.Model):
     reference = rf.Number
     replicates = rf.Branch(
-        length=4, predict=True, doubled=rf.Number(objective="mse"), inverted=rf.Number(objective="mse", ablate=0.5)
+        length=4,
+        overflow="head",
+        predict=True,
+        doubled=rf.Number(objective="mse"),
+        inverted=rf.Number(objective="mse", ablate=0.5),
     )
 
 

@@ -96,7 +96,12 @@ def test_construction_keeps_jacobian_as_runtime_policy(tmp_path, entry, policy):
 @pytest.mark.parametrize("preset", ["small", "medium"])
 def test_preset_factories_forward_jacobian_without_persisting_it(preset, policy):
     candidate = rf.Model(
-        preset=preset, d_model=8, mixer=rf.Transformer(), n_heads=2, jacobian=policy, first=rf.Boolean(predict=True)
+        preset=preset,
+        d_model=8,
+        mixer=rf.Transformer(n_layers=1),
+        n_heads=2,
+        jacobian=policy,
+        first=rf.Boolean(predict=True),
     )
 
     assert candidate.jacobian is policy

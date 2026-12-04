@@ -56,7 +56,7 @@ def test_branch_binding_preserves_explicit_defaults_and_none(option, value):
 
 def test_binding_nested_definitions_preserves_leaf_intent_and_original_parents():
     leaf = rf.Number(pooling="query", n_heads=4, ffnx=8, n_linear=1, dropout=None, decoder_position=None)
-    inner = rf.Branch(mixer=rf.Transformer(), value=leaf)
+    inner = rf.Branch(mixer=rf.Transformer(n_layers=1), value=leaf)
     outer = rf.Branch(length=3, entries=inner, category=rf.Category)
     original = outer.model_dump(mode="python")
     left = bind_tree_field("left", outer)
@@ -123,5 +123,5 @@ def test_binding_revalidates_corrupted_reusable_definitions(constructor, kind):
     setattr(definition, option, 0)
 
     with pytest.raises(ValueError, match=option):
-        constructor(d_model=8, mixer=rf.Transformer(), n_heads=2, value=definition)
+        constructor(d_model=8, mixer=rf.Transformer(n_layers=1), n_heads=2, value=definition)
     assert getattr(definition, option) == 0

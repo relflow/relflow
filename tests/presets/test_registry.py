@@ -20,7 +20,7 @@ def profile() -> presets.Preset:
         revision=3,
         d_model=16,
         root=presets.BranchDefaults(mixer=rf.Transformer(n_layers=2), n_heads=2, reduction=rf.Attention(n_outputs=2)),
-        branch=presets.BranchDefaults(mixer=rf.Transformer(), n_heads=4, reduction=rf.Attention(n_outputs=2)),
+        branch=presets.BranchDefaults(mixer=rf.Transformer(n_layers=1), n_heads=4, reduction=rf.Attention(n_outputs=2)),
         leaf=presets.LeafDefaults(n_heads=4),
     )
 
@@ -35,7 +35,7 @@ def test_custom_registration_preserves_subclass_and_node_overrides():
     assert registered == selected
     model = MerchantModel(
         preset=selected.name,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         attention=None,
         reduction=None,
         batch_size=3,
@@ -152,5 +152,5 @@ def test_readable_names_select_the_existing_bundled_policies(name, selected):
 def test_none_preset_keeps_explicit_architecture_construction():
     with pytest.raises(TypeError, match="d_model, n_heads"):
         rf.Model(preset=None, value=rf.Number)
-    model = rf.Model(preset=None, d_model=8, mixer=rf.Transformer(), n_heads=2, value=rf.Number)
+    model = rf.Model(preset=None, d_model=8, mixer=rf.Transformer(n_layers=1), n_heads=2, value=rf.Number)
     assert model.preset is None

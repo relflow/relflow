@@ -217,7 +217,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, mixer=None, attention=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", mixer=None, attention=None, reduction=rf.Mean())
     covariance = rf.Number(predict=True, objective="mse")
 
 

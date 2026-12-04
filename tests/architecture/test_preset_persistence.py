@@ -13,7 +13,7 @@ def configured() -> rf.Model:
     return rf.Model(
         preset="small",
         d_model=16,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         amount=rf.Number,
         events=rf.Branch(length=2, amount=rf.Number),

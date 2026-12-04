@@ -15,7 +15,7 @@ from relflow.architecture.pool import CrossAttentionBlock, LearnedQueryCrossAtte
 def configured(*, preset: str | None = None, ffnx: int = 8) -> rf.Model:
     options = dict(
         d_model=8,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         ffnx=ffnx,
         batch_size=2,
@@ -26,7 +26,7 @@ def configured(*, preset: str | None = None, ffnx: int = 8) -> rf.Model:
         offset=rf.Number,
         events=rf.Branch(
             length=2,
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=2,
             ffnx=3,
             dropout=0.0,

@@ -126,8 +126,8 @@ model = rf.Model(
 - `Branch.length` defaults to `None`: collection width follows the largest
   retained collection in each batch, without changing the schema or parameters.
   A positive integer sets a hard limit; omitted overflow then defaults to
-  `"head"`. Use `length=N, overflow="tail"` for recency-ordered histories or
-  `overflow="error"` to reject excess rows. With a finite cap,
+  `"tail"`, which keeps the most recent rows. Use `overflow="head"` to keep the
+  first rows or `overflow="error"` to reject excess rows. With a finite cap,
   `overflow="random"` draws a uniformly selected contiguous window during
   training and retains the tail during validation, test, and prediction.
   Whole records, their fields, and nested children stay aligned. The source
@@ -167,7 +167,8 @@ model = rf.Model(
 - `embed=True` emits an embedding in prediction output. It does not make the field a supervised target.
 - `ffnx` is a positive integer feed-forward multiplier, defaulting to `8` on
   each node. The model root, child branches, and tensorfield decoders configure
-  it independently. Hidden neural activations use tanh GELU and normalization
+  it independently. Without a preset, a branch or leaf that leaves `n_heads`
+  unset takes its parent's; a preset sets `n_heads` for every node it binds. Hidden neural activations use tanh GELU and normalization
   uses RMSNorm; these have no configuration knobs.
 - Node `dropout` retains live-token encoder packing and selected-target decoding
   for compatible modules. Attention and feed-forward dropout keep their declared
@@ -202,15 +203,20 @@ model = rf.Model(
 - `Branch(tokens=, mixer=, direction=)` choose the sequence of a child branch:
   `tokens="cells"` (default) keeps a token per row-field cell and `"rows"` one
   per row; `mixer=rf.Transformer(n_layers=1, attention="mha")` (default),
-  `rf.Conv(n_blocks=6)`, which needs `"rows"` and reads row order, not `Index`,
-  or `None`, which leaves the tokens unmixed; `direction="bidirectional"`
+  `rf.Conv()`, which needs `"rows"` and reads row order, not `Index`, or
+  `None`, which leaves the tokens unmixed; `direction="bidirectional"`
   (default) or `"causal"`, which needs `"rows"` and rejects a target in a child
   branch below it; the root rejects `direction`. `rf.Token` and `rf.Direction`
-  name the same values. `attention=` on a `Branch` or `Model` sets only the
+  name the same values. Conv, a causal direction and `rf.contrast` imply
+  `tokens="rows"` when tokens are left unset; explicit `"cells"` raises. An
+  unset `rf.Conv(n_blocks=...)` takes the fewest blocks whose receptive field
+  `1 + 4 * (2**n_blocks - 1)` covers the branch capacity (six when unbounded).
+  Under a preset, an explicit `rf.Transformer(...)` takes the preset mixer's
+  options it leaves unset. `attention=` on a `Branch` or `Model` sets only the
   attention between the fields of one row, and `None` disables it; sequence
   depth and head sharing belong to `rf.Transformer`. `Model(mixer=...)` sets
   the root mixer. `Branch.chronological(length=...)` is a plain `Branch` with
-  row tokens, Conv, causal and `overflow="tail"`; whole-series targets need
+  row tokens, Conv and causal rows; whole-series targets need
   bidirectional. A row-token branch with `reduction=None` and `embed=True`
   writes one representation per row.
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
@@ -219,8 +225,9 @@ model = rf.Model(
   prediction the future rows are the trailing rows with null targets (every row
   when none is observed), at most `horizon`, with `known` and `Index` values;
   too many raise and none forecast nothing.
-- `task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` needs
-  `tokens="rows"` and hides and answers no field. Training, validation and test
+- `task=rf.contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)` implies
+  `tokens="rows"` and hides and answers no field. An unset width takes the
+  widest two crops that fit in the branch capacity, at most 128 rows. Training, validation and test
   score it; prediction does not. The two crops share at least
   `ceil(overlap * width)` rows; their draws derive from the seed, stratum, batch
   ordinal and, in training, the epoch, so validation crops repeat every epoch.

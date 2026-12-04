@@ -194,8 +194,12 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
             value = rf.Number(predict=True, objective="mse")
 
         class PredictionModel(rf.Model):
-            source = SourceRecord(length=PAIR_COUNT, mixer=rf.Transformer(n_layers=2), reduction=reduction)
-            target = TargetRecord(length=PAIR_COUNT, mixer=rf.Transformer(n_layers=2), reduction=reduction)
+            source = SourceRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
+            target = TargetRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
 
         model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=reduction)
         data = rf.SyntheticDataModule(

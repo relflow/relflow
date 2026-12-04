@@ -192,7 +192,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
+    items = Item(length=ITEMS, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
     variance = rf.Number(predict=True, objective="mse")
 
 

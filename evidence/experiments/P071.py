@@ -211,7 +211,7 @@ class Item(rf.Branch):
 class Model(rf.Model):
     selected_group = rf.Enum(values=GROUPS, p_unavailable=0.0)
     operation = rf.Enum(values=OPERATIONS, p_unavailable=0.0)
-    items = Item(length=6, reduction=None)
+    items = Item(length=6, overflow="head", reduction=None)
     answer = rf.Number(predict=True, objective="mse")
 
 

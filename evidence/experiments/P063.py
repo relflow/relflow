@@ -162,7 +162,7 @@ def records(*, rows: int, seed: int) -> Iterator[dict]:
 
 class PredictionModel(rf.Model):
     x = rf.Number
-    labels = rf.Set(p_unavailable=1.0, predict=True)
+    labels = rf.Set(p_unavailable=1.0, predict=True, n_heads=4)
 
 
 def build(size: int) -> rf.Model:

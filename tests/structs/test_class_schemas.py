@@ -40,11 +40,11 @@ def test_class_declarations_build_the_same_schema_as_constructor_fields():
 
 @pytest.mark.parametrize("profile", ["small", "medium"])
 def test_preset_factories_resolve_declared_children(profile):
-    model = FraudDetector(preset=profile, d_model=16, mixer=rf.Transformer(), n_heads=2)
+    model = FraudDetector(preset=profile, d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
     ordinary = rf.Model(
         preset=profile,
         d_model=16,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         account=rf.Hash,
         transactions=rf.Branch(length=4, overflow="tail", amount=rf.Number, merchant=rf.Category(topk=[2, 3])),
@@ -108,7 +108,7 @@ def test_inheritance_replaces_whole_children_and_keeps_declaration_order():
             return "international"
 
     branch = InternationalTransaction(length=8)
-    model = InternationalFraud(preset="small", d_model=16, mixer=rf.Transformer(), n_heads=2)
+    model = InternationalFraud(preset="small", d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
 
     assert [field.name for field in branch.fields] == ["amount", "merchant", "country"]
     assert branch.fields[1].type == "hash"
@@ -117,7 +117,7 @@ def test_inheritance_replaces_whole_children_and_keeps_declaration_order():
     assert model.schema.branches["/transactions"].length == 2
     assert Transaction(length=1).fields[1].type == "category"
     assert (
-        FraudDetector(preset="small", d_model=16, mixer=rf.Transformer(), n_heads=2)
+        FraudDetector(preset="small", d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
         .schema.branches["/transactions"]
         .length
         == 4

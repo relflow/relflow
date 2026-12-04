@@ -190,17 +190,17 @@ class OrdinalEvent(rf.Branch):
 
 
 class IndexedModel(rf.Model):
-    events = IndexedEvent(length=8)
+    events = IndexedEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 
 class PreparedModel(rf.Model):
-    events = PreparedEvent(length=8)
+    events = PreparedEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 
 class OrdinalModel(rf.Model):
-    events = OrdinalEvent(length=8)
+    events = OrdinalEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 

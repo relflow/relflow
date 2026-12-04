@@ -38,10 +38,11 @@ configures the branch only; the children come from the class.
 | `tokens` | `"cells"` | `"rows"` |
 | `mixer` | `rf.Transformer()` | `rf.Conv()` |
 | `direction` | `"bidirectional"` | `"causal"` |
-| `overflow` | `"head"` when `length` is set | `"tail"` when `length` is set: keep the latest rows |
 
-An explicit argument replaces its default. `length` caps rows, not parameters.
-With `length=None` the branch keeps every row; bound untrusted input separately.
+An explicit argument replaces its default. `length` caps rows, not parameters;
+like every bounded branch, it keeps the most recent rows unless `overflow` says
+otherwise. With `length=None` the branch keeps every row; bound untrusted input
+separately.
 
 ## Tokens, mixer, and direction
 
@@ -53,7 +54,7 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 | `tokens` | `"cells"` | One token per leaf of every row. |
 | `tokens` | `"rows"` | One token per row. A learned query pools the leaves of the row. |
 | `mixer` | `rf.Transformer(n_layers=1, attention="mha")` | `n_layers` rotary self-attention layers. `attention="gqa"` or `"mqa"` shares key and value heads. |
-| `mixer` | `rf.Conv(n_blocks=6)` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows: 253 at the default. |
+| `mixer` | `rf.Conv()` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows. Unset, `n_blocks` is the fewest blocks that see the whole branch: 7 for 336 rows, 6 when unbounded. |
 | `mixer` | `None` | No mixing: each token keeps only its own row. |
 | `direction` | `"bidirectional"` | Every token sees every row. |
 | `direction` | `"causal"` | A row token sees the rows at or before its own. Needs `tokens="rows"`. |
@@ -76,9 +77,10 @@ class Station(rf.Model):
 For 336 rows and 7 channels, cell tokens give the sequence mixer 2352 tokens
 and row tokens give 336. Attention cost grows with the square of that width.
 
-- `rf.Conv()` requires `tokens="rows"`. `Conv` pads only the past when the
-  direction is causal.
-- `direction="causal"` requires `tokens="rows"`. A target in a
+- `rf.Conv()`, `direction="causal"` and `rf.contrast()` imply `tokens="rows"`
+  when `tokens` is unset, and reject an explicit `tokens="cells"`.
+- `Conv` pads only the past when the direction is causal.
+- With `direction="causal"`, a target in a
   child branch below a causal branch is rejected, because its decoder reads
   every row; put the target on the causal branch or use the bidirectional
   direction.
@@ -193,8 +195,9 @@ carry `inferred: true`.
 
 ## Contrast
 
-`task=rf.contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)` adds an
-objective that needs no labels. It requires `tokens="rows"`.
+`task=rf.contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)` adds an
+objective that needs no labels and implies `tokens="rows"`. An unset `width`
+takes the widest two crops that fit in the branch, at most 128 rows.
 
 ```python
 class Station(rf.Model):

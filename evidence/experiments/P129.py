@@ -104,6 +104,7 @@ class Sample(rf.Branch):
 class Model(rf.Model):
     series = Sample(
         length=8,
+        overflow="head",
         reduction=None,
         hide="redacted",
         ignore="reference",

@@ -259,8 +259,8 @@ class RightRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    left = LeftRecord(length=MAX_LENGTH, mixer=rf.Transformer(), reduction=None)
-    right = RightRecord(length=MAX_LENGTH, mixer=rf.Transformer(), reduction=None)
+    left = LeftRecord(length=MAX_LENGTH, overflow="head", mixer=rf.Transformer(n_layers=1), reduction=None)
+    right = RightRecord(length=MAX_LENGTH, overflow="head", mixer=rf.Transformer(n_layers=1), reduction=None)
     has_overlap = rf.Boolean(predict=True)
 
 

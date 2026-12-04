@@ -98,7 +98,7 @@ def redact(frame: pl.DataFrame) -> pl.DataFrame:
 
 
 class Model(rf.Model):
-    events = rf.Branch(length=10, marker=rf.Boolean)
+    events = rf.Branch(length=10, overflow="head", marker=rf.Boolean)
     separated = rf.Boolean(predict=True)
 
 

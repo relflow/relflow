@@ -3,6 +3,7 @@
 import hashlib
 import math
 from dataclasses import dataclass
+from typing import cast
 
 import torch
 
@@ -81,12 +82,14 @@ def crops(
     rows, size, _ = tokens.shape
     device = tokens.device
     length = (present * torch.arange(1, size + 1, device=device)).amax(dim=1)
-    gap = task.width - math.ceil(task.overlap * task.width)
-    room = (length - task.width - gap).clamp_min(0) + 1
+    # Branch validation resolves an unset width from the branch capacity.
+    width = cast(int, task.width)
+    gap = width - math.ceil(task.overlap * width)
+    room = (length - width - gap).clamp_min(0) + 1
     first = (torch.rand(rows, generator=generator, device=device) * room).long().clamp_max(size - 1)
-    shift = (length - task.width).clamp_min(0).clamp_max(gap)
+    shift = (length - width).clamp_min(0).clamp_max(gap)
     starts = torch.cat((first, first + shift)).unsqueeze(1)
-    index = starts + torch.arange(task.width, device=device)
+    index = starts + torch.arange(width, device=device)
     inside = index < size
     index = index.clamp_max(size - 1)
 

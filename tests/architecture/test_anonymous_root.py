@@ -43,7 +43,7 @@ def test_root_and_reserved_child_names_have_distinct_absolute_addresses():
 @pytest.mark.parametrize("constructor", [rf.Model, rf.Schema.from_tree])
 def test_root_name_is_not_a_constructor_option(constructor):
     with pytest.raises(TypeError, match="tree field 'name'.*got str"):
-        constructor(d_model=8, mixer=rf.Transformer(), n_heads=2, name="record", amount=rf.Number)
+        constructor(d_model=8, mixer=rf.Transformer(n_layers=1), n_heads=2, name="record", amount=rf.Number)
 
 
 def test_schema_serializes_only_child_names():

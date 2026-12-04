@@ -310,7 +310,7 @@ def build() -> rf.Model:
         terminal = rf.Enum(values=TERMINALS, p_unavailable=0.0)
 
     class Model(rf.Model):
-        transactions = Transaction(length=CAPACITY, attention=None, mixer=None, reduction=rf.Mean())
+        transactions = Transaction(length=CAPACITY, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
 
     model = Model(preset=CONTROL.name, embed=True)
     return model

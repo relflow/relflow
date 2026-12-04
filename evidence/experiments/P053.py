@@ -217,7 +217,7 @@ class View(rf.Branch):
 
 
 class Model(rf.Model):
-    views = View(length=2)
+    views = View(length=2, overflow="head")
     target = rf.Number(predict=True, objective="mse")
 
 

@@ -20,8 +20,8 @@ def historical():
     return rf.presets.Preset(
         name="xs",
         d_model=64,
-        root=rf.presets.BranchDefaults(mixer=rf.Transformer(), n_heads=2, reduction=rf.Attention()),
-        branch=rf.presets.BranchDefaults(mixer=rf.Transformer(), n_heads=2, reduction=rf.Attention()),
+        root=rf.presets.BranchDefaults(mixer=rf.Transformer(n_layers=1), n_heads=2, reduction=rf.Attention()),
+        branch=rf.presets.BranchDefaults(mixer=rf.Transformer(n_layers=1), n_heads=2, reduction=rf.Attention()),
         leaf=rf.presets.LeafDefaults(n_heads=2),
     )
 

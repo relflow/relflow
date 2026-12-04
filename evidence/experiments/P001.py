@@ -202,7 +202,13 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention="mha", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
+    items = Item(
+        length=CAPACITY,
+        overflow="head",
+        attention="mha",
+        mixer=rf.Transformer(n_layers=2),
+        reduction=rf.Attention(n_layers=2),
+    )
     total = rf.Number(predict=True, objective="mse")
 
 

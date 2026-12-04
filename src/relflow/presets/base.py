@@ -9,7 +9,7 @@ import pydantic
 
 from relflow.structs.enums import AttentionInput, AttentionMode
 from relflow.structs.experiment import Schema, TreeFieldInput, build
-from relflow.structs.mixer import MixerConfig
+from relflow.structs.mixer import MixerConfig, merge
 from relflow.structs.reduction import ReductionConfig
 from relflow.structs.structure import OMITTED, Branch
 from relflow.structs.tasks import TaskInput
@@ -118,6 +118,8 @@ def resolve(
         dropout=dropout,
     )
     options.update({name: value for name, value in overrides.items() if value is not OMITTED})
+    if mixer is not OMITTED:
+        options["mixer"] = merge(mixer, preset.root.mixer)
     width = options.pop("d_model")
     options.update(
         query=query,

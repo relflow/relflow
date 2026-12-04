@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, cast
@@ -13,7 +13,7 @@ from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
 from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata, Token
-from relflow.structs.mixer import MixerConfig, Transformer
+from relflow.structs.mixer import MixerConfig, Transformer, merge
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -95,9 +95,10 @@ def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | No
     payload = value.model_dump(mode="python", round_trip=True, exclude=excluded)
     payload["name"] = name
     if defaults is not None:
-        payload.update(
-            {option: default for option, default in defaults(value).items() if option not in value.model_fields_set}
-        )
+        preset = defaults(value)
+        payload.update({option: default for option, default in preset.items() if option not in value.model_fields_set})
+        if isinstance(value, Branch) and "mixer" in value.model_fields_set:
+            payload["mixer"] = merge(value.mixer, preset.get("mixer"))
     if isinstance(value, Branch):
         payload["fields"] = [bind_tree_field(cast(str, child.name), child, defaults=defaults) for child in value.fields]
     if isinstance(value, Branch) and getattr(type(value), "__relflow_fields__", {}):
@@ -110,6 +111,21 @@ def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | No
     if defaults is None:
         object.__setattr__(bound, "__pydantic_fields_set__", value.model_fields_set | {"name"})
     return bound
+
+
+def inherit(fields: Iterable[SchemaField], heads: int) -> None:
+    """Give every bound node that leaves ``n_heads`` unset the heads of its parent, recursively.
+
+    A preset sets ``n_heads`` on every node it binds, so inheritance applies only to nodes bound without one.
+    """
+    for field in fields:
+        if isinstance(field, Twig):
+            continue
+        if "n_heads" not in field.model_fields_set:
+            field.n_heads = heads
+            field.model_fields_set.discard("n_heads")
+        if isinstance(field, Branch):
+            inherit(field.fields, field.n_heads)
 
 
 def bind_fields(
@@ -653,6 +669,7 @@ class Schema(Node):
             raise ValueError(f"duplicate field name(s): {duplicate_names}")
 
         original_fields = list(parent.fields)
+        inherit(fields, parent.n_heads)
         try:
             parent.fields.extend(fields)
             for field in fields:
@@ -822,4 +839,5 @@ def build(
     if not bound:
         raise ValueError("from_tree requires at least one field")
     root = Branch.model_validate({**options, "length": 1, "overflow": Overflow.error, "fields": bound})
+    inherit(root.fields, root.n_heads)
     return schema(d_model=d_model, fields=root)

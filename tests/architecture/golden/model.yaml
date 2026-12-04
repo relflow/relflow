@@ -2,35 +2,41 @@ d_model: 8
 n_heads: 2
 embed: true
 fields:
-  amount: {type: number}
-  merchant: {type: category}
-  label: {type: category, predict: true}
+  amount: {type: number, n_heads: 4}
+  merchant: {type: category, n_heads: 4}
+  label: {type: category, predict: true, n_heads: 4}
   events:
     type: branch
     length: 4
     overflow: tail
+    n_heads: 4
     attention: gqa
     mixer: {type: transformer, attention: gqa}
     embed: true
     fields:
-      kind: {type: category}
-      value: {type: number, predict: true}
+      kind: {type: category, n_heads: 4}
+      value: {type: number, predict: true, n_heads: 4}
       lines:
         type: branch
         length: 3
+        overflow: head
+        n_heads: 4
         reduction: {type: mean}
         fields:
-          sku: {type: category}
-          quantity: {type: number}
+          sku: {type: category, n_heads: 4}
+          quantity: {type: number, n_heads: 4}
   history:
     type: branch
+    n_heads: 4
     reduction: null
     fields:
-      price: {type: number}
+      price: {type: number, n_heads: 4}
   notes:
     type: branch
     length: 2
+    overflow: head
+    n_heads: 4
     attention: null
     mixer: null
     fields:
-      score: {type: number}
+      score: {type: number, n_heads: 4}

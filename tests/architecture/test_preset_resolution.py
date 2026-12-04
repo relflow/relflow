@@ -55,13 +55,13 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
     schema = resolve(
         MEDIUM,
         d_model=64,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         attention=None,
         dropout=None,
         reduction=reduction,
         items=rf.Branch(
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
             attention=None,
             dropout=None,

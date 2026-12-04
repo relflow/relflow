@@ -171,7 +171,9 @@ class Transaction(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    transactions = Transaction(length=6, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
+    transactions = Transaction(
+        length=6, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2)
+    )
     global_total = rf.Number(predict=True, objective="mse")
 
 

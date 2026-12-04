@@ -231,7 +231,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=8, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
+    items = Item(length=8, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
     answer = rf.Number(predict=True, objective="mse")
     operation = rf.Category(p_unavailable=0.0)
 

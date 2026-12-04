@@ -167,7 +167,7 @@ class RestrictedModel(rf.Model):
 
 def build(*, restricted: bool = False) -> rf.Model:
     model_type = RestrictedModel if restricted else Model
-    return model_type(d_model=32, mixer=rf.Transformer(), n_heads=4, dropout=0.0)
+    return model_type(d_model=32, mixer=rf.Transformer(n_layers=1), n_heads=4, dropout=0.0)
 
 
 def prediction(model: rf.Model, rows: list[dict], *, include_b: bool = True, corrupt: bool = False) -> np.ndarray:

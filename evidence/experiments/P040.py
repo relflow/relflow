@@ -184,11 +184,11 @@ class Transaction(rf.Branch):
 
 
 class Session(rf.Branch):
-    transactions = Transaction(length=4, reduction=rf.Attention())
+    transactions = Transaction(length=4, overflow="head", reduction=rf.Attention())
 
 
 class PredictionModel(rf.Model):
-    sessions = Session(length=3, reduction=rf.Attention())
+    sessions = Session(length=3, overflow="head", reduction=rf.Attention())
     largest_session_total = rf.Number(predict=True, objective="mse")
 
 

@@ -95,19 +95,19 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=4,
         attention=None,
         reduction=None,
         dropout=None,
         events=rf.Branch(
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
             dropout=None,
             attention=None,
             reduction=None,
             items=rf.Branch(
-                mixer=rf.Transformer(),
+                mixer=rf.Transformer(n_layers=1),
                 n_heads=4,
                 attention="mha",
                 reduction=rf.Attention(),
@@ -153,12 +153,12 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         attention="mqa",
         dropout=0.1,
         events=rf.Branch(
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
             dropout=0.2,
             items=rf.Branch(value=rf.Number),
@@ -247,7 +247,7 @@ def test_ordinary_constructor_preserves_required_dimensions_and_no_policy():
 
     assert model.preset is None
     assert restored.preset is None
-    assert model.schema.requests["/value"].n_heads == 4
+    assert model.schema.requests["/value"].n_heads == 2
     assert model.schema.requests["/value"].dropout is None
 
 
@@ -294,3 +294,16 @@ def test_small_predicts_nested_targets_without_padding_and_separate_root_embeddi
     assert pa.types.is_large_list(events.type)
     assert events.offsets.to_pylist() == [0, 1, 3]
     assert events.values.field("answer").field("inferred").to_pylist() == [True, True, True]
+
+
+def test_an_explicit_transformer_keeps_the_preset_options_it_leaves_unset():
+    model = rf.Model(
+        preset="medium",
+        mixer=rf.Transformer(attention="gqa"),
+        events=rf.Branch(length=4, mixer=rf.Transformer(attention="mqa"), value=rf.Number),
+        shallow=rf.Branch(length=4, mixer=rf.Transformer(n_layers=1), value=rf.Number),
+        label=rf.Category(predict=True),
+    )
+    assert model.schema.fields.mixer == rf.Transformer(n_layers=2, attention="gqa")
+    assert model.schema.branches["/events"].mixer == rf.Transformer(n_layers=2, attention="mqa")
+    assert model.schema.branches["/shallow"].mixer == rf.Transformer(n_layers=1)

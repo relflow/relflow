@@ -170,7 +170,8 @@ def test_ordinary_branch_state_dict_keys_are_unchanged():
 def test_row_tokens_and_conv_add_only_their_own_state():
     keys = rf.Model(d_model=8, n_heads=2, ett=rf.Branch.chronological(length=3, x=rf.Number, y=rf.Number)).state_dict()
     assert any(key.startswith("nodes./ett.encoder.rows.") for key in keys)
-    assert any(key.startswith("nodes./ett.encoder.encoder.blocks.5.") for key in keys)
+    assert any(key.startswith("nodes./ett.encoder.encoder.blocks.0.") for key in keys)
+    assert not any(key.startswith("nodes./ett.encoder.encoder.blocks.1.") for key in keys)
     assert not any(key.startswith("nodes./ett.encoder.encoder.0.") for key in keys)
 
 

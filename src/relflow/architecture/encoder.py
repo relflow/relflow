@@ -268,7 +268,8 @@ class BranchEncoder(torch.nn.Module):
         self.encoder: TransformerMixer | ConvMixer
         match branch.mixer:
             case Conv(n_blocks=n_blocks):
-                self.encoder = ConvMixer(width=schema.d_model, n_blocks=n_blocks, causal=self.causal)
+                # Branch validation resolves an unset depth from the branch capacity.
+                self.encoder = ConvMixer(width=schema.d_model, n_blocks=cast(int, n_blocks), causal=self.causal)
             case Transformer(n_layers=n_layers, attention=mode):
                 self.encoder = TransformerMixer(
                     [

@@ -97,7 +97,7 @@ class Reading(rf.Branch):
 
 class Model(rf.Model):
     offset = rf.Number
-    history = Reading(length=4, ablate=0.5)
+    history = Reading(length=4, overflow="head", ablate=0.5)
     total = rf.Number(predict=True, objective="mse")
 
 

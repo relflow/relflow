@@ -254,12 +254,12 @@ class Link(rf.Branch):
 
 
 class Model(rf.Model):
-    source = Source(length=16, reduction=None, mixer=rf.Transformer(n_layers=2))
-    target = Target(length=2, reduction=None, mixer=rf.Transformer(n_layers=2))
+    source = Source(length=16, overflow="head", reduction=None, mixer=rf.Transformer(n_layers=2))
+    target = Target(length=2, overflow="head", reduction=None, mixer=rf.Transformer(n_layers=2))
 
 
 class LinkedModel(Model):
-    links = Link(length=16, reduction=None, mixer=rf.Transformer(n_layers=2))
+    links = Link(length=16, overflow="head", reduction=None, mixer=rf.Transformer(n_layers=2))
 
 
 def build(hops: int) -> rf.Model:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import singledispatch
@@ -405,10 +406,16 @@ class Contrast(Task):
     """Learn the rows of a step branch by contrasting two crops of each history during training."""
 
     kind: Literal["contrast"] = "contrast"
-    width: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 128
+    width: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] | None = None
     overlap: Annotated[float, pydantic.Field(gt=0.0, lt=1.0)] = 0.5
     mask: Annotated[float, pydantic.Field(ge=0.0, lt=1.0)] = 0.5
     weight: Annotated[float, pydantic.Field(gt=0.0)] = 1.0
+
+    def fitting(self, rows: int | None) -> int:
+        """Return the widest crop whose two windows fit in ``rows`` rows at this overlap, at most 128 rows."""
+        if rows is None:
+            return 128
+        return max(1, min(128, math.floor(rows / (2 - self.overlap))))
 
     @override
     def validate_placement(self, *, site: Literal["root", "branch", "leaf"], address: str | None) -> None:
@@ -441,7 +448,7 @@ def contrast_rows(task: Contrast) -> None:
     return None
 
 
-def contrast(*, width: int = 128, overlap: float = 0.5, mask: float = 0.5, weight: float = 1.0) -> Contrast:
+def contrast(*, width: int | None = None, overlap: float = 0.5, mask: float = 0.5, weight: float = 1.0) -> Contrast:
     """Create a task that contrasts two crops of the history of a step branch.
 
     Training encodes two windows of ``width`` rows of every record through the branch sequence mixer, pulls the
@@ -450,7 +457,8 @@ def contrast(*, width: int = 128, overlap: float = 0.5, mask: float = 0.5, weigh
     with data. Records are compared only within the batch of each device.
 
     Args:
-        width: Rows in each crop.
+        width: Rows in each crop. ``None`` takes the widest two crops that fit in the capacity of the branch at
+            this overlap, at most 128 rows.
         overlap: Fraction of the width the two crops share at least, strictly between 0 and 1.
         mask: Probability that a row is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
             hidden rows, so matching rows cannot be found by comparing raw inputs.

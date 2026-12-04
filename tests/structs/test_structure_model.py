@@ -63,7 +63,7 @@ def test_schema_derives_branches_requests_and_shapes():
     assert structure.branches["/"].length == 1
     assert structure.branches["/"].overflow == Overflow.error
     assert structure.shapes["/branch/category_leaf"] == (1, 4)
-    assert structure.overflows("/branch/category_leaf") == (Overflow.error, Overflow.error, Overflow.head)
+    assert structure.overflows("/branch/category_leaf") == (Overflow.error, Overflow.error, Overflow.tail)
 
 
 def test_branch_accepts_overflow_policy():
@@ -94,9 +94,9 @@ def test_unbounded_branches_cannot_select_overflow(overflow):
         Branch.model_validate({"name": "items", "overflow": overflow, "fields": []})
 
 
-def test_bounded_branches_default_to_head_with_an_explicit_null_policy():
-    assert Branch(length=3, value=rf.Number).overflow == Overflow.head
-    assert Branch(length=3, overflow=None, value=rf.Number).overflow == Overflow.head
+def test_bounded_branches_default_to_tail_with_an_explicit_null_policy():
+    assert Branch(length=3, value=rf.Number).overflow == Overflow.tail
+    assert Branch(length=3, overflow=None, value=rf.Number).overflow == Overflow.tail
 
 
 def test_schema_keeps_dynamic_shapes_and_normalizes_the_root_before_validation():
@@ -165,7 +165,7 @@ def test_collection_bound_mutations_preserve_the_pair_and_roll_back_failures():
 
     schema.update(selected, length=5)
     assert schema.branches["/events"].length == 5
-    assert schema.branches["/events"].overflow == Overflow.head
+    assert schema.branches["/events"].overflow == Overflow.tail
 
     before = schema.model_dump()
     with pytest.raises(ValueError, match="root must remain a singleton"):

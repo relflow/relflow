@@ -34,6 +34,12 @@ RequestTypes: TypeAlias = Leaf
 OMITTED = object()
 
 
+def where(branch: Branch) -> str:
+    """Quote the address or name of a branch for an error message, or nothing for an unnamed definition."""
+    label = branch.address or branch.name
+    return f" '{label}'" if label else ""
+
+
 def bounds(branch: Branch) -> None:
     """Keep a collection cap and its overflow policy as one configuration."""
 
@@ -45,13 +51,12 @@ def bounds(branch: Branch) -> None:
         )
     if branch.length is None:
         if branch.overflow is not None:
-            location = f" '{branch.address or branch.name}'" if branch.address or branch.name else ""
             raise ValueError(
-                f"unbounded branch{location} cannot configure overflow={branch.overflow!r}; "
+                f"unbounded branch{where(branch)} cannot configure overflow={branch.overflow!r}; "
                 "set a finite length or remove the overflow policy"
             )
     elif branch.overflow is None:
-        branch.overflow = Overflow.head
+        branch.overflow = Overflow.tail
 
 
 class BranchMeta(declaration.Declarations, type(Node)):
@@ -182,9 +187,9 @@ class Branch(Field, metaclass=BranchMeta):
 
         The result is a plain ``Branch`` with one token per row
         (``tokens="rows"``), a dilated convolution mixer (``mixer=Conv()``),
-        causal rows (``direction=Direction.causal``) and, when ``length`` is
-        set, ``overflow="tail"`` to keep the most recent rows. Every explicit
-        option replaces its default.
+        and causal rows (``direction=Direction.causal``). Like every bounded
+        branch, it keeps the most recent rows when ``length`` is set. Every
+        explicit option replaces its default.
 
         The causal default suits per-row targets. Classification and other
         whole-series targets need ``direction=rf.Direction.bidirectional``,
@@ -198,8 +203,6 @@ class Branch(Field, metaclass=BranchMeta):
             A plain ``Branch``.
         """
         defaults: dict[str, Any] = {"tokens": Token.rows, "mixer": Conv(), "direction": Direction.causal}
-        if length is not None:
-            defaults["overflow"] = Overflow.tail
         return cls(length=length, **{**defaults, **options})
 
     @pydantic.field_validator("fields", mode="before")
@@ -242,6 +245,32 @@ class Branch(Field, metaclass=BranchMeta):
         return self
 
     @pydantic.model_validator(mode="after")
+    def check_implied(self) -> Self:
+        """Fill the options that other options imply when they are left unset.
+
+        A Conv mixer, a causal direction and a contrast task each need one token per row, so they imply
+        ``tokens="rows"``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
+        contrast without ``width`` takes the widest two crops that fit in it.
+
+        Returns:
+            The branch.
+        """
+        contrast = self.contrast
+        if "tokens" not in self.model_fields_set and (
+            isinstance(self.mixer, Conv) or self.direction is Direction.causal or contrast is not None
+        ):
+            self.tokens = Token.rows
+        if isinstance(self.mixer, Conv) and self.mixer.n_blocks is None:
+            self.mixer = self.mixer.model_copy(update={"n_blocks": Conv.covering(self.capacity)})
+        if contrast is not None and contrast.width is None:
+            resolved = contrast.model_copy(update={"width": contrast.fitting(self.capacity)})
+            if isinstance(self.task, tuple):
+                self.task = tuple(resolved if task is contrast else task for task in self.task)
+            else:
+                self.task = resolved
+        return self
+
+    @pydantic.model_validator(mode="after")
     def check_query(self) -> Self:
         if self.query is not None:
             from relflow.data.query import compile
@@ -266,7 +295,7 @@ class Branch(Field, metaclass=BranchMeta):
         )
         if unreduced is not None:
             message = (
-                f"branch '{self.address or self.name}' sets tokens='rows', so each row pools to one token, but child "
+                f"branch{where(self)} sets tokens='rows', so each row pools to one token, but child "
                 f"branch '{unreduced.name}' has reduction=None; set reduction=rf.Attention() or rf.Mean() on it"
             )
             raise ValueError(message)
@@ -284,8 +313,8 @@ class Branch(Field, metaclass=BranchMeta):
         """
         if isinstance(self.mixer, Conv) and self.tokens is not Token.rows:
             message = (
-                f"branch '{self.address or self.name}' sets mixer=Conv(), which convolves over rows and requires "
-                "tokens='rows'; set tokens='rows' or mixer=rf.Transformer()"
+                f"branch{where(self)} sets tokens='cells' and mixer=Conv(), which convolves over one token per row; "
+                "set tokens='rows' or mixer=rf.Transformer()"
             )
             raise ValueError(message)
         return self
@@ -302,8 +331,8 @@ class Branch(Field, metaclass=BranchMeta):
         """
         if self.direction is Direction.causal and self.tokens is not Token.rows:
             message = (
-                f"branch '{self.address or self.name}' sets direction='causal', which orders one token per row and "
-                "requires tokens='rows'; set tokens='rows' or direction='bidirectional'"
+                f"branch{where(self)} sets tokens='cells' and direction='causal', which orders one token per row; "
+                "set tokens='rows' or direction='bidirectional'"
             )
             raise ValueError(message)
         return self

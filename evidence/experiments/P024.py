@@ -189,7 +189,9 @@ class MemoryRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    memory = MemoryRecord(length=2 * PAIR_COUNT, mixer=rf.Transformer(n_layers=2), reduction=rf.Attention())
+    memory = MemoryRecord(
+        length=2 * PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention()
+    )
 
 
 @experiment("P024", seed=17)

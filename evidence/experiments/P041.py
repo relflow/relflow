@@ -187,7 +187,7 @@ class Transaction(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    transactions = Transaction(length=6, attention=None, mixer=None, reduction=rf.Mean())
+    transactions = Transaction(length=6, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
     global_total = rf.Number(predict=True, objective="mse")
 

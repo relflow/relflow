@@ -20,7 +20,7 @@ def model(**options) -> rf.Model:
 def test_defaults_and_round_trip_through_every_serializer(tmp_path):
     task = rf.contrast(width=4, overlap=0.25, mask=0.1, weight=2.0)
     assert (task.kind, task.width, task.overlap, task.mask, task.weight) == ("contrast", 4, 0.25, 0.1, 2.0)
-    assert rf.contrast() == rf.Contrast(width=128, overlap=0.5, mask=0.5, weight=1.0)
+    assert rf.contrast() == rf.Contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)
     assert restore_task(task.model_dump()) == task
     built = model(task=task)
     restored = rf.Schema.model_validate_json(built.schema.model_dump_json())
@@ -89,7 +89,7 @@ def test_a_branch_declares_one_contrast():
 
 def test_contrast_compiles_no_field_selection_and_keeps_every_leaf_visible():
     built = model(task=rf.contrast())
-    assert built.schema.branches["/history"].contrast == rf.contrast()
+    assert built.schema.branches["/history"].contrast == rf.contrast(width=4)
     assert built.schema.tasks == () and built.schema.objectives == []
     assert built.schema.branches["/history"].capacity == 6
 
@@ -101,3 +101,12 @@ def test_contrast_combines_with_reconstruction_and_forecast():
     )
     kinds = [binding.task.kind for binding in built.schema.tasks]
     assert sorted(kinds) == ["forecast", "reconstruct"]
+
+
+@pytest.mark.parametrize(
+    "length, overlap, width", [(6, 0.5, 4), (12, 0.5, 8), (12, 0.25, 6), (400, 0.5, 128), (None, 0.5, 128)]
+)
+def test_an_unset_width_takes_the_widest_two_crops_that_fit_the_branch(length, overlap, width):
+    branch = rf.Branch(length=length, task=rf.contrast(overlap=overlap), y=rf.Number)
+    assert branch.contrast is not None and branch.contrast.width == width
+    assert rf.Branch(length=length, task=rf.contrast(width=3), y=rf.Number).contrast == rf.contrast(width=3)

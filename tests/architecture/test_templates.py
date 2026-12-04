@@ -130,7 +130,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
     loaded = rf.Model.from_yaml(
         path,
         d_model=16,
-        mixer=rf.Transformer(),
+        mixer=rf.Transformer(n_layers=1),
         batch_size=7,
         attention=None,
         reduction=rf.Attention(n_outputs=1),

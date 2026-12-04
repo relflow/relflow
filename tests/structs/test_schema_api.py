@@ -189,7 +189,7 @@ def test_schema_rejects_string_none_attention(nested: bool) -> None:
 @pytest.mark.parametrize("constructor", [rf.Model, rf.Schema.from_tree])
 def test_tree_constructors_reject_children_that_are_not_definitions(constructor) -> None:
     with pytest.raises(TypeError, match="tree field 'unexpected'.*must be a Branch, Leaf, or Twig instance or class"):
-        constructor(amount=rf.Number(), d_model=16, mixer=rf.Transformer(), n_heads=4, unexpected=2)
+        constructor(amount=rf.Number(), d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=4, unexpected=2)
 
 
 def test_schema_rejects_embedding_a_branch_without_active_output() -> None:
@@ -607,7 +607,7 @@ def test_model_override_length_restores_unbounded_branch_overflow():
     branch = model.schema.branches["/items"]
 
     with model.override(rf.where("name") == "items", length=4):
-        assert (branch.length, branch.overflow) == (4, rf.Overflow.head)
+        assert (branch.length, branch.overflow) == (4, rf.Overflow.tail)
 
     assert (branch.length, branch.overflow) == (None, None)
     model.schema.post_bind_validate()
@@ -653,3 +653,16 @@ def test_resolved_schema_rejects_root_policy_overrides(override):
     schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number)
     with pytest.raises(TypeError, match="schema cannot be combined"):
         rf.Model(schema=schema, **override)
+
+
+def test_nodes_without_heads_take_the_heads_of_their_parent():
+    schema = rf.Schema.from_tree(
+        d_model=12,
+        n_heads=2,
+        events=rf.Branch(length=4, value=rf.Number, parts=rf.Branch(length=2, n_heads=6, size=rf.Number(predict=True))),
+    )
+    assert schema.branches["/events"].n_heads == schema.requests["/events/value"].n_heads == 2
+    assert schema.branches["/events/parts"].n_heads == schema.requests["/events/parts/size"].n_heads == 6
+    assert "n_heads" not in schema.branches["/events"].model_fields_set
+    schema.extend(rf.where("address") == "/events/parts", extra=rf.Number)
+    assert schema.requests["/events/parts/extra"].n_heads == 6

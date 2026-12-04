@@ -109,7 +109,7 @@ export const reference = {
     },
     contrast: {
       title: 'Contrastive objective',
-      text: 'Pull the rows of two crops of one history together. The branch needs tokens="rows".',
+      text: 'Pull the rows of two crops of one history together. Implies tokens="rows"; an unset width fits both crops in the branch.',
     },
     Jitter: {
       title: 'Training augmentation',
@@ -181,7 +181,7 @@ export const reference = {
     },
     length: (/** @type {{limit: string | number}} */ { limit }) => ({
       title: 'Collection limit',
-      text: `Retain at most ${limit} records in each collection at this level. Prediction lists keep their retained lengths rather than being padded to ${limit}.`,
+      text: `Retain at most ${limit} records in each collection at this level, the latest by default. Prediction lists keep their retained lengths rather than being padded to ${limit}.`,
     }),
     overflowTail: {
       title: 'Keep the latest context',

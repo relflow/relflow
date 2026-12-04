@@ -183,11 +183,11 @@ def prepare(frame: pl.DataFrame) -> pl.DataFrame:
 
 class Event(rf.Branch):
     value = rf.Number(query="context.value")
-    answers = rf.Branch(length=1, reduction=None, value=rf.Number(objective="mse", predict=True))
+    answers = rf.Branch(length=1, overflow="head", reduction=None, value=rf.Number(objective="mse", predict=True))
 
 
 class PredictionModel(rf.Model):
-    events = Event(length=LENGTH, reduction=None)
+    events = Event(length=LENGTH, overflow="head", reduction=None)
 
 
 def build() -> rf.Model:

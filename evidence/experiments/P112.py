@@ -185,7 +185,7 @@ def build(kind: str) -> rf.Model:
         model_type = Model
     else:
         model_type = CategoryModel
-    return model_type(d_model=16, mixer=rf.Transformer(), n_heads=4, dropout=0.0)
+    return model_type(d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=4, dropout=0.0)
 
 
 def predict(model: rf.Model, rows: list[dict], kind: str) -> np.ndarray:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Annotated, Literal, TypeAlias
 
 import pydantic
@@ -9,7 +10,7 @@ import pydantic
 from relflow.structs.enums import AttentionMode
 from relflow.structs.reduction import StrictPositiveInt
 
-__all__ = ["Conv", "MixerConfig", "Transformer"]
+__all__ = ["Conv", "MixerConfig", "Transformer", "merge"]
 
 
 class Transformer(pydantic.BaseModel):
@@ -31,8 +32,9 @@ class Conv(pydantic.BaseModel):
     """Mix the sequence tokens of a branch with ``n_blocks`` dilated convolution blocks.
 
     The dilation doubles with depth, so ``n_blocks`` blocks see
-    ``1 + 4 * (2**n_blocks - 1)`` rows. Blocks pad only the past when the
-    branch ``direction`` is causal. The mixer requires ``tokens="rows"``, so
+    ``1 + 4 * (2**n_blocks - 1)`` rows. Left unset, the branch takes the fewest
+    blocks that see its whole capacity, or six when it is unbounded. Blocks pad
+    only the past when the branch ``direction`` is causal. The mixer requires ``tokens="rows"``, so
     every token stands for one row, and it reads row order, not ``Index``
     positions.
     """
@@ -40,7 +42,25 @@ class Conv(pydantic.BaseModel):
     model_config = pydantic.ConfigDict(extra="forbid", frozen=True)
 
     type: Literal["conv"] = "conv"
-    n_blocks: StrictPositiveInt = 6
+    n_blocks: StrictPositiveInt | None = None
+
+    @staticmethod
+    def covering(rows: int | None) -> int:
+        """Return the fewest blocks whose receptive field holds ``rows`` rows, or six when ``rows`` is unbounded."""
+        if rows is None:
+            return 6
+        return max(1, math.ceil(math.log2((rows + 3) / 4)))
 
 
 MixerConfig: TypeAlias = Annotated[Transformer | Conv, pydantic.Field(discriminator="type")]
+
+
+def merge(explicit: MixerConfig | None, default: MixerConfig | None) -> MixerConfig | None:
+    """Fill the options an explicit mixer leaves unset from a default mixer of the same kind.
+
+    A preset mixer of ``Transformer(n_layers=2)`` and an explicit ``Transformer(attention="gqa")`` give
+    ``Transformer(n_layers=2, attention="gqa")``. A mixer of another kind, or ``None``, replaces the default.
+    """
+    if explicit is None or default is None or type(explicit) is not type(default):
+        return explicit
+    return default.model_copy(update={name: getattr(explicit, name) for name in explicit.model_fields_set})

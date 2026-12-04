@@ -45,14 +45,35 @@ def test_unknown_tokens_are_rejected():
         rf.Branch(tokens="steps", value=rf.Number)
 
 
-def test_conv_requires_row_tokens():
-    with pytest.raises(ValueError, match="mixer=Conv.*requires tokens='rows'"):
-        rf.Branch(length=4, mixer=rf.Conv(), value=rf.Number)
+@pytest.mark.parametrize(
+    "options",
+    [{"mixer": rf.Conv()}, {"direction": "causal"}, {"task": rf.contrast()}],
+    ids=["conv", "causal", "contrast"],
+)
+def test_options_that_read_one_token_per_row_imply_row_tokens(options):
+    assert rf.Branch(length=4, value=rf.Number, **options).tokens is rf.Token.rows
+    assert rf.Branch(length=4, value=rf.Number).tokens is rf.Token.cells
 
 
-def test_causal_requires_row_tokens():
-    with pytest.raises(ValueError, match="direction='causal'.*requires tokens='rows'"):
-        rf.Branch(length=4, direction=rf.Direction.causal, value=rf.Number)
+def test_conv_rejects_explicit_cell_tokens():
+    with pytest.raises(ValueError, match="tokens='cells' and mixer=Conv"):
+        rf.Branch(length=4, tokens="cells", mixer=rf.Conv(), value=rf.Number)
+
+
+@pytest.mark.parametrize("length, blocks", [(4, 1), (12, 2), (253, 6), (336, 7), (None, 6)])
+def test_conv_depth_defaults_to_the_fewest_blocks_that_see_the_capacity(length, blocks):
+    assert rf.Branch.chronological(length=length, value=rf.Number).mixer == rf.Conv(n_blocks=blocks)
+    assert rf.Branch.chronological(length=length, mixer=rf.Conv(n_blocks=3), value=rf.Number).mixer.n_blocks == 3
+
+
+def test_conv_depth_covers_the_forecast_rows():
+    task = rf.forecast(horizon=6, targets="value")
+    assert rf.Branch.chronological(length=250, task=task, value=rf.Number).mixer.n_blocks == 7
+
+
+def test_causal_rejects_explicit_cell_tokens():
+    with pytest.raises(ValueError, match="tokens='cells' and direction='causal'"):
+        rf.Branch(length=4, tokens="cells", direction=rf.Direction.causal, value=rf.Number)
 
 
 def test_causal_branch_rejects_a_target_in_a_child_branch():
@@ -89,7 +110,7 @@ def test_chronological_fills_defaults():
     branch = rf.Branch.chronological(length=336, value=rf.Number)
     assert type(branch) is rf.Branch
     assert branch.length == 336 and branch.overflow is Overflow.tail
-    assert branch.tokens is rf.Token.rows and branch.mixer == rf.Conv()
+    assert branch.tokens is rf.Token.rows and branch.mixer == rf.Conv(n_blocks=7)
     assert branch.direction is rf.Direction.causal
 
 
@@ -106,7 +127,7 @@ def test_chronological_explicit_options_win():
 
 
 def test_chronological_rejects_conv_with_coordinates():
-    with pytest.raises(ValueError, match="mixer=Conv.*requires tokens='rows'"):
+    with pytest.raises(ValueError, match="tokens='cells' and mixer=Conv"):
         rf.Branch.chronological(length=8, tokens="cells", value=rf.Number)
 
 
@@ -128,7 +149,7 @@ def test_chronological_on_a_declared_branch_class_keeps_children_and_defaults():
     task = rf.forecast(horizon=24, targets=("OT",), known=("promotion",))
     branch = declared(task=task)
     assert [field.name for field in branch.fields] == ["at", "promotion", "HUFL", "OT"]
-    assert branch.tokens is rf.Token.rows and branch.mixer == rf.Conv()
+    assert branch.tokens is rf.Token.rows and branch.mixer == rf.Conv(n_blocks=7)
     assert branch.direction is rf.Direction.causal and branch.overflow is Overflow.tail
     assert branch.length == 336 and branch.task == task
 

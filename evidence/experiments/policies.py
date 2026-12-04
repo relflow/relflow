@@ -16,7 +16,7 @@ CONTROL = rf.presets.register(
         revision=1,
         d_model=64,
         root=rf.presets.BranchDefaults(
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=2,
             ffnx=8,
             attention="mha",
@@ -24,7 +24,7 @@ CONTROL = rf.presets.register(
             reduction=rf.Attention(n_outputs=1, n_heads=None, n_layers=1, dropout=None, position=True),
         ),
         branch=rf.presets.BranchDefaults(
-            mixer=rf.Transformer(),
+            mixer=rf.Transformer(n_layers=1),
             n_heads=2,
             ffnx=8,
             attention="mha",
