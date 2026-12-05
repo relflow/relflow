@@ -13,10 +13,10 @@ from tensordict import tensorclass
 import relflow as rf
 from relflow.data.query import MissingFieldError, Projection, compile, scope
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Component, State
-from relflow.structs.experiment import Schema
-from relflow.tensorfields.base import TENSORFIELDS, Extension, resolve
-from relflow.tensorfields.extensions import number
+from relflow.leaves import number
+from relflow.leaves.base import TENSORFIELDS, Extension, resolve
+from relflow.schema.enums import Component, State
+from relflow.schema.experiment import Schema
 
 
 @pytest.fixture

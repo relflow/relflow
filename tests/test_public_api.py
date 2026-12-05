@@ -6,7 +6,7 @@ import pytest
 
 import relflow
 import relflow.inference as inference
-import relflow.tensorfields as tensorfields
+import relflow.leaves as tensorfields
 
 
 def test_common_resources_are_available_from_package_root():
@@ -88,7 +88,7 @@ def test_common_resources_are_available_from_package_root():
 
 
 def test_period_is_the_public_calendar_request():
-    from relflow.tensorfields.extensions import period
+    from relflow.leaves import period
 
     assert relflow.Period is period.Request is relflow.TENSORFIELDS["period"].Request
     assert "Periods" not in relflow.__all__

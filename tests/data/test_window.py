@@ -7,7 +7,7 @@ import pytest
 import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.data.window import trailing
-from relflow.structs.experiment import Schema
+from relflow.schema.experiment import Schema
 
 LENGTH = 5
 HORIZON = 2

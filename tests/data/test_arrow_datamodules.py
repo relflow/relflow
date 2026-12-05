@@ -15,11 +15,11 @@ from tensordict import TensorDict
 from torch.utils.data import IterableDataset
 
 import relflow as rf
-from relflow.data.arrow import Encoded
-from relflow.data.datasets import arrow
-from relflow.data.datasets.custom import Adapter
-from relflow.structs.enums import Strata
-from relflow.structs.tree import Address
+from relflow.data.geometry import Encoded
+from relflow.data.modules import arrow
+from relflow.data.modules.custom import Adapter
+from relflow.schema.enums import Strata
+from relflow.schema.tree import Address
 
 
 def model(batch_size: int = 2) -> rf.Model:

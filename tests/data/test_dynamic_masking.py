@@ -3,12 +3,12 @@ import pyarrow as pa
 import pytest
 
 import relflow as rf
-from relflow.architecture.binding import bind
 from relflow.data.iterables import encode
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import State, Strata, TensorKey
-from relflow.tensorfields.base import TENSORFIELDS
-from tests.arrow import table as arrow_table
+from relflow.leaves.base import TENSORFIELDS
+from relflow.model.binding import bind
+from relflow.schema.enums import State, Strata, TensorKey
+from tests.support.arrow import table as arrow_table
 
 
 def test_branch_query_reconstruction_is_atomic_across_descendants():

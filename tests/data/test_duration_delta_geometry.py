@@ -7,7 +7,7 @@ import torch
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import State
+from relflow.schema.enums import State
 
 P, N, V = State.padded, State.null, State.valued
 ITEM = pa.struct([("at", pa.timestamp("s")), ("index", pa.float64())])

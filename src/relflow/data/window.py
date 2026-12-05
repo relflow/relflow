@@ -9,12 +9,12 @@ import pyarrow as pa
 import pyarrow.compute as pc
 
 from relflow.data.query import MissingFieldError, origin, query
-from relflow.structs.enums import Strata
-from relflow.structs.tasks import Selection
-from relflow.structs.tree import Leaf
+from relflow.schema.enums import Strata
+from relflow.schema.tasks import Selection
+from relflow.schema.tree import Leaf
 
 if TYPE_CHECKING:
-    from relflow.structs.structure import Branch
+    from relflow.schema.structure import Branch
 
 # A selection with no final rows: its collections keep the plain bounded window.
 NO_WINDOW = Selection(action="reconstruct")

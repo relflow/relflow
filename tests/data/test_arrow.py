@@ -5,8 +5,8 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded, mappings, variants
-from relflow.structs.tree import Address
+from relflow.data.geometry import Encoded, mappings, variants
+from relflow.schema.tree import Address
 
 
 def test_mappings_reuses_uniform_dicts_without_rebuilding_rows():

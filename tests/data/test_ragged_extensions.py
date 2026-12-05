@@ -11,11 +11,11 @@ import pytest
 import relflow as rf
 from relflow.data.iterables import encode
 from relflow.data.ragged import Projection, RaggedField, coalesce
-from relflow.structs.enums import State, Strata
-from relflow.structs.tree import Address
-from relflow.tensorfields.base import TENSORFIELDS, Extension
-from relflow.tensorfields.extensions.number import number
-from tests.arrow import table as arrow_table
+from relflow.leaves.base import TENSORFIELDS, Extension
+from relflow.leaves.number import number
+from relflow.schema.enums import State, Strata
+from relflow.schema.tree import Address
+from tests.support.arrow import table as arrow_table
 
 
 def extension_name() -> str:
@@ -243,9 +243,9 @@ def test_typed_empty_root_map_does_not_abort_arrow():
     program = """
 import pyarrow as pa
 import relflow as rf
-from relflow.data.datasets.arrow import convert
+from relflow.data.modules.arrow import convert
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata
+from relflow.schema.enums import Strata
 
 source = pa.table({"payload": pa.chunked_array([], type=pa.map_(pa.string(), pa.float64()))})
 schema = rf.Schema.from_tree(

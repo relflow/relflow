@@ -7,8 +7,8 @@ application-owned.
 """
 
 from relflow.presets.base import BranchDefaults, FitDefaults, LeafDefaults, Preset
-from relflow.structs.mixer import Transformer
-from relflow.structs.reduction import Attention
+from relflow.schema.mixer import Transformer
+from relflow.schema.reduction import Attention
 
 __all__ = ["SMALL", "MEDIUM"]
 

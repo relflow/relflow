@@ -200,7 +200,7 @@ Other editors can launch `uv run pyrefly lsp` through their language-server
 client.
 
 Add `assert_type` examples in `tests/typing` for public typing contracts.
-`tests/test_typing.py` checks that invalid inputs produce diagnostics. Keep
+`tests/repo/test_typing.py` checks that invalid inputs produce diagnostics. Keep
 annotations compatible with the minimum Python version in `requires-python`;
 use `typing_extensions` when a feature needs a backport. For changes involving
 newer typing syntax, also check the supported static targets:

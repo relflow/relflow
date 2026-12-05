@@ -21,7 +21,7 @@ import pytest
 import relflow as rf
 from relflow.data import sources
 from relflow.data.sources import Source
-from tests.data.s3 import S3Fixture
+from tests.support.s3 import S3Fixture
 
 pytestmark = pytest.mark.integration
 

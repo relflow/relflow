@@ -13,7 +13,7 @@ from relflow.data.query import query
 
 if TYPE_CHECKING:
     from relflow.data.ragged import Layout
-    from relflow.structs.twigs import Index
+    from relflow.schema.twigs import Index
 
 __all__ = ["place"]
 

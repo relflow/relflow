@@ -7,10 +7,10 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import Overflow
-from relflow.tensorfields.base import Loss, Observe, OutputSchema, Write
-from relflow.tensorfields.extensions.number import Objective
-from relflow.tensorfields.extensions.period import Part
+from relflow.leaves.base import Loss, Observe, OutputSchema, Write
+from relflow.leaves.number import Objective
+from relflow.leaves.period import Part
+from relflow.schema.enums import Overflow
 
 
 def schema_api() -> None:

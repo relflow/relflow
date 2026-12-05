@@ -10,14 +10,14 @@ import pyarrow as pa
 import torch
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded, Geometry, Retain
-from relflow.data.datasets.base import EncodedInput, InterprocessEncodingContext
+from relflow.data.geometry import Encoded, Geometry, Retain
+from relflow.data.modules.base import EncodedInput, InterprocessEncodingContext
 from relflow.data.ragged import Coalesced, Sources, coalesce
-from relflow.structs.enums import Component, Strata
-from relflow.structs.experiment import Schema
-from relflow.structs.tree import Address, Node
-from relflow.structs.twigs import indexed
-from relflow.tensorfields.base import TENSORFIELDS, Context, TensorFieldBase
+from relflow.leaves.base import TENSORFIELDS, Context, TensorFieldBase
+from relflow.schema.enums import Component, Strata
+from relflow.schema.experiment import Schema
+from relflow.schema.tree import Address, Node
+from relflow.schema.twigs import indexed
 
 
 def geometry(coalesced: Coalesced, *, rows: int) -> TensorDict:

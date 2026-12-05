@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from relflow.data.arrow import variants
+from relflow.data.geometry import variants
 from relflow.data.positions import place
 from relflow.data.query import (
     Literal,
@@ -31,15 +31,15 @@ from relflow.data.query import (
 from relflow.data.query import Projection as SourceProjection
 from relflow.data.window import NO_WINDOW, reach
 from relflow.logging.config import logger
-from relflow.structs.enums import Overflow, State, Strata
-from relflow.structs.tree import Address, Leaf, selections
-from relflow.structs.twigs import Twig, indexed
+from relflow.schema.enums import Overflow, State, Strata
+from relflow.schema.tree import Address, Leaf, selections
+from relflow.schema.twigs import Twig, indexed
 
 if TYPE_CHECKING:
-    from relflow.structs.experiment import Schema
-    from relflow.structs.structure import Branch
-    from relflow.structs.tasks import Selection
-    from relflow.structs.tree import Field
+    from relflow.schema.experiment import Schema
+    from relflow.schema.structure import Branch
+    from relflow.schema.tasks import Selection
+    from relflow.schema.tree import Field
 
 
 @cache

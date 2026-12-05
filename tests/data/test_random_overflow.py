@@ -10,7 +10,7 @@ import torch
 import relflow as rf
 from relflow.data.iterables import geometry
 from relflow.data.ragged import coalesce
-from relflow.structs.experiment import Schema
+from relflow.schema.experiment import Schema
 
 
 def test_random_overflow_serializes_and_needs_a_finite_cap_to_apply():

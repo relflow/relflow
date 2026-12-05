@@ -14,7 +14,7 @@ from typing import Any, Literal
 import yaml
 
 from relflow.data.sources import Source
-from relflow.structs.enums import Strata
+from relflow.schema.enums import Strata
 
 __all__ = ["Job", "digest", "snapshot"]
 

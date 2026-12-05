@@ -164,7 +164,7 @@ import polars as pl
 import pyarrow as pa
 import relflow as rf
 from policies import CONTROL
-from relflow.tensorfields.shared.resize import Resize
+from relflow.leaves.shared.resize import Resize
 from reporting import experiment, report
 
 BUDGET = 400

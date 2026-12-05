@@ -7,10 +7,10 @@ import pyarrow as pa
 import pytest
 
 import relflow as rf
-from relflow.data.datasets.arrow import convert
+from relflow.data.modules.arrow import convert
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import State, Strata
-from tests.arrow import table
+from relflow.schema.enums import State, Strata
+from tests.support.arrow import table
 
 
 def request(field_type: str, *, query: str | None = None):

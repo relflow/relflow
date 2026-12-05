@@ -7,11 +7,11 @@ import torch
 
 import relflow as rf
 from relflow.data import ragged
-from relflow.data.arrow import Geometry
+from relflow.data.geometry import Geometry
 from relflow.data.iterables import encode, mock
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import State, Strata
-from relflow.structs.experiment import Schema
+from relflow.schema.enums import State, Strata
+from relflow.schema.experiment import Schema
 
 
 def schema(**fields):

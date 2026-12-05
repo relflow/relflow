@@ -14,11 +14,11 @@ import pyarrow.ipc as ipc
 import pyarrow.parquet as pq
 from lightning.pytorch import callbacks
 
-from relflow.data.arrow import Retain
+from relflow.data.geometry import Retain
 from relflow.data.processors import Postprocessor, PostprocessorInput, apply
 
 if TYPE_CHECKING:
-    from relflow.architecture.root import Model
+    from relflow.model.root import Model
 
 
 def check_parquet(array: pa.Array | pa.ChunkedArray, address: str, valid: np.ndarray | None = None) -> None:
@@ -159,7 +159,7 @@ class Writer(callbacks.BasePredictionWriter):
 
     def finish(self, model: Model, schema: pa.Schema | None, *, retain: Retain = (), rank: int = 0) -> None:
         """Finalize prediction, including a typed result when no batches were produced."""
-        from relflow.architecture.output import write
+        from relflow.model.prediction import write
 
         if not self.batches:
             if schema is None:

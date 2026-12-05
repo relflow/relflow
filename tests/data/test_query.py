@@ -20,7 +20,7 @@ from relflow.data.query import (
     scope,
 )
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import State, Strata
+from relflow.schema.enums import State, Strata
 
 
 def test_compile_structural_path():

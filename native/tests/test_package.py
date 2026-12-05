@@ -19,7 +19,7 @@ pytestmark = pytest.mark.integration
 
 @pytest.fixture(scope="module")
 def cache_module():
-    path = importlib.metadata.distribution("relflow").locate_file("relflow/tensorfields/shared/cache/__init__.py")
+    path = importlib.metadata.distribution("relflow").locate_file("relflow/leaves/shared/cache/__init__.py")
     specification = importlib.util.spec_from_file_location("artifact_cache", path)
     module = importlib.util.module_from_spec(specification)
     sys.modules[specification.name] = module

@@ -8,10 +8,10 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.data.datasets.arrow import ship
 from relflow.data.iterables import encode, geometry
+from relflow.data.modules.arrow import ship
 from relflow.data.ragged import coalesce
-from relflow.structs.experiment import Schema
+from relflow.schema.experiment import Schema
 
 
 def schema(index: rf.Index | type[rf.Index] = rf.Index, **options) -> Schema:

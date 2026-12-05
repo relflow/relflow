@@ -1,8 +1,8 @@
 import pytest
 
 import relflow as rf
-from relflow.structs.enums import State, Strata
-from tests.arrow import table
+from relflow.schema.enums import State, Strata
+from tests.support.arrow import table
 
 
 def test_direct_schema_binding_and_explicit_nested_query_can_share_a_batch():

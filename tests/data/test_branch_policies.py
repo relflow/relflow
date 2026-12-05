@@ -9,9 +9,9 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.architecture import runtime
 from relflow.data import ragged
 from relflow.data.iterables import encode
+from relflow.model import runtime
 
 
 def test_field_budget_skips_unselected_targets_decoders_and_losses():

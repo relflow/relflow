@@ -10,8 +10,8 @@ from lightning.pytorch.utilities.types import LRSchedulerConfigType
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.architecture.runtime import Output
-from relflow.structs.packages import Prediction
+from relflow.model.runtime import Output
+from relflow.schema.packages import Prediction
 
 
 class Classifier(rf.Model):

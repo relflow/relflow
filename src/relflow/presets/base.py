@@ -7,13 +7,13 @@ from typing import Annotated, Any, cast
 
 import pydantic
 
-from relflow.structs.experiment import Schema, TreeFieldInput, build
-from relflow.structs.mixer import MixerConfig, merge
-from relflow.structs.reduction import Attention, ReductionConfig
-from relflow.structs.structure import OMITTED, Branch
-from relflow.structs.tasks import TaskInput
-from relflow.structs.tree import HideInput, Rate
-from relflow.structs.twigs import Twig
+from relflow.schema.experiment import Schema, TreeFieldInput, build
+from relflow.schema.mixer import MixerConfig, merge
+from relflow.schema.reduction import Attention, ReductionConfig
+from relflow.schema.structure import OMITTED, Branch
+from relflow.schema.tasks import TaskInput
+from relflow.schema.tree import HideInput, Rate
+from relflow.schema.twigs import Twig
 
 __all__ = ["BranchDefaults", "LeafDefaults", "FitDefaults", "Preset", "resolve"]
 

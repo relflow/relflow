@@ -302,7 +302,7 @@ model = rf.Model(
   representation and apply jitter there without creating another normalizer.
   `Number` alone also honors `method="copula"`: it learns a t-digest of each
   field's training values and applies the same affine noise in standard-normal
-  space through that quantile table (`tensorfields/shared/copula.py`), so one
+  space through that quantile table (`leaves/shared/copula.py`), so one
   `add` moves a value equally far in rank on skewed, heavy-tailed, or
   placeholder-ridden fields. It falls back to the affine path until 64 values
   have been seen; other consumers ignore `method`.

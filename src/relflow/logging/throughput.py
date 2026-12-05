@@ -8,11 +8,11 @@ import torch
 from lightning import Callback, LightningModule, Trainer
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded
-from relflow.structs.enums import Metric, Strata
+from relflow.data.geometry import Encoded
+from relflow.schema.enums import Metric, Strata
 
 if TYPE_CHECKING:
-    from relflow.architecture.root import Model
+    from relflow.model.root import Model
 
 
 class ThroughputLogger(Callback):
