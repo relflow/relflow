@@ -15,8 +15,8 @@ actual comparison revision: PR or merge-group base, pre-push commit, or the
 manual first parent or explicit ancestor selected by `evidence_base`.
 
 The active suite requires relflow **0.7.0 or newer**. If the event base predates
-0.7, compare against the first commit with the 0.7 API,
-`3fc690cd4ec4bd0ccacf6e6fe922c119cf2a8085`. An authenticated forced push whose
+0.7, compare against the commit with the final 0.7 code,
+`b9b09bccdb0f32de28059e21dcbe28df1958600e`. An authenticated forced push whose
 old head is unavailable or no longer an ancestor uses that same anchor. Other
 missing or unrelated bases fail. The chosen baseline must always be a supported
 ancestor of the candidate. `comparison.json` and the report manifest preserve

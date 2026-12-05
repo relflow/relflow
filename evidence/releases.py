@@ -7,7 +7,7 @@ from pathlib import Path
 
 VERSION = re.compile(r"[0-9]+(?:\.[0-9]+)*(?:(?:a|b|rc)[0-9]+)?(?:\.post[0-9]+)?(?:\.dev[0-9]+)?")
 MINIMUM = (0, 7)
-BASELINE = "3fc690cd4ec4bd0ccacf6e6fe922c119cf2a8085"
+BASELINE = "b9b09bccdb0f32de28059e21dcbe28df1958600e"
 
 
 def supported(version: str) -> bool:
