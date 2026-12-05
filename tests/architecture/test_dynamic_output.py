@@ -121,7 +121,7 @@ def test_checkpoint_keeps_symbolic_geometry_and_predictions(tmp_path):
 
     branch = restored.schema.branches[rf.Address("events")]
     assert branch.length is None
-    assert branch.overflow is None
+    assert branch.overflow is rf.Overflow.tail
     assert restored.schema.model_dump() == model.schema.model_dump()
     actual = pa.table(restored.predict(source)).to_pylist()[0]["predictions"]["events"]
     torch.testing.assert_close(

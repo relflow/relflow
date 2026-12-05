@@ -15,7 +15,6 @@ def test_common_resources_are_available_from_package_root():
     assert relflow.presets.MEDIUM.name == "medium"
     assert relflow.presets.FitDefaults is not None
     assert relflow.Attention().type == "attention"
-    assert relflow.AttentionMode.mha == "mha"
     assert relflow.Mean().type == "mean"
     assert relflow.ReductionConfig is not None
     assert relflow.ArrowDataModule.__name__ == "ArrowDataModule"

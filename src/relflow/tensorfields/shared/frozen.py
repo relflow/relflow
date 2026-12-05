@@ -13,7 +13,7 @@ import torch
 from beartype import beartype
 from tensordict import TensorDict
 
-from relflow.structs.enums import Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address
 from relflow.tensorfields.base import DecoderBase, EmbedderBase, TensorFieldBase, TensorInput
@@ -148,7 +148,7 @@ def observe(
     if not learn:
         return None
     return TensorDict(
-        {TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(Tokens))},
+        {TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(State))},
         batch_size=[],
     )
 
@@ -168,10 +168,10 @@ class Embedder(EmbedderBase):
         self.input_norm: torch.nn.Module = torch.nn.Identity()
 
         self.embeddings = torch.nn.Embedding(
-            num_embeddings=len(Tokens),
+            num_embeddings=len(State),
             embedding_dim=schema.d_model,
         )
-        self.counter = Counter(address=address, size=len(Tokens))
+        self.counter = Counter(address=address, size=len(State))
         self.linear = torch.nn.Sequential(
             torch.nn.Linear(in_features=self.hidden_size, out_features=schema.d_model),
             torch.nn.GELU(approximate="tanh"),
@@ -187,7 +187,7 @@ class Embedder(EmbedderBase):
         D = math.prod((N, *dims))
 
         state = inputs.state.reshape(D)
-        valued = state.eq(Tokens.valued.value).unsqueeze(-1)
+        valued = state.eq(State.valued.value).unsqueeze(-1)
         encoded = self.encode(content=cast(TensorDict, inputs.content), state=inputs.state)
         encoded = self.input_norm(encoded.reshape(D, self.hidden_size))
         if self.training:
@@ -231,7 +231,7 @@ class Decoder(DecoderBase):
         hidden_size = self.backbone.get_model(request.model).hidden_size
         self.classification = torch.nn.Linear(
             in_features=schema.d_model,
-            out_features=len(Tokens),
+            out_features=len(State),
         )
         self.linear = torch.nn.Linear(
             in_features=schema.d_model,
@@ -262,7 +262,7 @@ def loss(
 
     trainable = batch.trainable.reshape(-1)
     state_targets = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
-    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
 
     loss: torch.Tensor = module.track(
         (address, strata, Metric.loss, TensorKey.state),
@@ -283,7 +283,7 @@ def loss(
         value=state_inputs.argmax(dim=1).eq(state_targets).masked_select(trainable).float().mean(),
     )
 
-    valued = trainable & state_targets.eq(Tokens.valued.value)
+    valued = trainable & state_targets.eq(State.valued.value)
     inputs = cast(torch.Tensor, prediction.payload[TensorKey.content]).reshape(-1, embedder.hidden_size)
     predicted = inputs[valued]
     observed = inputs.new_zeros((0, embedder.hidden_size))

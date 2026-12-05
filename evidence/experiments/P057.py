@@ -132,7 +132,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -189,7 +189,7 @@ class PredictionModel(rf.Model):
 
 
 def build() -> rf.Model:
-    return PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    return PredictionModel(d_model=32, n_heads=4, dropout=0.0)
 
 
 def prediction(model: rf.Model, rows: list[dict]) -> np.ndarray:

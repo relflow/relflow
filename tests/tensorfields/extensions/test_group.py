@@ -11,7 +11,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import Context
@@ -27,7 +27,6 @@ ADDRESS = "/items/group"
 def build_schema(*, n_groups: int = 4, p_unavailable: float = 0.0, predict: bool = False, task=None) -> Schema:
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(
@@ -106,7 +105,7 @@ def test_group_tensorfield_routes_oov_to_sentinel_at_validate():
 
     field = tensorfield([["OMEGA"]], schema=schema, strata=Strata.validate, state=state)
 
-    assert field.state.tolist() == [[[Tokens.valued.value]]]
+    assert field.state.tolist() == [[[State.valued.value]]]
     assert field.content.tolist() == [[[-1]]]
 
 
@@ -137,7 +136,7 @@ def test_group_embedder_routes_argmax_as_a_one_hot_vector(training):
     embedder.train(training)
     with torch.no_grad():
         embedder.embeddings["group"].weight[:4].copy_(torch.eye(4))
-    state = torch.full((4, 1), Tokens.valued.value, dtype=torch.int64)
+    state = torch.full((4, 1), State.valued.value, dtype=torch.int64)
     field = input_field(state, torch.arange(4).reshape(4, 1))
 
     actual = embedder.embed(field).payload
@@ -153,7 +152,7 @@ def test_group_embedder_breaks_assignment_ties_at_the_first_maximum(training):
     embedder.train(training)
     with torch.no_grad():
         embedder.embeddings["group"].weight[:4].zero_()
-    state = torch.full((4, 1), Tokens.valued.value, dtype=torch.int64)
+    state = torch.full((4, 1), State.valued.value, dtype=torch.int64)
     field = input_field(state, torch.arange(4).reshape(4, 1))
 
     actual = embedder.embed(field).payload
@@ -165,7 +164,7 @@ def test_group_embedder_breaks_assignment_ties_at_the_first_maximum(training):
 def test_group_embedder_training_forward_is_deterministic():
     embedder = build_embedder(build_schema())
     embedder.train()
-    field = input_field(torch.tensor([[Tokens.valued.value]]), torch.tensor([[3]]))
+    field = input_field(torch.tensor([[State.valued.value]]), torch.tensor([[3]]))
     with torch.no_grad():
         embedder.embeddings["group"].weight[3].copy_(torch.tensor([0.3, 1.0, -0.5, 0.0]))
 
@@ -184,7 +183,7 @@ def test_group_embedder_straight_through_routes_gradient_to_assignment():
         embedder.embeddings["group"].weight[0].copy_(torch.tensor([0.2, 1.0, -0.7, 0.4]))
         embedder.embeddings["content"].weight.zero_()
         embedder.embeddings["content"].weight[0] = torch.tensor([0.0, 1.0, 3.0, 7.0])
-    field = input_field(torch.tensor([[Tokens.valued.value]]), torch.tensor([[0]]))
+    field = input_field(torch.tensor([[State.valued.value]]), torch.tensor([[0]]))
 
     actual = embedder.embed(field).payload
     expected = embedder.embeddings["state"](field.state) + embedder.embeddings["content"].weight[:, 1]
@@ -205,7 +204,7 @@ def test_group_embedder_straight_through_routes_gradient_to_assignment():
 def test_group_embedder_evaluation_has_no_assignment_gradient():
     embedder = build_embedder(build_schema())
     embedder.eval()
-    field = input_field(torch.tensor([[Tokens.valued.value]]), torch.tensor([[0]]))
+    field = input_field(torch.tensor([[State.valued.value]]), torch.tensor([[0]]))
 
     embedder.embed(field).payload.sum().backward()
 
@@ -241,7 +240,7 @@ def test_group_embedder_routes_oov_to_the_sentinel_row():
     with torch.no_grad():
         embedder.embeddings["group"].weight[embedder.capacity].zero_()
         embedder.embeddings["group"].weight[embedder.capacity, 2] = 1.0
-    state = torch.tensor([[Tokens.valued.value]])
+    state = torch.tensor([[State.valued.value]])
     field = input_field(state, torch.tensor([[-1]]))
 
     actual = embedder.embed(field).payload
@@ -253,7 +252,7 @@ def test_group_embedder_routes_oov_to_the_sentinel_row():
 def test_group_embedder_ignores_content_for_nonvalued_states():
     embedder = build_embedder(build_schema())
     embedder.eval()
-    state = torch.tensor([[Tokens.padded.value], [Tokens.null.value], [Tokens.masked.value]])
+    state = torch.tensor([[State.padded.value], [State.null.value], [State.masked.value]])
     field = input_field(state, torch.tensor([[2], [2], [2]]))
 
     actual = embedder.embed(field).payload
@@ -264,7 +263,7 @@ def test_group_embedder_ignores_content_for_nonvalued_states():
 def test_group_embedder_nonvalued_states_have_zero_assignment_gradients():
     embedder = build_embedder(build_schema())
     embedder.train()
-    state = torch.tensor([[Tokens.padded.value], [Tokens.null.value], [Tokens.masked.value]])
+    state = torch.tensor([[State.padded.value], [State.null.value], [State.masked.value]])
     field = input_field(state, torch.tensor([[0], [1], [2]]))
 
     embedder.embed(field).payload.sum().backward()
@@ -276,7 +275,7 @@ def test_group_embedder_nonvalued_states_have_zero_assignment_gradients():
 
 def test_group_embedder_preserves_repeated_branch_geometry():
     embedder = build_embedder(build_schema())
-    state = torch.full((2, 1, 2), Tokens.valued.value, dtype=torch.int64)
+    state = torch.full((2, 1, 2), State.valued.value, dtype=torch.int64)
     field = input_field(state, torch.tensor([[[0, 1]], [[2, 3]]]))
 
     actual = embedder.embed(field).payload
@@ -295,7 +294,7 @@ def test_group_embedder_preserves_repeated_branch_geometry():
 )
 def test_group_embedder_uses_the_input_device(device):
     embedder = build_embedder(build_schema()).to(device)
-    field = input_field(torch.tensor([[Tokens.valued.value]]), torch.tensor([[0]])).to(device)
+    field = input_field(torch.tensor([[State.valued.value]]), torch.tensor([[0]])).to(device)
 
     actual = embedder.embed(field).payload
 
@@ -306,7 +305,7 @@ def test_group_embedder_uses_the_input_device(device):
 def test_group_bind_rejects_worker_ids_outside_the_batch():
     model = rf.Model(preset="small", d_model=8, batch_size=2, group=rf.Group(n_groups=4, p_unavailable=0.0))
     address = rf.Address("group")
-    field = input_field(torch.tensor([Tokens.valued.value]), torch.tensor([9]))
+    field = input_field(torch.tensor([State.valued.value]), torch.tensor([9]))
     binding = VocabularyBatch(labels=pa.array(["ALPHA", "BETA"]), size=2)
 
     with pytest.raises(ValueError, match=r"outside \[-1, 2\)"):
@@ -321,7 +320,7 @@ def test_group_bind_grows_vectors_and_preserves_assignments_and_sentinel():
     with torch.no_grad():
         embedder.embeddings["group"].weight[-1].copy_(torch.tensor([1.0, 2.0, 3.0, 4.0]))
     before = embedder.embeddings["group"].weight.detach().clone()
-    field = input_field(torch.full((3, 1), Tokens.valued.value), torch.tensor([[0], [1], [-1]]))
+    field = input_field(torch.full((3, 1), State.valued.value), torch.tensor([[0], [1], [-1]]))
     field.targets = TensorDict({TensorKey.content: torch.tensor([[1], [2], [-1]])}, batch_size=field.state.shape)
     binding = VocabularyBatch(labels=pa.array(["B", "A", "C"]), size=3)
     resize = Resize()
@@ -359,7 +358,7 @@ def test_group_float_nan_labels_take_the_other_state(tmp_path):
     )
 
     assert rf.Group.vocabulary(model, "/label") == (1.0, 2.0, 0.0)
-    expected = [Tokens.valued.value, Tokens.valued.value, Tokens.other.value, Tokens.valued.value]
+    expected = [State.valued.value, State.valued.value, State.other.value, State.valued.value]
     targets = model.encode(rows, strata="train")[rf.Address("label")].targets
     assert targets[TensorKey.state].flatten().tolist() == expected
     assert targets[TensorKey.content].flatten()[2] < 0
@@ -382,7 +381,7 @@ def group_prediction(logits: list[list[float]], *, count: int = 4, dtype: torch.
     return Prediction(
         address=ADDRESS,
         payload=TensorDict(
-            {TensorKey.state: torch.zeros(len(logits), 1, len(Tokens)), TensorKey.group: values},
+            {TensorKey.state: torch.zeros(len(logits), 1, len(State)), TensorKey.group: values},
             batch_size=[len(logits)],
         ),
     )
@@ -431,7 +430,7 @@ def test_group_write_flattens_repeated_coordinates_in_row_order():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(2, 2, len(Tokens)),
+                TensorKey.state: torch.zeros(2, 2, len(State)),
                 TensorKey.group: torch.eye(4)[torch.tensor([[0, 2], [1, 3]])],
             },
             batch_size=[2],
@@ -682,14 +681,14 @@ def test_group_state_loss_respects_trainable_coordinates(trainable, strata, nonf
     embedder = build_embedder(build_schema())
     module = TrackingModule(embedder)
     state = torch.tensor(
-        [Tokens.valued.value, Tokens.null.value, Tokens.padded.value][: len(trainable)], dtype=torch.long, device=device
+        [State.valued.value, State.null.value, State.padded.value][: len(trainable)], dtype=torch.long, device=device
     ).reshape(-1, 1)
     targets = TensorDict({TensorKey.state: state, TensorKey.content: torch.zeros_like(state)}, batch_size=state.shape)
     field = input_field(state, torch.zeros_like(state))
     field.targets = targets
     mask = torch.tensor(trainable, dtype=torch.bool, device=device)
     field.trainable = mask.reshape(-1, 1)
-    state_logits = torch.randn(len(trainable), 1, len(Tokens), device=device)
+    state_logits = torch.randn(len(trainable), 1, len(State), device=device)
     if nonfinite:
         state_logits[~mask] = float("nan")
     state_logits.requires_grad_()
@@ -709,7 +708,7 @@ def test_group_state_loss_respects_trainable_coordinates(trainable, strata, nonf
     state_loss = module.tracked[(ADDRESS, strata, Metric.loss, TensorKey.state)]
     accuracy = (ADDRESS, strata, Metric.accuracy, TensorKey.state)
     if any(trainable):
-        selected_logits = state_logits.reshape(-1, len(Tokens))[mask]
+        selected_logits = state_logits.reshape(-1, len(State))[mask]
         selected_targets = state.reshape(-1)[mask]
         expected = F.cross_entropy(selected_logits, selected_targets)
         torch.testing.assert_close(state_loss, expected)
@@ -734,7 +733,7 @@ def test_group_state_loss_logs_zero_without_accuracy(monkeypatch: pytest.MonkeyP
     )
     field = model.encode(pa.table({"label": ["a", "b"], "selected": [False, False]}), strata="train")["/label"]
     assert not field.trainable.any()
-    state_logits = torch.randn(2, 1, len(Tokens), requires_grad=True)
+    state_logits = torch.randn(2, 1, len(State), requires_grad=True)
     prediction = Prediction(
         address="/label",
         payload=TensorDict(

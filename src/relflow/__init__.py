@@ -47,16 +47,14 @@ from relflow.helpers.optimizers import adamw
 from relflow.inference.callback import Writer
 from relflow.inspection import check, inspect
 from relflow.structs.enums import (
-    AttentionInput,
-    AttentionMode,
     Component,
     Metric,
     Overflow,
     OverflowInput,
+    State,
     Strata,
     StrataInput,
     TensorKey,
-    Tokens,
 )
 from relflow.structs.experiment import (
     NodeAttribute,
@@ -68,9 +66,10 @@ from relflow.structs.experiment import (
     predicate,
     where,
 )
+from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.reduction import Attention, Mean, ReductionConfig
 from relflow.structs.structure import Branch
-from relflow.structs.tasks import Reconstruction, Task, reconstruct
+from relflow.structs.tasks import Contrast, Forecast, Reconstruction, Task, contrast, forecast, reconstruct
 from relflow.structs.tree import Address, HideInput, Leaf
 from relflow.structs.twigs import Index, Twig
 from relflow.tensorfields import (
@@ -155,13 +154,12 @@ __all__ = [
     "Branch",
     "BatchContext",
     "Boolean",
-    "AttentionMode",
-    "AttentionInput",
     "ArrowDataModule",
     "ArrowInput",
     "Category",
     "Component",
     "Context",
+    "Conv",
     "Coordinates",
     "CustomDataModule",
     "DuckDBDataModule",
@@ -181,6 +179,10 @@ __all__ = [
     "Task",
     "Reconstruction",
     "reconstruct",
+    "Forecast",
+    "forecast",
+    "Contrast",
+    "contrast",
     "HideInput",
     "Mean",
     "Model",
@@ -223,7 +225,8 @@ __all__ = [
     "TensorInput",
     "TensorKey",
     "Text",
-    "Tokens",
+    "State",
+    "Transformer",
     "TreeFieldInput",
     "Twig",
     "Vector",

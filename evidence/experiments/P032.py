@@ -111,7 +111,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -229,17 +229,17 @@ def permute_items(rows: list[dict], seed: int) -> tuple[list[dict], np.ndarray]:
 class Item(rf.Branch):
     value = rf.Number
     group = rf.Category(p_unavailable=0.0)
-    deviation = rf.Number(predict=True, objective="mse", n_linear=2)
+    deviation = rf.Number(predict=True, objective="mse", pooling=rf.Attention(n_layers=2))
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="error", n_layers=2, reduction=None)
+    items = Item(length=ITEMS, overflow="error", mixer=rf.Transformer(n_layers=2), reduction=None)
 
 
 @experiment("P032", seed=3720)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=3, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=2048, seed=seed + 1),
         validate=partial(records, rows=512, seed=seed + 2),

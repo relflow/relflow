@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import torch
 
 from relflow.data.arrow import Geometry, Retain, retention
-from relflow.structs.enums import TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey
 from relflow.structs.packages import Prediction
 from relflow.structs.tree import Address, Node
 from relflow.tensorfields.base import TENSORFIELDS, Write
@@ -21,11 +21,33 @@ from relflow.tensorfields.output import STATE, embedding, inferred, state, struc
 
 if TYPE_CHECKING:
     from relflow.architecture.root import Model
+    from relflow.structs.structure import Branch
 
-__all__ = ["Layout", "OutputEntry", "OutputPlan", "Projection", "metadata", "plan", "projection", "write"]
+__all__ = [
+    "Layout",
+    "OutputEntry",
+    "OutputPlan",
+    "Projection",
+    "metadata",
+    "passthrough",
+    "plan",
+    "projection",
+    "rowwise",
+    "write",
+]
 
 RESERVED = frozenset({TensorKey.state.name, TensorKey.inferred.name})
 LIST_MAX = np.iinfo(np.int32).max
+
+
+def passthrough(*, branch: Branch) -> bool:
+    """Report whether an unreduced branch writes one coordinate per token."""
+    return branch.reduction is None and branch.fieldwise
+
+
+def rowwise(*, branch: Branch) -> bool:
+    """Report whether an unreduced branch writes one coordinate per row."""
+    return branch.reduction is None and not branch.fieldwise
 
 
 @dataclass(frozen=True, slots=True)
@@ -302,8 +324,10 @@ def axes(module: Model, address: Address) -> tuple[int | None, ...]:
         return tuple(module.schema.requests[address].shape[1:])
     if address in module.schema.branches:
         lengths = tuple(
-            node.length for node in module.schema.branches[address].path if getattr(node, "type", None) == "branch"
+            node.capacity for node in module.schema.branches[address].path if getattr(node, "type", None) == "branch"
         )
+        if rowwise(branch=module.schema.branches[address]):
+            return lengths[1:]
         structural = lengths[1:-1]
         outputs = module.schema.branch_outputs[address]
         return (*structural, outputs) if outputs is None or outputs > 1 else structural
@@ -405,9 +429,13 @@ def plan(module: Model, retain: Retain = (), *, refresh: bool = False) -> Output
                     for owner in node.path
                     if getattr(owner, "type", None) == "branch"
                     and owner.address != Address()
-                    and (address in module.schema.requests or owner.address != address)
+                    and (
+                        address in module.schema.requests
+                        or owner.address != address
+                        or rowwise(branch=module.schema.branches[address])
+                    )
                 ),
-                passthrough=address in module.schema.branches and module.schema.branches[address].reduction is None,
+                passthrough=address in module.schema.branches and passthrough(branch=module.schema.branches[address]),
                 decoded=decoded,
                 writer=writer,
                 embed=address in embeds,
@@ -463,9 +491,9 @@ def coordinate(module: Model, entry: OutputEntry, prediction: Prediction, expect
         raise ValueError(f"decoded prediction for {address} is missing shared state or inferred tensors")
     state_tensor = cast(torch.Tensor, prediction.payload[TensorKey.state])
     inferred_tensor = cast(torch.Tensor, prediction.payload[TensorKey.inferred])
-    if state_tensor.ndim == 0 or state_tensor.shape[-1] != len(Tokens):
-        raise ValueError(f"prediction state at {address} must end with {len(Tokens)} logits")
-    if state_tensor.numel() != expected * len(Tokens) or inferred_tensor.numel() != expected:
+    if state_tensor.ndim == 0 or state_tensor.shape[-1] != len(State):
+        raise ValueError(f"prediction state at {address} must end with {len(State)} logits")
+    if state_tensor.numel() != expected * len(State) or inferred_tensor.numel() != expected:
         raise ValueError(f"prediction at {address} contains the wrong coordinate count; expected {expected}")
     if entry.writer is None:
         raise RuntimeError(f"compiled output for {address} has no extension writer")

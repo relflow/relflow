@@ -122,7 +122,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -184,11 +184,11 @@ class Transaction(rf.Branch):
 
 
 class Session(rf.Branch):
-    transactions = Transaction(length=4, reduction=rf.Attention())
+    transactions = Transaction(length=4, overflow="head", reduction=rf.Attention())
 
 
 class PredictionModel(rf.Model):
-    sessions = Session(length=3, reduction=rf.Attention())
+    sessions = Session(length=3, overflow="head", reduction=rf.Attention())
     largest_session_total = rf.Number(predict=True, objective="mse")
 
 
@@ -203,7 +203,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     if not all(flattened[index] == flattened[index + 1] for index in range(0, len(flattened), 2)):
         raise ValueError("regrouping pairs must contain identical flattened values")
 
-    model = PredictionModel(d_model=24, n_layers=1, n_heads=4, reduction=rf.Attention())
+    model = PredictionModel(d_model=24, n_heads=4, reduction=rf.Attention())
     data = rf.SyntheticDataModule(train=train, validate=validate, seed=seed)
     model.fit(
         data,

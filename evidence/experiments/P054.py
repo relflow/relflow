@@ -125,7 +125,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -183,15 +183,15 @@ def prepare(frame: pl.DataFrame) -> pl.DataFrame:
 
 class Event(rf.Branch):
     value = rf.Number(query="context.value")
-    answers = rf.Branch(length=1, reduction=None, value=rf.Number(objective="mse", predict=True))
+    answers = rf.Branch(length=1, overflow="head", reduction=None, value=rf.Number(objective="mse", predict=True))
 
 
 class PredictionModel(rf.Model):
-    events = Event(length=LENGTH, reduction=None)
+    events = Event(length=LENGTH, overflow="head", reduction=None)
 
 
 def build() -> rf.Model:
-    return PredictionModel(d_model=32, n_layers=2, n_heads=4, dropout=0.0)
+    return PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, dropout=0.0)
 
 
 def prediction(model: rf.Model, rows: list[dict]) -> tuple[np.ndarray, np.ndarray]:

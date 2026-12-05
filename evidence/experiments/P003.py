@@ -95,7 +95,7 @@
 #
 # ### How it works
 #
-# The item branch uses `attention=None` and `rf.Mean()`. It averages encoded
+# The item branch uses `attention=False` and `rf.Mean()`. It averages encoded
 # Number tokens rather than directly averaging raw amounts, and adds a learned
 # direction scaled by the number of present items over the branch capacity. A
 # learned downstream path must still map that representation to the
@@ -128,7 +128,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -226,7 +226,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention=None, n_layers=2, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
 
 
@@ -236,7 +236,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(random_records(rows=768, seed=seed + 1))
     test = list(random_records(rows=384, seed=seed + 3, maximum=3))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: random_records(rows=768, seed=seed + 1),
         validate=lambda: random_records(rows=192, seed=seed + 2),

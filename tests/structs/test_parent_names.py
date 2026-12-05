@@ -14,7 +14,6 @@ import relflow as rf
 def test_parent_mappings_accept_names_that_collide_with_configuration():
     model = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         fields={"name": rf.Number, "d_model": rf.Number, "fields": rf.Number},
         items=rf.Branch(
@@ -40,7 +39,7 @@ def test_parent_mappings_accept_names_that_collide_with_configuration():
 def test_reused_definitions_bind_independent_nodes_without_changing_templates():
     category = rf.Category(topk=[2], predict=True)
     branch = rf.Branch(length=3, left=category, right=category)
-    model = rf.Model(d_model=16, n_layers=1, n_heads=4, first=branch, second=branch)
+    model = rf.Model(d_model=16, n_heads=4, first=branch, second=branch)
 
     assert category.name is None and category.parent is None
     assert branch.name is None and branch.parent is None
@@ -63,7 +62,7 @@ def test_mapping_keyword_collisions_do_not_bind_or_mutate_definitions():
 
 def test_extend_binds_reserved_names_and_keeps_rejected_mutations_atomic():
     field = rf.Number()
-    model = rf.Model(d_model=16, n_layers=1, n_heads=4, items=rf.Branch(value=field))
+    model = rf.Model(d_model=16, n_heads=4, items=rf.Branch(value=field))
     selected = rf.where("name") == "items"
     model.extend(selected, fields={"include_root": field}, score=field)
     assert "/items/include_root" in model.schema.requests
@@ -79,7 +78,7 @@ def test_extend_binds_reserved_names_and_keeps_rejected_mutations_atomic():
 def test_construction_policy_names_remain_available_as_children(constructor):
     model = constructor(
         d_model=8,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         defaults=rf.Number,
         fields={"preset": rf.Number},
@@ -96,7 +95,6 @@ def test_construction_policy_names_remain_available_as_children(constructor):
 def test_named_checkpoint_restoration_preserves_masks_aliases_and_weights(tmp_path):
     model = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         items=rf.Branch(length=3, label=rf.Category(predict=True)),
     )
@@ -120,7 +118,7 @@ def test_late_extension_fields_keep_the_same_binding_and_validation_contract():
             fields: int = 7
 
         definition = Request(scale=3, fields=9, hide=0.25)
-        schema = rf.Schema.from_tree(d_model=16, n_layers=1, n_heads=4, custom=definition)
+        schema = rf.Schema.from_tree(d_model=16, n_heads=4, custom=definition)
         restored = rf.Schema.model_validate_json(schema.model_dump_json())
         assert restored.requests["/custom"].scale == 3
         assert restored.requests["/custom"].fields == 9

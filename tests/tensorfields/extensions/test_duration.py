@@ -56,7 +56,7 @@ def test_duration_observes_computed_values_in_source_units_before_input_masking(
     assert stats["count"] == 3
     assert stats["mean"] == pytest.approx(0.5 / 3)
     if not mask:
-        assert field.state.flatten().tolist() == [rf.Tokens.valued] * 3 + [rf.Tokens.null]
+        assert field.state.flatten().tolist() == [rf.State.valued] * 3 + [rf.State.null]
 
 
 @pytest.mark.parametrize(("endpoint", "expected"), [("start", 2.5), ("end", -2.5)])
@@ -171,10 +171,10 @@ def test_duration_broadcasts_account_dates_after_transaction_cropping_without_lo
 
     assert field.content.reshape(4, 2).tolist() == [[0, 4], [0, 0], [0, 0], [0, 0]]
     assert field.state.reshape(4, 2).tolist() == [
-        [rf.Tokens.padded, rf.Tokens.valued],
-        [rf.Tokens.padded] * 2,
-        [rf.Tokens.padded] * 2,
-        [rf.Tokens.null, rf.Tokens.padded],
+        [rf.State.padded, rf.State.valued],
+        [rf.State.padded] * 2,
+        [rf.State.padded] * 2,
+        [rf.State.null, rf.State.padded],
     ]
     assert len(model.predict(records)) == len(records)
 

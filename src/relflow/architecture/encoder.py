@@ -2,15 +2,22 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING, Any, cast
 
 import torch
 from tensordict import TensorDict
 
-from relflow.architecture.attention import RotaryMultiheadAttention
+from relflow.architecture.anchor import anchor
+from relflow.architecture.attention import RotaryMultiheadAttention, triangle
 from relflow.architecture.blocks import feed_forward, norm
+from relflow.architecture.contrastive import hierarchical
+from relflow.architecture.convolution import ConvMixer
 from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customized, pack, unpack
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool, Pool
+from relflow.architecture.rows import RowStage, extents
+from relflow.architecture.views import crops, pairs
+from relflow.structs.experiment import row_width
+from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.packages import Parcel
 from relflow.structs.reduction import Attention, Mean
 from relflow.structs.tree import Address, Leaf, Node
@@ -25,7 +32,7 @@ if TYPE_CHECKING:
 def locate(parcel: Parcel, *, schema: Schema, geometry: TensorDict | None) -> Parcel:
     """Attach structural leaf coordinates independently of values and masking."""
     branch = cast("Branch", schema.requests[parcel.origin].parent)
-    capacity = branch.length
+    capacity = branch.capacity
     width = parcel.payload.shape[-2]
     shape = tuple(parcel.payload.shape[:-2])
     layout = cast("Geometry", geometry[branch.address]) if geometry is not None else None
@@ -58,21 +65,7 @@ def sequence(
     first = parcels[0]
     device = first.payload.device
     shape = tuple(first.payload.shape[:-2])
-    declared = next((parcel.widths for parcel in parcels if parcel.widths is not None), None)
-    # Leaves hold one token per item, so the narrowest undeclared parcel sets the item count.
-    items = declared.shape[-1] if declared is not None else min(parcel.payload.shape[-2] for parcel in parcels)
-    widths: list[torch.Tensor] = []
-    for parcel in parcels:
-        count = parcel.payload.shape[-2]
-        if parcel.widths is not None:
-            widths.append(parcel.widths)
-        elif items and count % items:
-            raise ValueError(
-                f"parcel from '{parcel.origin}' holds {count} tokens per instance of '{parcel.destination}', "
-                f"which is not a multiple of its {items} items"
-            )
-        else:
-            widths.append(torch.full((*shape, items), count // items if items else 0, dtype=torch.int64, device=device))
+    items, widths = extents(parcels=parcels)
     stride = torch.stack(widths).sum(dim=0)
     start = stride.cumsum(dim=-1) - stride
     lead = torch.zeros_like(stride)
@@ -140,6 +133,8 @@ class RotaryTransformerEncoderLayer(torch.nn.Module):
         *,
         packing: Packed | None = None,
         positions: torch.Tensor | None = None,
+        mask: torch.Tensor | None = None,
+        causal: bool = False,
     ) -> torch.Tensor:
         if packing is not None:
             return block(self, inputs, packing)
@@ -156,6 +151,8 @@ class RotaryTransformerEncoderLayer(torch.nn.Module):
             normed,
             normed,
             key_padding_mask=None if present is None else ~present,
+            mask=mask,
+            causal=causal,
             query_positions=positions,
             key_positions=positions,
         )
@@ -164,6 +161,54 @@ class RotaryTransformerEncoderLayer(torch.nn.Module):
 
     if TYPE_CHECKING:
         __call__ = forward
+
+
+class TransformerMixer(torch.nn.ModuleList):
+    """Mix the tokens of a branch sequence with rotary transformer layers, applied in order.
+
+    A causal stack lets a token see only the tokens at or before its own; its branch holds one token per row.
+    """
+
+    def __init__(self, layers: Iterable[torch.nn.Module] = (), *, causal: bool = False) -> None:
+        super().__init__(layers)
+        self.causal = causal
+
+    def forward(
+        self,
+        tokens: torch.Tensor,
+        *,
+        present: torch.Tensor | None,
+        positions: torch.Tensor | None,
+        packing: Packed | None,
+    ) -> torch.Tensor:
+        """Encode prepared sequences; absent presence means every token is live.
+
+        Args:
+            tokens: Tokens of shape ``(rows, L, d_model)``, or packed live tokens.
+            present: Boolean presence of shape ``(rows, L)``, or ``None`` for all live.
+            positions: Structural positions, or ``None`` when the branch has none.
+            packing: Layout of packed live tokens, or ``None`` for dense input.
+
+        Returns:
+            Mixed tokens shaped like ``tokens``.
+        """
+        if packing is not None:
+            for layer in cast("Iterable[RotaryTransformerEncoderLayer]", self):
+                tokens = layer(tokens, present=present, packing=packing)
+            return tokens
+        # Layers see keywords only when they apply, so replaced layers keep their arity.
+        extra: dict[str, Any] = {} if positions is None else {"positions": positions}
+        if self.causal:
+            # Without padding SDPA builds the triangle itself; with it, every layer shares one mask.
+            # The presence check is one host sync per forward.
+            if present is None or bool(present.all()):
+                present = None
+                extra["causal"] = True
+            else:
+                extra["mask"] = triangle(present)
+        for layer in cast("Iterable[RotaryTransformerEncoderLayer]", self):
+            tokens = layer(tokens, present=present, **extra)
+        return tokens
 
 
 class Cross(torch.nn.Module):
@@ -217,41 +262,47 @@ class BranchEncoder(torch.nn.Module):
         # Schema binding attaches every branch to a node, including the schema root.
         self.destination: Address = cast(Node, branch.parent).address
 
-        layers: list[RotaryTransformerEncoderLayer] = []
-        attention = branch.attention
-        if attention is not None:
-            for _ in range(branch.n_layers):
-                layers.append(
-                    RotaryTransformerEncoderLayer(
-                        d_model=schema.d_model,
-                        nhead=branch.n_heads,
-                        n_kv_heads=attention.kv_heads(branch.n_heads),
-                        dropout=dropout,
-                        ffnx=branch.ffnx,
-                    )
+        self.causal = branch.causal
+        self.encoder: TransformerMixer | ConvMixer
+        match branch.mixer:
+            case Conv(n_blocks=n_blocks):
+                # Branch validation resolves an unset depth from the branch capacity.
+                self.encoder = ConvMixer(width=schema.d_model, n_blocks=cast(int, n_blocks), causal=self.causal)
+            case Transformer(n_layers=n_layers, n_heads=n_heads, kv_heads=kv_heads):
+                heads = n_heads or branch.n_heads
+                self.encoder = TransformerMixer(
+                    [
+                        RotaryTransformerEncoderLayer(
+                            d_model=schema.d_model,
+                            nhead=heads,
+                            n_kv_heads=kv_heads or heads,
+                            dropout=dropout,
+                            ffnx=branch.ffnx,
+                        )
+                        for _ in range(n_layers)
+                    ],
+                    causal=self.causal,
                 )
-
-        self.encoder = torch.nn.ModuleList(layers)
+            case None:
+                self.encoder = TransformerMixer(causal=self.causal)
 
         # Twigs shape the branch but contribute no tokens.
         members = [child for child in branch.fields if not isinstance(child, Twig)]
         # An Index rotates this branch's attention by record index instead of record ordinal.
         self.indexed = indexed(branch) is not None
-        widths = [
-            int(child.active) if isinstance(child, Leaf) else schema.branch_outputs[child.address] for child in members
-        ]
-        child_width = None if any(width is None for width in widths) else sum(cast(list[int], widths))
-        self.input_width = None if branch.length is None or child_width is None else branch.length * child_width
+        self.input_width = schema.branch_widths[address]
         # Skipped targets occupy slots but never carry a present token, so the
         # count lanes normalize by embedded leaves only; adding a hidden target
         # then leaves every existing prediction in place.
-        visible = [
-            int(child.embedded) if isinstance(child, Leaf) else schema.branch_outputs[child.address]
-            for child in members
-        ]
-        visible_width = None if any(width is None for width in visible) else sum(cast(list[int], visible))
-        self.visible_width = None if branch.length is None or visible_width is None else branch.length * visible_width
-        self.parent_capacity = getattr(branch.parent, "length", 1)
+        visible = row_width(
+            fieldwise=branch.fieldwise,
+            widths=[
+                int(child.embedded) if isinstance(child, Leaf) else schema.branch_outputs[child.address]
+                for child in members
+            ],
+        )
+        self.visible_width = None if branch.capacity is None or visible is None else branch.capacity * visible
+        self.parent_capacity = getattr(branch.parent, "capacity", 1)
         self.child_order = {child.address: index for index, child in enumerate(branch.fields)}
         # A child branch reads its parent's own fields before encoding: one
         # projection of their mean reaches every token and every reduction
@@ -291,7 +342,7 @@ class BranchEncoder(torch.nn.Module):
                 )
             )
             self.coordinate_encoder = Cross(slots, schema.d_model, dropout)
-        elif attention is not None and coordinate_tokens > 1:
+        elif branch.attention and coordinate_tokens > 1:
             coordinate_heads = branch.n_heads
             while coordinate_heads > 0 and (
                 schema.d_model % coordinate_heads != 0 or schema.d_model // coordinate_heads < 2
@@ -304,10 +355,13 @@ class BranchEncoder(torch.nn.Module):
             self.coordinate_encoder = RotaryTransformerEncoderLayer(
                 d_model=schema.d_model,
                 nhead=coordinate_heads,
-                n_kv_heads=attention.kv_heads(coordinate_heads),
+                n_kv_heads=coordinate_heads,
                 dropout=dropout,
                 ffnx=branch.ffnx,
             )
+
+        self.task = branch.contrast
+        self.rows = None if branch.fieldwise else RowStage(branch=branch, schema=schema, dropout=dropout)
 
         self.reduction = branch.reduction
         # An unbounded visible width leaves the lanes to the capacity observed while training.
@@ -327,7 +381,7 @@ class BranchEncoder(torch.nn.Module):
                     nhead=branch.reduction.n_heads or branch.n_heads,
                     dropout=float(branch.reduction.dropout if branch.reduction.dropout is not None else dropout),
                     n_linear=branch.reduction.n_layers,
-                    position=branch.reduction.position,
+                    position=branch.reduction.position is not False,
                     mass_capacity=capacity,
                     mass=True,
                     ffnx=branch.ffnx,
@@ -335,25 +389,42 @@ class BranchEncoder(torch.nn.Module):
             case _:
                 raise ValueError(f"unsupported branch reduction: {branch.reduction}")
 
-    def forward(
-        self,
-        parcels: list[Parcel],
-        *,
-        geometry: TensorDict | None = None,
-        context: list[Parcel] | None = None,
-        sequenced: bool = False,
-    ) -> Parcel:
-        """Encode one branch; ``sequenced`` also routes its encoded sequence to the decoders beneath it."""
-        from relflow.architecture.compiler import canonical
+    def admit(self, *, parcels: list[Parcel]) -> list[Parcel]:
+        """Check that every parcel comes from a child and order them by field order.
 
+        Args:
+            parcels: Child parcels addressed to this branch.
+
+        Returns:
+            The parcels sorted by the declaration order of their origins.
+
+        Raises:
+            ValueError: If no parcel is given or one comes from a non-child address.
+        """
         if not parcels:
-            raise ValueError(f"branch encoder '{self.origin}' requires at least one child parcel")
+            message = f"branch encoder '{self.origin}' requires at least one child parcel"
+            raise ValueError(message)
 
         unknown = [parcel.origin for parcel in parcels if parcel.origin not in self.child_order]
         if unknown:
             origins = ", ".join(repr(str(origin)) for origin in unknown)
-            raise ValueError(f"branch encoder '{self.origin}' received parcel(s) from non-child address(es): {origins}")
-        parcels = sorted(parcels, key=lambda parcel: self.child_order[parcel.origin])
+            message = f"branch encoder '{self.origin}' received parcel(s) from non-child address(es): {origins}"
+            raise ValueError(message)
+        return sorted(parcels, key=lambda parcel: self.child_order[parcel.origin])
+
+    def inform(
+        self, *, parcels: list[Parcel], context: list[Parcel] | None
+    ) -> tuple[list[Parcel], torch.Tensor | None]:
+        """Add the projected parent record to every token of every parcel.
+
+        Args:
+            parcels: Ordered child parcels.
+            context: Parcels of the parent fields, or ``None`` for no conditioning.
+
+        Returns:
+            The conditioned parcels and the ``(rows, d_model)`` projection, or the
+            unchanged parcels and ``None`` when nothing conditions this branch.
+        """
         conditioned: torch.Tensor | None = None
         if self.conditioning is not None and context:
             # The parent's record reaches every token before its fields are mixed,
@@ -375,7 +446,149 @@ class BranchEncoder(torch.nn.Module):
                 )
                 for parcel in parcels
             ]
+        return parcels, conditioned
+
+    def mix(
+        self,
+        selected: torch.Tensor,
+        *,
+        present: torch.Tensor,
+        positions: torch.Tensor | None,
+    ) -> torch.Tensor:
+        """Run the sequence layers over the rows that hold at least one token.
+
+        Args:
+            selected: Tokens of shape ``(rows, L, d_model)`` with padding zeroed.
+            present: Boolean token presence of shape ``(rows, L)``.
+            positions: Positions the layers rotate by, or ``None`` when not positioned.
+
+        Returns:
+            Mixed tokens of shape ``(rows, L, d_model)``.
+        """
+        from relflow.architecture.compiler import canonical
+
+        # Only an unobserved transformer stack packs its live tokens; the convolution reads dense rows.
+        prepared = isinstance(self.encoder, TransformerMixer) and bool(self.encoder) and not customized(self.encoder)
+        full = prepared and bool(present.all())
+        if prepared and not full:
+            values, packing = pack(selected, present, positions, causal=self.causal)
+            values = self.compute(values, present, packing=packing)
+            return unpack(
+                values,
+                packing,
+                selected,
+                present,
+                cast(Iterable[RotaryTransformerEncoderLayer], self.encoder),
+            )
+        # FlashAttention uses a CUDA grid dimension for sequence batches.
+        unmasked = (
+            full
+            and selected.is_cuda
+            and selected.shape[0] <= SDPA_BATCH_MAX
+            and type(self) is BranchEncoder
+            and canonical(self, self.compute)
+        )
+        extra: dict[str, Any] = {} if positions is None else {"positions": positions}
+        return self.compute(selected, None if unmasked else present, **extra)
+
+    def contrast(
+        self,
+        tokens: torch.Tensor,
+        *,
+        present: torch.Tensor,
+        positions: torch.Tensor | None,
+        generator: torch.Generator | None,
+    ) -> torch.Tensor | None:
+        """Encode two crops of every record with the branch mixer and contrast them.
+
+        The crops share the parameters and the causal rule of the full record, which alone continues to the
+        parent and the decoders.
+
+        Args:
+            tokens: Row tokens before the mixer, shape ``(rows, L, d_model)``.
+            present: Boolean row presence of shape ``(rows, L)``.
+            positions: Row positions of shape ``(rows, L)``, or ``None`` when not positioned.
+            generator: Source of the crop draws; ``None`` at prediction, whatever the module mode.
+
+        Returns:
+            Per-record shares of the loss, shape ``(rows,)``; ``None`` for a branch without a contrast task or
+            without a generator.
+        """
+        if self.task is None or generator is None:
+            return None
+        cut = crops(tokens=tokens, present=present, positions=positions, task=self.task, generator=generator)
+        # Dense attention over a crop without a live row returns NaN, so only live crops are mixed.
+        indices = cut.present.any(dim=1).nonzero(as_tuple=False).reshape(-1)
+        mixed = tokens.new_zeros(cut.tokens.shape)
+        if indices.numel():
+            live = cut.present.index_select(0, indices)
+            chosen = self.compute(
+                cut.tokens.index_select(0, indices).masked_fill(~live.unsqueeze(-1), 0.0),
+                live,
+                positions=None if cut.positions is None else cut.positions.index_select(0, indices),
+            )
+            mixed = mixed.index_copy(0, indices, chosen.masked_fill(~live.unsqueeze(-1), 0.0).to(dtype=mixed.dtype))
+        elif torch.is_grad_enabled():
+            mixed = mixed + anchor(module=self)
+        first, second, aligned = pairs(mixed=mixed, views=cut)
+        return hierarchical(first=first, second=second, present=aligned)
+
+    def reduce(
+        self,
+        selected: torch.Tensor,
+        *,
+        present: torch.Tensor,
+        evidence: torch.Tensor,
+        context: torch.Tensor | None,
+        positions: torch.Tensor | None,
+        width: int,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Reduce mixed tokens to this branch summary, or keep the sequence without a reduction.
+
+        Args:
+            selected: Mixed tokens of shape ``(rows, L, d_model)``.
+            present: Boolean token presence of shape ``(rows, L)``.
+            evidence: Tokens before mixing, with padding zeroed, used for presence mass.
+            context: Parent projection of shape ``(rows, d_model)``, or ``None``.
+            positions: Positions the pool rotates by, or ``None`` when not positioned.
+            width: Number of output tokens per row.
+
+        Returns:
+            The output tokens and their boolean presence.
+        """
+        if self.pool is None:
+            return selected, present
+        if isinstance(self.pool, LearnedQueryCrossAttention):
+            output = self.pool(
+                selected,
+                present=present,
+                context=None if context is None else context.unsqueeze(1).expand(-1, width, -1),
+                evidence=evidence,
+                memory_positions=positions,
+            )
+        else:
+            output = self.pool(selected, present=present)
+        return output, torch.ones((selected.shape[0], width), dtype=torch.bool, device=present.device)
+
+    def forward(
+        self,
+        parcels: list[Parcel],
+        *,
+        geometry: TensorDict | None = None,
+        context: list[Parcel] | None = None,
+        sequenced: bool = False,
+        generator: torch.Generator | None = None,
+    ) -> Parcel:
+        """Encode one branch; ``sequenced`` also routes its encoded sequence to the decoders beneath it.
+
+        ``generator`` feeds the contrast task of the branch; prediction leaves it unset.
+        """
+
+        parcels = self.admit(parcels=parcels)
+        parcels, conditioned = self.inform(parcels=parcels, context=context)
         parcels = self.contextualize(parcels)
+        if self.rows is not None:
+            parcels = self.rows(parcels)
         positions, spans, slots = sequence(parcels)
         positioned = self.indexed or any(parcel.positions is not None for parcel in parcels)
         # Index positions steer only this branch's attention and pool; routed
@@ -401,11 +614,18 @@ class BranchEncoder(torch.nn.Module):
         rows = N * math.prod(dims)
         encoded: torch.Tensor = concatenated.reshape(rows, L, C)
         present = present.reshape(rows, L)
-        if isinstance(self.pool, Pool):
+        if self.pool is not None:
             self.pool.observe(present)
         flat_positions = rotated.reshape(rows, L)
         active = present.any(dim=1)
         indices = active.nonzero(as_tuple=False).reshape(-1)
+        shares = self.contrast(
+            encoded.masked_fill(~present.unsqueeze(-1), 0.0),
+            present=present,
+            positions=flat_positions if positioned else None,
+            generator=generator,
+        )
+        objective = None if shares is None else shares.reshape(N, *dims)
 
         output_width = L if self.n_outputs is None else self.n_outputs
         count = indices.numel()
@@ -417,64 +637,29 @@ class BranchEncoder(torch.nn.Module):
         if count:
             selected = encoded if complete else encoded.index_select(0, indices)
             selected_present = present.index_select(0, indices)
-            selected_positions = flat_positions if complete else flat_positions.index_select(0, indices)
+
+            def take(*, value: torch.Tensor | None) -> torch.Tensor | None:
+                """Keep the live records of an optional per-record tensor."""
+                return value if value is None or complete else value.index_select(0, indices)
+
+            selected_positions = cast(torch.Tensor, take(value=flat_positions))
             selected = selected.masked_fill(~selected_present.unsqueeze(-1), 0.0)
             evidence = selected
-            selected_context = (
-                None if conditioned is None else conditioned if complete else conditioned.index_select(0, indices)
+            selected_context = take(value=conditioned)
+
+            selected = self.mix(
+                selected,
+                present=selected_present,
+                positions=selected_positions if positioned else None,
             )
-
-            prepared = bool(self.encoder) and not customized(self.encoder)
-            full = prepared and bool(selected_present.all())
-            if prepared and not full:
-                values, packing = pack(selected, selected_present, selected_positions if positioned else None)
-                values = self.compute(values, selected_present, packing=packing)
-                selected = unpack(
-                    values,
-                    packing,
-                    selected,
-                    selected_present,
-                    cast(Iterable[RotaryTransformerEncoderLayer], self.encoder),
-                )
-            else:
-                # FlashAttention uses a CUDA grid dimension for sequence batches.
-                unmasked = (
-                    full
-                    and selected.is_cuda
-                    and selected.shape[0] <= SDPA_BATCH_MAX
-                    and type(self) is BranchEncoder
-                    and canonical(self, self.compute)
-                )
-                if positioned:
-                    selected = self.compute(
-                        selected, None if unmasked else selected_present, positions=selected_positions
-                    )
-                else:
-                    selected = self.compute(selected, None if unmasked else selected_present)
-
-            match self.reduction:
-                case None:
-                    selected_output = selected
-                    selected_output_present = selected_present
-                case _:
-                    assert self.pool is not None
-                    if isinstance(self.pool, LearnedQueryCrossAttention):
-                        selected_output = self.pool(
-                            selected,
-                            present=selected_present,
-                            context=None
-                            if selected_context is None
-                            else selected_context.unsqueeze(1).expand(-1, output_width, -1),
-                            evidence=evidence,
-                            memory_positions=selected_positions if positioned else None,
-                        )
-                    else:
-                        selected_output = self.pool(selected, present=selected_present)
-                    selected_output_present = torch.ones(
-                        (indices.numel(), output_width),
-                        dtype=torch.bool,
-                        device=present.device,
-                    )
+            selected_output, selected_output_present = self.reduce(
+                selected,
+                present=selected_present,
+                evidence=evidence,
+                context=selected_context,
+                positions=selected_positions if positioned else None,
+                width=output_width,
+            )
 
             complete = complete and (
                 selected_output.shape == shape
@@ -495,14 +680,20 @@ class BranchEncoder(torch.nn.Module):
                 reduced = reduced.index_copy(0, indices, selected_output)
                 reduced_present = reduced_present.index_copy(0, indices, selected_output_present)
             elif torch.is_grad_enabled():
-                for parameter in self.parameters():
-                    reduced = reduced + parameter.sum() * 0.0
+                reduced = reduced + anchor(module=self)
 
         reduced = reduced.reshape(N, *dims, output_width, C)
         reduced_present = reduced_present.reshape(N, *dims, output_width)
         if self.n_outputs is None:
             return self.route(
-                reduced, reduced_present, positions, spans, slots, capacity=self.input_width, geometry=geometry
+                reduced,
+                reduced_present,
+                positions,
+                spans,
+                slots,
+                capacity=self.input_width,
+                geometry=geometry,
+                objective=objective,
             )
 
         summary = self.route(
@@ -513,6 +704,7 @@ class BranchEncoder(torch.nn.Module):
             torch.ones((N, *dims, output_width), device=encoded.device, dtype=torch.bool),
             capacity=self.n_outputs,
             geometry=geometry,
+            objective=objective,
         )
         if not sequenced:
             return summary
@@ -548,6 +740,7 @@ class BranchEncoder(torch.nn.Module):
         capacity: int | None,
         geometry: TensorDict | None,
         destination: Address | None = None,
+        objective: torch.Tensor | None = None,
     ) -> Parcel:
         """Flatten one output per instance onto the parent's item axis, numbering positions item by item."""
         N, *dims, width, C = payload.shape
@@ -583,6 +776,7 @@ class BranchEncoder(torch.nn.Module):
             spans=spans,
             slots=slots,
             widths=widths,
+            objective=objective,
             batch_size=N,
         )
 
@@ -615,14 +809,7 @@ class BranchEncoder(torch.nn.Module):
 
         Layers receive the branch's structural positions whenever it has them.
         """
-        for layer in cast(Iterable[RotaryTransformerEncoderLayer], self.encoder):
-            if packing is not None:
-                inputs = layer(inputs, present=present, packing=packing)
-            elif positions is not None:
-                inputs = layer(inputs, present=present, positions=positions)
-            else:
-                inputs = layer(inputs, present=present)
-        return inputs
+        return self.encoder(inputs, present=present, positions=positions, packing=packing)
 
     def contextualize(self, parcels: list[Parcel]) -> list[Parcel]:
         """Mix each item's fields: its leaves and the summaries of its reduced child branches."""

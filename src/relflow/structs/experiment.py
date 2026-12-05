@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import functools
-from collections.abc import Callable, Generator, Mapping
+from collections.abc import Callable, Generator, Iterable, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, cast
@@ -12,7 +12,8 @@ import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
+from relflow.structs.enums import Component, Overflow, Strata
+from relflow.structs.mixer import MixerConfig, Transformer, merge
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
     NodeAttribute,
@@ -23,8 +24,8 @@ from relflow.structs.selectors import (
     predicate,
     where,
 )
-from relflow.structs.structure import Branch, RequestTypes
-from relflow.structs.tasks import SUPERVISED, BoundTask, Reconstruction, Selection, TaskInput, selection, validate
+from relflow.structs.structure import OMITTED, Branch, RequestTypes
+from relflow.structs.tasks import SUPERVISED, BoundTask, Selection, TaskInput, selection, validate
 from relflow.structs.tree import Address, HideInput, Leaf, Node, Rate, check_policy_options
 from relflow.structs.twigs import Twig
 from relflow.tensorfields.base import TENSORFIELDS
@@ -62,6 +63,17 @@ class Roles:
         return frozenset(self.reconstruct)
 
 
+def row_width(*, fieldwise: bool, widths: list[int | None]) -> int | None:
+    """Count the tokens one row of a branch contributes from the token widths of its children.
+
+    A row-wise branch pools a row to one token when any child has one. A fieldwise branch keeps every child token, so its width is
+    ``None`` when any child width depends on the observed collections.
+    """
+    if not fieldwise:
+        return int(any(width != 0 for width in widths))
+    return None if None in widths else sum(cast(list[int], widths))
+
+
 def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | None = None) -> SchemaField:
     """Bind a fresh subtree without changing the reusable definition or its parent links."""
     if isinstance(value, type) and issubclass(value, Branch):
@@ -83,9 +95,10 @@ def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | No
     payload = value.model_dump(mode="python", round_trip=True, exclude=excluded)
     payload["name"] = name
     if defaults is not None:
-        payload.update(
-            {option: default for option, default in defaults(value).items() if option not in value.model_fields_set}
-        )
+        preset = defaults(value)
+        payload.update({option: default for option, default in preset.items() if option not in value.model_fields_set})
+        if isinstance(value, Branch) and "mixer" in value.model_fields_set:
+            payload["mixer"] = merge(value.mixer, preset.get("mixer"))
     if isinstance(value, Branch):
         payload["fields"] = [bind_tree_field(cast(str, child.name), child, defaults=defaults) for child in value.fields]
     if isinstance(value, Branch) and getattr(type(value), "__relflow_fields__", {}):
@@ -98,6 +111,21 @@ def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | No
     if defaults is None:
         object.__setattr__(bound, "__pydantic_fields_set__", value.model_fields_set | {"name"})
     return bound
+
+
+def inherit(fields: Iterable[SchemaField], heads: int) -> None:
+    """Give every bound node that leaves ``n_heads`` unset the heads of its parent, recursively.
+
+    A preset sets ``n_heads`` on every node it binds, so inheritance applies only to nodes bound without one.
+    """
+    for field in fields:
+        if isinstance(field, Twig):
+            continue
+        if "n_heads" not in field.model_fields_set:
+            field.n_heads = heads
+            field.model_fields_set.discard("n_heads")
+        if isinstance(field, Branch):
+            inherit(field.fields, field.n_heads)
 
 
 def bind_fields(
@@ -150,15 +178,15 @@ class Schema(Node):
         cls,
         *,
         d_model: int,
-        n_layers: int,
         n_heads: int,
         ffnx: int = 8,
         fields: Mapping[str, TreeFieldInput] | None = None,
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = AttentionMode.mha,
+        attention: bool = cast(bool, OMITTED),
         cross: bool = False,
+        mixer: MixerConfig | None = Transformer(),
         reduction: ReductionConfig | None = Attention(),
         dropout: Rate | None = None,
         hide: HideInput = (),
@@ -172,21 +200,25 @@ class Schema(Node):
             d_model=d_model,
             fields=fields,
             children=field_kwargs,
-            options=dict(
-                query=query,
-                description=description,
-                embed=embed,
-                attention=attention,
-                cross=cross,
-                n_layers=n_layers,
-                n_heads=n_heads,
-                ffnx=ffnx,
-                reduction=reduction,
-                dropout=dropout,
-                hide=hide,
-                ignore=ignore,
-                task=task,
-            ),
+            options={
+                name: value
+                for name, value in dict(
+                    query=query,
+                    description=description,
+                    embed=embed,
+                    attention=attention,
+                    cross=cross,
+                    mixer=mixer,
+                    n_heads=n_heads,
+                    ffnx=ffnx,
+                    reduction=reduction,
+                    dropout=dropout,
+                    hide=hide,
+                    ignore=ignore,
+                    task=task,
+                ).items()
+                if value is not OMITTED
+            },
         )
 
     def model_post_init(self, __context):
@@ -225,7 +257,7 @@ class Schema(Node):
                     targets = tuple(
                         leaf.address
                         for child in node.fields
-                        if child.name not in rule.ignore
+                        if rule.covers(name=child.name)
                         for leaf in PreOrderIter(child)
                         if isinstance(leaf, Leaf) and leaf.active
                     )
@@ -256,7 +288,10 @@ class Schema(Node):
     def roles(self) -> Roles:
         objectives = {address for binding in self.tasks for address in binding.targets}
         reconstruction = {
-            address for binding in self.tasks if isinstance(binding.task, Reconstruction) for address in binding.targets
+            address
+            for binding in self.tasks
+            if (rule := selection(binding.task)) is not None and rule.action == "reconstruct"
+            for address in binding.targets
         }
         fixed_targets = frozenset(
             address
@@ -290,6 +325,16 @@ class Schema(Node):
     @property
     def objectives(self) -> list[Address]:
         return list(self.roles.objectives)
+
+    @property
+    def scored(self) -> list[Address]:
+        """Addresses that own a training loss in pre-order: objective leaves and contrast branches."""
+        leaves = set(self.roles.objectives)
+        return [
+            node.address
+            for node in PreOrderIter(self.fields)
+            if node.address in leaves or (isinstance(node, Branch) and node.contrast is not None)
+        ]
 
     @property
     def decodes(self) -> list[Address]:
@@ -337,11 +382,8 @@ class Schema(Node):
                 if not any(width != 0 for width in widths):
                     outputs[address] = 0
                 elif branch.reduction is None:
-                    outputs[address] = (
-                        None
-                        if branch.length is None or any(width is None for width in widths)
-                        else branch.length * sum(cast(int, width) for width in widths)
-                    )
+                    per_row = row_width(fieldwise=branch.fieldwise, widths=widths)
+                    outputs[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
                 else:
@@ -361,14 +403,11 @@ class Schema(Node):
                 for child in branch.fields
                 if not isinstance(child, Twig)
             ]
-            widths[address] = (
-                None
-                if branch.length is None or any(part is None for part in parts)
-                else branch.length * sum(cast(int, part) for part in parts)
-            )
+            per_row = row_width(fieldwise=branch.fieldwise, widths=parts)
+            widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 
-    def overflows(self, address: Address) -> tuple[Overflow | None, ...]:
+    def overflows(self, address: Address) -> tuple[Overflow, ...]:
         return (Overflow.error, *self.requests[Address(str(address))].overflows)
 
     def forward_for(self, strata: Strata | str) -> list[Address]:
@@ -416,13 +455,27 @@ class Schema(Node):
             )
         for branch in self.branches.values():
             branch.post_bind_validate()
-            if branch.attention is not None and (
+            mixer_heads = branch.mixer.n_heads if isinstance(branch.mixer, Transformer) else None
+            inherited = isinstance(branch.mixer, Transformer) and mixer_heads is None
+            if (branch.attention or inherited) and (
                 self.d_model % branch.n_heads != 0 or self.d_model // branch.n_heads < 2
             ):
                 raise ValueError(
                     f"branch '{branch.address}' encoder: d_model must be divisible by nhead "
                     f"with at least two dimensions per head; got d_model={self.d_model}, "
                     f"n_heads={branch.n_heads}; override d_model or this branch's n_heads"
+                )
+            kv_heads = branch.mixer.kv_heads if isinstance(branch.mixer, Transformer) else None
+            if kv_heads is not None and (mixer_heads or branch.n_heads) % kv_heads:
+                raise ValueError(
+                    f"branch '{branch.address}' Transformer kv_heads={kv_heads} must divide its "
+                    f"n_heads={mixer_heads or branch.n_heads}; choose a divisor or leave kv_heads unset"
+                )
+            if mixer_heads is not None and (self.d_model % mixer_heads != 0 or self.d_model // mixer_heads < 2):
+                raise ValueError(
+                    f"branch '{branch.address}' Transformer requires n_heads to divide d_model with at least two "
+                    f"dimensions per head; got d_model={self.d_model}, n_heads={mixer_heads}; override d_model or "
+                    "the Transformer's n_heads"
                 )
             if branch.embed and self.branch_outputs[branch.address] == 0:
                 raise ValueError(
@@ -431,7 +484,7 @@ class Schema(Node):
                 )
             if isinstance(branch.reduction, Attention):
                 n_heads = branch.reduction.n_heads or branch.n_heads
-                minimum = 2 if branch.reduction.position else 1
+                minimum = 2 if branch.reduction.position is not False else 1
                 if self.d_model % n_heads != 0 or self.d_model // n_heads < minimum:
                     raise ValueError(
                         f"branch '{branch.address}' Attention reduction requires n_heads to divide "
@@ -440,26 +493,41 @@ class Schema(Node):
                         "override d_model or the reduction's n_heads"
                     )
 
+        for address in self.objectives:
+            request = self.requests[address]
+            leaked = next(
+                (node for node in request.path[:-2] if isinstance(node, Branch) and node.causal),
+                None,
+            )
+            if leaked is not None:
+                message = (
+                    f"target '{address}' sits below causal branch '{leaked.address}' in a child branch, whose "
+                    "decoder reads every row of the causal branch; move the target onto the causal branch "
+                    "or set causal=False"
+                )
+                raise ValueError(message)
+
         for twig in self.twigs.values():
             twig.post_bind_validate()
 
         decoded = {*self.objectives, *self.embed}
         for request in self.requests.values():
             request.post_bind_validate()
-            if request.address not in decoded or request.pooling != "query":
+            pooling = request.pooling
+            if request.address not in decoded or not isinstance(pooling, Attention):
                 continue
             positional = (
                 any(length is None or length > 1 for length in request.shape)
-                if request.decoder_position is None
-                else request.decoder_position
+                if pooling.position is None
+                else pooling.position
             )
             minimum = 2 if positional else 1
-            if self.d_model % request.n_heads != 0 or self.d_model // request.n_heads < minimum:
+            heads = pooling.n_heads or request.n_heads
+            if self.d_model % heads != 0 or self.d_model // heads < minimum:
                 raise ValueError(
-                    f"leaf '{request.address}' query decoder requires n_heads to divide d_model "
+                    f"leaf '{request.address}' attention pooling requires n_heads to divide d_model "
                     f"with at least {minimum} dimensions per head; got d_model={self.d_model}, "
-                    f"n_heads={request.n_heads}, decoder_position={request.decoder_position}; "
-                    "override d_model or this leaf's n_heads"
+                    f"n_heads={heads}, position={pooling.position}; override d_model or this leaf's n_heads"
                 )
 
         self.validate_capabilities()
@@ -558,8 +626,6 @@ class Schema(Node):
                     payload.update(applicable_values)
                     validated = type(node).model_validate(payload)
                     applicable_values = {name: getattr(validated, name) for name in applicable_values}
-                    if isinstance(node, Branch) and "length" in applicable_values:
-                        applicable_values["overflow"] = cast(Branch, validated).overflow
 
                 for name, value in applicable_values.items():
                     snapshots.append(
@@ -620,6 +686,7 @@ class Schema(Node):
             raise ValueError(f"duplicate field name(s): {duplicate_names}")
 
         original_fields = list(parent.fields)
+        inherit(fields, parent.n_heads)
         try:
             parent.fields.extend(fields)
             for field in fields:
@@ -676,15 +743,26 @@ class Schema(Node):
 
         for node in roots:
             parent = node.parent
-            if isinstance(parent, Branch) and (
-                node.name in parent.ignore
-                or any(
-                    (rule := selection(task)) is not None and node.name in rule.ignore for task in parent.declared_tasks
-                )
-            ):
+            if not isinstance(parent, Branch):
+                continue
+            if node.name in parent.ignore:
                 raise ValueError(
                     f"delete would remove ignored child '{node.address}'; update its parent's ignore names first"
                 )
+            named = next(
+                (
+                    task
+                    for task in parent.declared_tasks
+                    if (rule := selection(task)) is not None and node.name in rule.names
+                ),
+                None,
+            )
+            if named is not None:
+                message = (
+                    f"delete would remove child '{node.address}' that the {named.kind} task of branch "
+                    f"'{parent.address}' names as a target, known, only or ignored child; change that task first"
+                )
+                raise ValueError(message)
 
         parents: dict[int, tuple[Branch, list[SchemaField]]] = {}
         for node in roots:
@@ -726,7 +804,7 @@ class Schema(Node):
                 name in getattr(node, "model_fields_set", set()),
             )
             for node in nodes
-            for name in ([*values, "overflow"] if isinstance(node, Branch) and "length" in values else values)
+            for name in values
             if has_model_attribute(node, name)
         ]
 
@@ -778,4 +856,5 @@ def build(
     if not bound:
         raise ValueError("from_tree requires at least one field")
     root = Branch.model_validate({**options, "length": 1, "overflow": Overflow.error, "fields": bound})
+    inherit(root.fields, root.n_heads)
     return schema(d_model=d_model, fields=root)

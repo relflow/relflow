@@ -38,8 +38,8 @@ Minimal supervised model:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     amount=rf.Number,
     merchant=rf.Category,
     label=rf.Category(predict=True),
@@ -51,8 +51,8 @@ Nested repeated context:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     line_items=rf.Branch(
         length=32,
         sku=rf.Category,
@@ -69,7 +69,6 @@ with `/`, such as `/amount` or `/line_items/sku`.
 ```python
 model = rf.Model(
     d_model=32,
-    n_layers=1,
     n_heads=4,
     embed=True,
     amount=rf.Number,
@@ -126,9 +125,9 @@ model = rf.Model(
   leaves read keys such as `amount` from each child mapping.
 - `Branch.length` defaults to `None`: collection width follows the largest
   retained collection in each batch, without changing the schema or parameters.
-  A positive integer sets a hard limit; omitted overflow then defaults to
-  `"head"`. Use `length=N, overflow="tail"` for recency-ordered histories or
-  `overflow="error"` to reject excess rows. With a finite cap,
+  A positive integer sets a hard limit, and `overflow` defaults to `"tail"`,
+  which keeps the most recent rows; an unbounded branch ignores it. Use `overflow="head"` to keep the
+  first rows or `overflow="error"` to reject excess rows. With a finite cap,
   `overflow="random"` draws a uniformly selected contiguous window during
   training and retains the tail during validation, test, and prediction.
   Whole records, their fields, and nested children stay aligned. The source
@@ -136,8 +135,7 @@ model = rf.Model(
   a separate resource bound to that candidate pool. Crops repeat for a fixed
   data seed, epoch, batch ordinal, branch address, and parent position;
   changing batching, worker assignment, or row order can change them.
-  Unbounded branches require
-  `overflow=None` and log one resource-exhaustion warning per model generation.
+  Unbounded branches log one resource-exhaustion warning per model generation.
   The anonymous root remains `length=1, overflow="error"`.
 - Bounded axes also compact execution to the observed batch width, up to their
   cap. Prediction writes every record collection as a variable Arrow list,
@@ -168,7 +166,12 @@ model = rf.Model(
 - `embed=True` emits an embedding in prediction output. It does not make the field a supervised target.
 - `ffnx` is a positive integer feed-forward multiplier, defaulting to `8` on
   each node. The model root, child branches, and tensorfield decoders configure
-  it independently. Hidden neural activations use tanh GELU and normalization
+  it independently. Without a preset, a branch or leaf that leaves `n_heads`
+  unset takes its parent's; a preset sets `n_heads` for every node it binds.
+  Leaf decoders pool with `pooling=rf.Attention(...)` (default) or
+  `rf.Mean()`, the same settings as branch reductions; a leaf takes its output
+  count from its target shape, and an unset `position` turns on for targets
+  with more than one slot. Hidden neural activations use tanh GELU and normalization
   uses RMSNorm; these have no configuration knobs.
 - Node `dropout` retains live-token encoder packing and selected-target decoding
   for compatible modules. Attention and feed-forward dropout keep their declared
@@ -200,6 +203,41 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
+- `Branch(fieldwise=, mixer=, causal=)` choose the sequence of a child
+  branch: `fieldwise=True` (default) keeps a token per row-field cell and
+  `False` one per row; `mixer=rf.Transformer(n_layers=1, kv_heads=None)`
+  (default), `rf.Conv()`, which needs `fieldwise=False` and reads row order,
+  not `Index`, or `None`, which leaves the tokens unmixed; `causal=True` lets a
+  row see only the rows at or before it, needs `fieldwise=False`, and rejects
+  a target in a child branch below it; the root rejects `causal`. Conv,
+  `causal=True` and `rf.contrast` imply `fieldwise=False` when it is left
+  unset; an explicit `fieldwise=True` raises. An unset `rf.Conv(n_blocks=...)`
+  takes the fewest blocks whose receptive field `1 + 4 * (2**n_blocks - 1)`
+  covers the branch capacity (six when unbounded). Under a preset, an explicit
+  `rf.Transformer(...)` takes the preset mixer's options it leaves unset.
+  `attention=` on a `Branch` or `Model` turns the attention between the
+  fields of one row on or off; `cross=True` replaces it with a multiplicative
+  cross and implies `attention=False`. Sequence depth and head sharing belong
+  to `rf.Transformer`, whose `kv_heads` must divide its query heads. `n_heads`
+  on a branch sets the heads of all its attention; `rf.Transformer(n_heads=...)`
+  and `rf.Attention(n_heads=...)` override it for the mixer and the reduction. `Model(mixer=...)` sets the root
+  mixer. `Branch.chronological(length=...)` is a plain `Branch` with
+  `fieldwise=False`, Conv and `causal=True`; whole-series targets need
+  `causal=False`. A row-wise branch with `reduction=None` and `embed=True`
+  writes one representation per row.
+- `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
+  `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
+  hides the last `horizon` except `known` leaves, and supervises `targets`. At
+  prediction the future rows are the trailing rows with null targets (every row
+  when none is observed), at most `horizon`, with `known` and `Index` values;
+  too many raise and none forecast nothing.
+- `task=rf.contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)` implies
+  `fieldwise=False` and hides and answers no field. An unset width takes the
+  widest two crops that fit in the branch capacity, at most 128 rows. Training, validation and test
+  score it; prediction does not. The two crops share at least
+  `ceil(overlap * width)` rows; their draws derive from the seed, stratum, batch
+  ordinal and, in training, the epoch, so validation crops repeat every epoch.
+  The loss is scored in float32 and monitors `loss/validate` like any other.
 - `rf.Index` is a twig: a third node kind beside `Branch` and `Leaf`, declared
   like a field (`at=rf.Index`, `rf.Index(query=..., granularity="hours")`) but
   never embedded, masked, decoded, or written. It reads one integer, date, or
@@ -208,8 +246,8 @@ model = rf.Model(
   collection's smallest value, instead of its ordinal; routed sequences and
   decoders keep structural positions. Integers reject `granularity`; dates and
   timestamps default to days. At most one Index per Branch, none at the root,
-  nulls rejected, and the Branch needs attention or a positional Attention
-  reduction. Positions travel as float32 `Geometry.positions`.
+  nulls rejected, and the Branch needs a Transformer mixer or a positional
+  Attention reduction. Positions travel as float32 `Geometry.positions`.
 - `Period` is for calendar parts, selected positionally or with `parts=`.
   Use `Duration` for elapsed time, or `Number` when it is already derived upstream.
   Zone-aware timestamps describe their own wall clock; strings carrying an offset
@@ -541,10 +579,10 @@ asset before publishing the package tag. New public assets use versioned
 `relflow-<version>-evidence*` filenames. The Release workflow refreshes `latest`
 after publishing Evidence and the package. `latest` requires frozen Evidence
 for the checkout's package version. Other branch and PR docs use the latest
-formal release at version >=0.6.0, or show pending measurements until one exists.
+formal release at version >=0.7.0, or show pending measurements until one exists.
 Tag docs require their matching frozen selection. Active Evidence
 comparisons require a supported baseline under the policy in `evidence/releases.py`;
-retain the actual event base separately when the fixed 0.6 anchor is selected.
+retain the actual event base separately when the fixed 0.7 anchor is selected.
 Ordinary CI retains reports and plots as Actions artifacts and creates no
 per-commit Evidence releases, publication commits, or pull requests. Experiments
 keep definitions and prose, with measured results outside their source files.

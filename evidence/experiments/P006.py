@@ -129,7 +129,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -231,7 +231,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, n_layers=2, reduction=None)
+    items = Item(length=ITEMS, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
     covariance = rf.Number(predict=True, objective="mse")
 
 
@@ -241,7 +241,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(covariance_records(rows=1536, seed=seed + 1))
     test = list(covariance_records(rows=768, seed=seed + 3))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: covariance_records(rows=1536, seed=seed + 1),
         validate=lambda: covariance_records(rows=384, seed=seed + 2),

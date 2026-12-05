@@ -150,7 +150,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -234,13 +234,13 @@ class MemoryRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    memory = MemoryRecord(length=2 * PAIR_COUNT, n_layers=2, reduction=None)
+    memory = MemoryRecord(length=2 * PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
 
 
 def trial(seed: int, steps: int | None, accelerator: str) -> dict:
     """Train and score one seed of the panel."""
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=2048, seed=seed + 1, namespace="train"),
         validate=partial(records, rows=512, seed=seed + 2, namespace="validate"),

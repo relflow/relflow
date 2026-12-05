@@ -34,7 +34,7 @@ def inputs(tmp_path):
         dedent("""\
         preset: small
         d_model: 8
-        n_layers: 1
+        mixer: {type: transformer, n_layers: 1}
         n_heads: 2
         fields:
           events:
@@ -85,12 +85,18 @@ def test_inspect_resolves_the_python_schema_without_a_graph(inputs, monkeypatch)
     assert {node["address"] for node in report["nodes"]} == {"/", "/events", "/events/amount", "/events/label"}
 
 
+def test_inspect_lists_the_contrast_branch_as_an_objective(tmp_path):
+    branch = rf.Branch.chronological(length=8, task=rf.contrast(width=4), y=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, h=branch)
+    assert "/h" in rf.inspect(model.save(tmp_path / "model.ckpt"))["objectives"]
+
+
 def test_human_inspection_renders_leaf_queries(tmp_path, capsys):
     model = tmp_path / "model.yaml"
     model.write_text(
         dedent("""\
         d_model: 8
-        n_layers: 1
+        mixer: {type: transformer, n_layers: 1}
         n_heads: 2
         fields:
           amount:

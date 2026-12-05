@@ -14,12 +14,12 @@ import numpy as np
 import pyarrow as pa
 import torch
 
-from relflow.structs.enums import Tokens
+from relflow.structs.enums import State
 
 if TYPE_CHECKING:
     from relflow.tensorfields.shared.vocabulary import OnlineVocabularyModel
 
-STATE = pa.struct([pa.field(token.name, pa.float32(), nullable=False) for token in Tokens])
+STATE = pa.struct([pa.field(token.name, pa.float32(), nullable=False) for token in State])
 
 
 def array(values: torch.Tensor, dtype: pa.DataType) -> pa.Array:
@@ -126,11 +126,11 @@ def labels(vocabulary: OnlineVocabularyModel) -> pa.Array:
 
 def state(logits: torch.Tensor) -> pa.StructArray:
     """Convert final-axis state logits into the shared probability struct."""
-    if logits.ndim == 0 or logits.shape[-1] != len(Tokens):
-        raise ValueError(f"state logits must have a final dimension of {len(Tokens)}")
-    probabilities = logits.detach().float().softmax(dim=-1).reshape(-1, len(Tokens)).cpu()
+    if logits.ndim == 0 or logits.shape[-1] != len(State):
+        raise ValueError(f"state logits must have a final dimension of {len(State)}")
+    probabilities = logits.detach().float().softmax(dim=-1).reshape(-1, len(State)).cpu()
     return struct(
-        {token.name: array(probabilities[:, token.value], pa.float32()) for token in Tokens},
+        {token.name: array(probabilities[:, token.value], pa.float32()) for token in State},
         STATE,
     )
 

@@ -25,7 +25,7 @@ from relflow.distributed import (
     synchronize_epoch_metrics,
 )
 from relflow.logging import logger
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.tree import Address
 from relflow.tensorfields.shared.counter import Counter
 
@@ -116,7 +116,7 @@ def states(field: RaggedField, nan: np.ndarray) -> np.ndarray:
     """Dense state tokens with NaN positions marked ``other``."""
     dense = field.dense.copy()
     if nan.any():
-        dense[field.place(nan, fill=False)] = Tokens.other.value
+        dense[field.place(nan, fill=False)] = State.other.value
     return dense
 
 

@@ -20,7 +20,6 @@ def test_field_budget_skips_unselected_targets_decoders_and_losses():
     model = rf.Model(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         task=rf.reconstruct(fields=3, ablate=True),
         fields=dict.fromkeys(names, rf.Number),
     )
@@ -32,9 +31,9 @@ def test_field_budget_skips_unselected_targets_decoders_and_losses():
         assert batch[address].present.flatten().tolist() == [address not in chosen] * 3
         if address in chosen:
             assert batch[address].targets[rf.TensorKey.state].flatten().tolist() == [
-                rf.Tokens.valued,
-                rf.Tokens.null,
-                rf.Tokens.valued,
+                rf.State.valued,
+                rf.State.null,
+                rf.State.valued,
             ]
     predictions = model(batch, strata="train")
     assert {p.address for p in predictions} == chosen
@@ -66,7 +65,6 @@ def test_branch_field_draws_are_reproducible_and_independent_of_encoder_omission
     def schema(ablate):
         return rf.Schema.from_tree(
             d_model=8,
-            n_layers=1,
             n_heads=2,
             events=rf.Branch(
                 task=rf.reconstruct(fields=3, rate=0.8, span=2, query="keep", ignore="always", ablate=ablate),
@@ -101,7 +99,6 @@ def test_branch_field_draws_are_reproducible_and_independent_of_encoder_omission
 def test_mask_unions_shared_branch_decisions_and_preserves_exempt_subtrees():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             hide=("flag", 0.4),
@@ -124,26 +121,25 @@ def test_mask_unions_shared_branch_decisions_and_preserves_exempt_subtrees():
     ]
     records = pa.table({"events": [rows]})
     batch = model.encode(records, strata="train", seed=61)
-    chosen = batch["/events/units"].state.flatten() == rf.Tokens.masked
+    chosen = batch["/events/units"].state.flatten() == rf.State.masked
     assert chosen[::2].all() and 0 < chosen[1::2].sum() < 64
     assert torch.equal(batch["/events/units"].state, batch["/events/value"].state)
     assert batch["/events/units"].present.all()
-    assert (batch["/events/planned"].state == rf.Tokens.valued).all()
-    assert (batch["/events/details/score"].state.flatten() == rf.Tokens.masked).tolist() == [
+    assert (batch["/events/planned"].state == rf.State.valued).all()
+    assert (batch["/events/details/score"].state.flatten() == rf.State.masked).tolist() == [
         index % 3 == 0 for index in range(128)
     ]
     assert model.schema.objectives == []
     for strata in ("validate", "test", "predict"):
         retained = model.encode(records, strata=strata)
-        assert (retained["/events/units"].state == rf.Tokens.valued).all()
-        assert (retained["/events/details/score"].state == rf.Tokens.valued).all()
+        assert (retained["/events/units"].state == rf.State.valued).all()
+        assert (retained["/events/details/score"].state == rf.State.valued).all()
 
 
 @pytest.mark.parametrize("ablate", [False, True])
 def test_sampled_spans_share_targets_stop_at_query_boundaries_and_repeat_during_validation(ablate):
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             task=rf.reconstruct(rate=0.4, query="eligible", span=3, ignore="planned", ablate=ablate),
@@ -189,7 +185,6 @@ def test_sampled_spans_share_targets_stop_at_query_boundaries_and_repeat_during_
 def test_ablation_deactivates_whole_nested_collections_per_parent_only_in_training():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         customers=rf.Branch(
             credit=rf.Number(predict=True),
@@ -219,7 +214,6 @@ def test_ablation_deactivates_whole_nested_collections_per_parent_only_in_traini
 def test_complete_ablation_removes_training_objectives_and_prediction_restores_collection():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         orders=rf.Branch(ablate=1.0, items=rf.Branch(units=rf.Number(predict=True))),
     )
@@ -285,7 +279,6 @@ def test_reconstruction_span_stops_at_null_rows_and_parent_boundaries(monkeypatc
     monkeypatch.setattr(ragged, "scores", first_draw_only)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(task=rf.reconstruct(rate=0.5, span=6), value=rf.Number),
     )
@@ -296,9 +289,9 @@ def test_reconstruction_span_stops_at_null_rows_and_parent_boundaries(monkeypatc
 
 def test_root_and_span_restrictions():
     with pytest.raises(TypeError, match="Set predict on a leaf or child branch"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, predict=True, value=rf.Number)
+        rf.Model(d_model=8, n_heads=2, predict=True, value=rf.Number)
     with pytest.raises(TypeError, match="Set ablate on a leaf or child branch"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, ablate=1.0, value=rf.Number)
+        rf.Model(d_model=8, n_heads=2, ablate=1.0, value=rf.Number)
     with pytest.raises(ValueError, match=r"reconstruct\(span=.*child branch"):
         rf.Number(task=rf.reconstruct(rate=0.2, span=2))
     with pytest.raises(ValueError, match=r"reconstruct\(ignore=.*branch or model"):
@@ -507,9 +500,9 @@ def test_composed_reconstruction_unions_each_rules_own_selection_and_exemptions(
     else:
         assert (sampled_flags & ~held_flags).any() and (held_flags & ~sampled_flags).any()
     assert torch.equal(
-        batch["/events/units"].state.flatten() == rf.Tokens.masked, sampled_flags | held_flags | redaction
+        batch["/events/units"].state.flatten() == rf.State.masked, sampled_flags | held_flags | redaction
     )
-    assert torch.equal(batch["/events/price"].state.flatten() == rf.Tokens.masked, sampled_flags | redaction)
+    assert torch.equal(batch["/events/price"].state.flatten() == rf.State.masked, sampled_flags | redaction)
     if strata == "validate":
         replay = model.encode(source, strata=strata, seed=71, epoch=19)
         assert torch.equal(selection(replay, "units"), selection(batch, "units"))

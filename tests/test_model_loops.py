@@ -103,7 +103,6 @@ def test_fit_accumulates_independently_sampled_heads_across_microbatches(options
     fields = {f"x{i}": rf.Number for i in range(12)}
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         jacobian=jacobian,
         task=rf.reconstruct(fields=2, ablate=True),
@@ -898,7 +897,6 @@ def test_constructor_module_factories_do_not_become_checkpointed_architecture(tm
     scheduler = ModuleScheduler(0.5)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         amount=rf.Number,
         label=rf.Boolean(predict=True),

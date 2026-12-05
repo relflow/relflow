@@ -10,7 +10,7 @@ from torchmetrics import Metric as TorchMetric
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.extensions.boolean import (
@@ -33,7 +33,6 @@ ADDRESS = "/groups/items/enabled"
 def build_schema(*, threshold: float | list[float] = 0.5, predict: bool = False) -> Schema:
     return rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=4,
         groups=rf.Branch(
             length=2,
@@ -69,8 +68,8 @@ def test_boolean_tensorfield_encodes_nested_values_without_vocabulary():
     assert field.state.tolist() == [
         [
             [
-                [Tokens.valued.value, Tokens.valued.value, Tokens.null.value],
-                [Tokens.valued.value, Tokens.padded.value, Tokens.padded.value],
+                [State.valued.value, State.valued.value, State.null.value],
+                [State.valued.value, State.padded.value, State.padded.value],
             ]
         ]
     ]
@@ -135,7 +134,7 @@ def test_boolean_loss_tracks_batch_scores_for_training_and_stateful_evaluation_m
         strata=strata,
     )
     module = TrackingModule(schema, Embedder(schema, ADDRESS), Decoder(schema, ADDRESS))
-    state_logits = torch.zeros(*field.state.shape, len(Tokens))
+    state_logits = torch.zeros(*field.state.shape, len(State))
     content_logits = torch.zeros(*field.content.shape, 1)
     prediction = Prediction(
         address=ADDRESS,
@@ -150,7 +149,7 @@ def test_boolean_loss_tracks_batch_scores_for_training_and_stateful_evaluation_m
     assert torch.isfinite(result)
     assert torch.equal(
         module.nodes[ADDRESS].embedder.counters[TensorKey.state.name].counts,
-        torch.ones(len(Tokens), dtype=torch.int64),
+        torch.ones(len(State), dtype=torch.int64),
     )
     assert torch.equal(
         module.nodes[ADDRESS].embedder.counters[TensorKey.content.name].counts,
@@ -179,7 +178,7 @@ def test_boolean_training_metric_states_do_not_retain_the_autograd_graph():
     module = TrackingModule(schema, Embedder(schema, ADDRESS), Decoder(schema, ADDRESS))
     field = tensorfield(groups=[[[False, True]], [[True, False]]], schema=schema, strata=Strata.train)
     payload = {
-        TensorKey.state: torch.zeros(*field.state.shape, len(Tokens), requires_grad=True),
+        TensorKey.state: torch.zeros(*field.state.shape, len(State), requires_grad=True),
         TensorKey.content: torch.zeros(*field.content.shape, 1, requires_grad=True),
     }
     prediction = Prediction(address=ADDRESS, payload=TensorDict(payload, batch_size=field.batch_size))
@@ -203,7 +202,7 @@ def test_boolean_training_without_valued_targets_does_not_repeat_previous_batch_
             address=ADDRESS,
             payload=TensorDict(
                 {
-                    TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                    TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                     TensorKey.content: torch.zeros(*field.content.shape, 1),
                 },
                 batch_size=field.batch_size,
@@ -218,7 +217,7 @@ def test_boolean_training_without_valued_targets_does_not_repeat_previous_batch_
 def test_boolean_embedder_has_state_and_content_counters():
     embedder = Embedder(schema=build_schema(), address=ADDRESS)
 
-    assert embedder.counters[TensorKey.state.name].size == len(Tokens)
+    assert embedder.counters[TensorKey.state.name].size == len(State)
     assert isinstance(embedder.counters[TensorKey.content.name], BooleanCounter)
     assert embedder.counters[TensorKey.content.name].size == 2
 
@@ -290,7 +289,7 @@ def test_boolean_metrics_ignore_null_and_padded_targets():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: content_logits,
             },
             batch_size=field.batch_size,
@@ -323,7 +322,7 @@ def test_boolean_non_valued_batch_only_trains_state_and_does_not_update_content_
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(*field.content.shape, 1),
             },
             batch_size=field.batch_size,
@@ -344,7 +343,7 @@ def test_boolean_write_preserves_nested_shape_and_emits_true_probability():
     schema = build_schema()
     module = SimpleNamespace(schema=schema)
     datatype = output_type(module, ADDRESS)
-    state_logits = torch.zeros(1, 1, 2, 3, len(Tokens))
+    state_logits = torch.zeros(1, 1, 2, 3, len(State))
     content_logits = torch.tensor([[[[[-2.0], [0.0], [2.0]], [[2.0], [-2.0], [0.0]]]]])
     output = write(
         module,
@@ -384,7 +383,7 @@ def test_boolean_write_is_independent_of_evaluation_thresholds(thresholds: list[
             address=ADDRESS,
             payload=TensorDict(
                 {
-                    TensorKey.state: torch.zeros(1, 1, 2, 3, len(Tokens)),
+                    TensorKey.state: torch.zeros(1, 1, 2, 3, len(State)),
                     TensorKey.content: torch.full((1, 1, 2, 3, 1), 1.0),
                 },
                 batch_size=[1],

@@ -17,7 +17,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.ragged import RaggedField
 from relflow.distributed import all_gather
 from relflow.logging import logger
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -210,11 +210,11 @@ def observe(
     if not learn:
         return None
     content, state = encode(field, address=address)
-    values = content.masked_select(state.eq(Tokens.valued.value))
+    values = content.masked_select(state.eq(State.valued.value))
     # Both scales keep statistics: lanes read their own, and a log target scores on its own.
     return TensorDict(
         {
-            TensorKey.state: tally(state, len(Tokens)),
+            TensorKey.state: tally(state, len(State)),
             TensorKey.content: moments(values),
             "log": moments(compress(values)),
         },
@@ -241,7 +241,7 @@ def encode(field: RaggedField, *, address: Address) -> tuple[torch.Tensor, torch
         encoded = encoded.combine_chunks()
     data = field.place(encoded.to_numpy(zero_copy_only=False).astype(np.float64, copy=False), fill=0.0)
     state = field.dense.copy()
-    state[np.isnan(data) & (state == Tokens.valued.value)] = Tokens.other.value
+    state[np.isnan(data) & (state == State.valued.value)] = State.other.value
     np.nan_to_num(data, copy=False, nan=0.0, posinf=np.inf, neginf=-np.inf)
     return torch.from_numpy(data), torch.from_numpy(state)
 
@@ -446,8 +446,8 @@ class Embedder(EmbedderBase):
         self.origin: Address = address
         self.destination: Address = cast("Branch", request.parent).address
 
-        self.embeddings = torch.nn.Embedding(num_embeddings=len(Tokens), embedding_dim=schema.d_model)
-        self.counter = Counter(address=address, size=len(Tokens))
+        self.embeddings = torch.nn.Embedding(num_embeddings=len(State), embedding_dim=schema.d_model)
+        self.counter = Counter(address=address, size=len(State))
 
         n_bands = request.n_bands
         offset = request.offset
@@ -471,7 +471,7 @@ class Embedder(EmbedderBase):
 
     def clamp(self, content: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
         bound = self.max_fourier_input.to(device=content.device, dtype=content.dtype)
-        valued = state.eq(Tokens.valued)
+        valued = state.eq(State.valued)
         finite = torch.isfinite(content)
         out_of_range = content.abs().gt(bound)
         unsafe = ~finite | out_of_range
@@ -533,7 +533,7 @@ class Embedder(EmbedderBase):
         state = inputs.state.reshape(D)
         raw = cast(GlobalOnlineNormalizer, self.normalizers["raw"])
         content = cast(torch.Tensor, inputs.content).reshape(D).to(dtype=raw.mean.dtype)
-        valued = state.eq(Tokens.valued)
+        valued = state.eq(State.valued)
         eligible = valued & torch.isfinite(content)
 
         if self.training:
@@ -605,7 +605,7 @@ class Decoder(DecoderBase):
         super().__init__(schema=schema, address=address)
 
         request: Request = cast(Request, schema.requests[address])
-        self.classification = torch.nn.Linear(in_features=schema.d_model, out_features=len(Tokens))
+        self.classification = torch.nn.Linear(in_features=schema.d_model, out_features=len(State))
         self.regression = torch.nn.Linear(in_features=schema.d_model, out_features=1)
         self.log: bool = request.log
         # Target statistics in the training scale: the readout starts at their
@@ -670,7 +670,7 @@ def loss(
     target: torch.Tensor = cast(torch.Tensor, batch.targets[TensorKey.content]).reshape(N)
     scaled: torch.Tensor = cast(torch.Tensor, prediction.payload["scaled"]).reshape(N)
     # NaN arrives as the ``other`` state; ±inf is valued but has no finite error to regress.
-    valued = trainable & state_targets.eq(Tokens.valued.value) & torch.isfinite(target)
+    valued = trainable & state_targets.eq(State.valued.value) & torch.isfinite(target)
     actual = scaled.masked_select(valued)
     observed = target.masked_select(valued).to(dtype=actual.dtype)
     if actual.numel():

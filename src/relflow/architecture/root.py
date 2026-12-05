@@ -50,12 +50,13 @@ from relflow.logging import logger
 from relflow.logging.throughput import ThroughputLogger
 from relflow.presets.base import resolve
 from relflow.structs import declaration
-from relflow.structs.enums import AttentionInput, AttentionMode, Strata, StrataInput
+from relflow.structs.enums import Strata, StrataInput
 from relflow.structs.experiment import (
     NodeSelector,
     Schema,
     TreeFieldInput,
 )
+from relflow.structs.mixer import MixerConfig, Transformer
 from relflow.structs.packages import Prediction
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.structure import OMITTED
@@ -129,7 +130,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
             segment=rf.Category(),
             label=rf.Category(predict=True),
             d_model=16,
-            n_layers=1,
             n_heads=4,
             batch_size=8,
             embed=True,
@@ -143,7 +143,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         *,
         preset: str,
         d_model: int = cast(int, OMITTED),
-        n_layers: int = cast(int, OMITTED),
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         batch_size: int = 1,
@@ -151,8 +150,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = cast(AttentionInput, OMITTED),
+        attention: bool = cast(bool, OMITTED),
         cross: bool = cast(bool, OMITTED),
+        mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
         hide: HideInput = (),
@@ -170,7 +170,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         *,
         preset: None = None,
         d_model: int,
-        n_layers: int,
         n_heads: int,
         ffnx: int = 8,
         batch_size: int = 1,
@@ -178,8 +177,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = AttentionMode.mha,
+        attention: bool = True,
         cross: bool = False,
+        mixer: MixerConfig | None = Transformer(),
         reduction: ReductionConfig | None = _DEFAULT_REDUCTION,
         dropout: Rate | None = None,
         hide: HideInput = (),
@@ -210,7 +210,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         *,
         preset: str | None = None,
         d_model: int = cast(int, OMITTED),
-        n_layers: int = cast(int, OMITTED),
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         batch_size: int = 1,
@@ -218,8 +217,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = cast(AttentionInput, OMITTED),
+        attention: bool = cast(bool, OMITTED),
         cross: bool = cast(bool, OMITTED),
+        mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
         hide: HideInput = (),
@@ -233,7 +233,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         """Build a model from tree fields, or from an existing ``schema``.
 
         Select named architecture defaults with ``preset="small"``, or provide
-        ``d_model``, ``n_layers``, and ``n_heads`` explicitly. Root options override
+        ``d_model`` and ``n_heads`` explicitly. Root options override
         preset defaults at the root; branch and leaf options remain local.
         Application policies use ``rf.presets.register(...)``. A child named
         ``preset`` belongs in ``fields`` or a class declaration.
@@ -243,8 +243,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         at ``/``, with child addresses such as ``/amount`` and ``/items/sku``.
 
         ``predict=True`` makes a field a supervised target. ``embed=True`` emits
-        its embedding during prediction. ``attention`` selects the root
-        encoder mode; ``None`` disables its coordinate and sequence attention.
+        its embedding during prediction. ``attention=False`` turns off the
+        attention between root fields. ``mixer`` selects the root
+        sequence mixer: ``rf.Transformer(n_layers=1)`` by default, or ``None``.
         ``cross=True`` selects a rank-eight multiplicative field cross at the root.
         ``reduction`` independently selects its output representation.
         ``ffnx`` multiplies the root feed-forward width; each child has its own
@@ -275,14 +276,16 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
                 raise TypeError("schema cannot be combined with a root cross override")
             if fields is not None or field_kwargs or hide != () or task is not None or ignore != ():
                 raise TypeError("schema cannot be combined with tree fields")
-            if any(value is not OMITTED for value in (d_model, n_layers, n_heads)):
-                raise TypeError("schema cannot be combined with d_model, n_layers, or n_heads")
+            if any(value is not OMITTED for value in (d_model, n_heads)):
+                raise TypeError("schema cannot be combined with d_model or n_heads")
+            if mixer is not OMITTED:
+                raise TypeError("schema cannot be combined with a root mixer")
             if reduction is not OMITTED:
                 raise TypeError("schema cannot be combined with a root reduction")
         else:
             fields = declaration.fields(type(self), fields, field_kwargs)
             if preset is None:
-                required = {"d_model": d_model, "n_layers": n_layers, "n_heads": n_heads}
+                required = {"d_model": d_model, "n_heads": n_heads}
                 missing = [key for key, value in required.items() if value is OMITTED]
                 if missing:
                     names = ", ".join(missing)
@@ -296,7 +299,6 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
                 name: value
                 for name, value in dict(
                     d_model=d_model,
-                    n_layers=n_layers,
                     n_heads=n_heads,
                     ffnx=ffnx,
                     fields=fields,
@@ -305,6 +307,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
                     embed=embed,
                     attention=attention,
                     cross=cross,
+                    mixer=mixer,
                     reduction=reduction,
                     dropout=dropout,
                     hide=hide,
@@ -595,11 +598,13 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
             )
 
     def on_fit_start(self) -> None:
-        if not self.schema.objectives:
-            raise RuntimeError(
+        if not runtime.execution(self).objectives:
+            message = (
                 "model has no training objectives. Use predict=True on an active leaf or child branch "
-                "for supervision, or task=rf.reconstruct(...) for beta self-supervised training."
+                "for supervision, or task=rf.reconstruct(...) or task=rf.contrast(...) for beta "
+                "self-supervised training."
             )
+            raise RuntimeError(message)
         if self.jacobian:
             from relflow.architecture.jacobian import validate
 
@@ -670,8 +675,9 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         *,
         strata: Strata | str,
         dataloader_idx: int = 0,
+        ordinal: int = 0,
     ) -> list[Prediction]:
-        return runtime.forward(self, inputs, strata=strata, dataloader_idx=dataloader_idx)
+        return runtime.forward(self, inputs, strata=strata, dataloader_idx=dataloader_idx, ordinal=ordinal)
 
     if TYPE_CHECKING:
         __call__ = forward

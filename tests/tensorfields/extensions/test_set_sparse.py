@@ -20,7 +20,8 @@ def model(*, predict=False, task=None, p_unavailable=0.0):
     return rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
+        mixer=None,
         tags=rf.Set(predict=predict, task=task, p_unavailable=p_unavailable),
     )
 
@@ -44,7 +45,7 @@ def dense_embedding(module, field, values, parameters):
     state = field.state.reshape(-1)
     content = membership @ weights / membership.sum(-1, keepdim=True).clamp_min(1)
     content = content + unknown.unsqueeze(-1) * unavailable
-    return state_weights[state] + content * state.eq(rf.Tokens.valued).unsqueeze(-1)
+    return state_weights[state] + content * state.eq(rf.State.valued).unsqueeze(-1)
 
 
 @pytest.mark.parametrize("objective", [False, True])
@@ -100,7 +101,7 @@ def test_empty_member_axis_is_valid_and_preserves_null_state():
     actual = embedder(field.take(None)).payload
     expected = embedder.embeddings["state"](field.state.reshape(-1))
     torch.testing.assert_close(actual, expected)
-    assert field.state.reshape(-1).tolist() == [rf.Tokens.valued, rf.Tokens.null, rf.Tokens.valued]
+    assert field.state.reshape(-1).tolist() == [rf.State.valued, rf.State.null, rf.State.valued]
     actual.sum().backward()
     assert embedder.embeddings["content"].weight.grad is not None
     assert embedder.embeddings["content"].weight.grad.count_nonzero() == 0
@@ -124,7 +125,8 @@ def test_nested_member_axis_survives_clone_device_transfer_and_coordinate_select
     module = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
+        mixer=None,
         events=rf.Branch(
             length=3,
             tags=rf.Set(
@@ -192,7 +194,7 @@ def test_compact_supervised_targets_match_dense_binary_loss_and_gradients():
     values = [["b", "a", "a"], ["a", "novel"], ["novel"], [], None]
     field = module.encode(table(values), strata="test")[ADDRESS]
     capacity = module.nodes[ADDRESS].embedder.size
-    state_logits = torch.randn(len(values), 1, len(rf.Tokens), requires_grad=True)
+    state_logits = torch.randn(len(values), 1, len(rf.State), requires_grad=True)
     content_logits = torch.randn(len(values), 1, capacity, requires_grad=True)
     prediction = Prediction(
         address=ADDRESS,
@@ -209,9 +211,9 @@ def test_compact_supervised_targets_match_dense_binary_loss_and_gradients():
     targets[1, 0] = 1
     state_targets = field.targets[rf.TensorKey.state].reshape(-1)
     trainable = field.trainable.reshape(-1)
-    valued = trainable & state_targets.eq(rf.Tokens.valued)
+    valued = trainable & state_targets.eq(rf.State.valued)
     expected = torch.nn.functional.cross_entropy(
-        reference_state.reshape(-1, len(rf.Tokens)), state_targets, reduction="none"
+        reference_state.reshape(-1, len(rf.State)), state_targets, reduction="none"
     )
     expected = expected[trainable].mean() + torch.nn.functional.binary_cross_entropy_with_logits(
         reference_content.reshape(len(values), capacity)[valued, :3], targets[valued]

@@ -5,7 +5,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import Context
@@ -33,7 +33,6 @@ def build_schema(
 ) -> Schema:
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(
@@ -71,7 +70,7 @@ def tensorfield(
 
 
 def test_hashable_request_defaults_load():
-    schema = rf.Schema.from_tree(d_model=16, n_layers=1, n_heads=4, items=rf.Branch(length=2, identifier=rf.Hash))
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, items=rf.Branch(length=2, identifier=rf.Hash))
     request = schema.requests[ADDRESS]
 
     assert request.type == "hash"
@@ -189,9 +188,9 @@ def test_hashable_tensorfield_zero_pads_nulls_and_padding():
         strata=Strata.train,
     )
 
-    assert field.state[0, 0, 0].item() == Tokens.valued.value
-    assert field.state[0, 0, 1].item() == Tokens.null.value
-    assert field.state[1, 0, 1].item() == Tokens.padded.value
+    assert field.state[0, 0, 0].item() == State.valued.value
+    assert field.state[0, 0, 1].item() == State.null.value
+    assert field.state[1, 0, 1].item() == State.padded.value
 
     assert torch.all(field.content[0, 0, 1] == 0.0)
     assert torch.all(field.content[1, 0, 1] == 0.0)
@@ -240,7 +239,7 @@ def test_hashable_reconstruction_projects_targets_before_zeroing_input():
 
     assert torch.equal(field.targets[TensorKey.state], visible.state)
     assert torch.equal(field.targets[TensorKey.content], visible.content)
-    assert torch.all(field.state == Tokens.masked.value)
+    assert torch.all(field.state == State.masked.value)
     assert torch.all(field.content == 0.0)
 
 
@@ -285,7 +284,7 @@ def test_hashable_loss_bucket_boundaries_and_null_gradients(n_buckets, monkeypat
     raw = torch.tensor([-(2**63), -(2**62), 0, 2**63 - 1, 0], dtype=torch.int64)
     field.targets[TensorKey.content].copy_(raw[:, None, None].expand(-1, 1, 2))
     content = torch.linspace(-1, 1, 5 * 2 * n_buckets).reshape(5, 1, 2 * n_buckets).requires_grad_()
-    state = torch.zeros(5, 1, len(Tokens))
+    state = torch.zeros(5, 1, len(State))
     predicted = Prediction(
         address="/id",
         payload=TensorDict({TensorKey.state: state, TensorKey.content: content}, batch_size=[5]),
@@ -299,7 +298,7 @@ def test_hashable_loss_bucket_boundaries_and_null_gradients(n_buckets, monkeypat
     # this oracle never repeats the production bucket-conversion formula.
     buckets = torch.tensor([0, n_buckets // 4, n_buckets // 2, n_buckets - 1]).repeat_interleave(2)
     expected = torch.nn.functional.cross_entropy(
-        state.reshape(5, len(Tokens)), field.targets[TensorKey.state].reshape(5)
+        state.reshape(5, len(State)), field.targets[TensorKey.state].reshape(5)
     ) + torch.nn.functional.cross_entropy(reference.reshape(5, 2, n_buckets)[:4].reshape(-1, n_buckets), buckets)
     torch.testing.assert_close(actual, expected)
     actual.backward()
@@ -368,7 +367,7 @@ def test_hashable_training_loss_covers_state_and_content_heads():
     predictions = model(inputs, strata=Strata.train)
     prediction = next(p for p in predictions if p.address == address)
 
-    assert prediction.payload[TensorKey.state].shape[-1] == len(Tokens)
+    assert prediction.payload[TensorKey.state].shape[-1] == len(State)
     assert prediction.payload[TensorKey.content].shape[-1] == n_hashes * n_buckets
 
     output = model.training_step(inputs, batch_idx=0)
@@ -410,7 +409,7 @@ def test_hashable_decoder_content_head_width_matches_n_hashes():
     assert decoder.n_hashes == 7
     assert decoder.n_buckets == 5
     assert decoder.content_linear.out_features == 7 * 5
-    assert decoder.state_linear.out_features == len(Tokens)
+    assert decoder.state_linear.out_features == len(State)
 
 
 def test_hashable_embedder_uses_raw_sinusoidal_content_and_state_embeddings():

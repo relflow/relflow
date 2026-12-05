@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 import pydantic
 
-from relflow.structs.enums import AttentionInput, AttentionMode
 from relflow.structs.experiment import Schema, TreeFieldInput, build
-from relflow.structs.reduction import ReductionConfig
+from relflow.structs.mixer import MixerConfig, merge
+from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.structure import OMITTED, Branch
 from relflow.structs.tasks import TaskInput
 from relflow.structs.tree import HideInput, Rate
@@ -23,10 +23,9 @@ class BranchDefaults(pydantic.BaseModel):
 
     model_config = pydantic.ConfigDict(frozen=True, extra="forbid")
 
-    n_layers: Annotated[int, pydantic.Field(gt=0)]
+    mixer: MixerConfig | None
     n_heads: Annotated[int, pydantic.Field(gt=0, multiple_of=2)]
     ffnx: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 8
-    attention: AttentionMode | None = AttentionMode.mha
     cross: pydantic.StrictBool = False
     dropout: Rate | None = 0.0
     reduction: ReductionConfig | None
@@ -39,10 +38,8 @@ class LeafDefaults(pydantic.BaseModel):
 
     n_heads: Annotated[int, pydantic.Field(gt=0, multiple_of=2)]
     ffnx: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 8
-    pooling: Literal["query", "mean"] = "query"
-    n_linear: Annotated[int, pydantic.Field(gt=0)] = 1
+    pooling: ReductionConfig = Attention()
     dropout: Rate | None = 0.0
-    decoder_position: bool | None = None
 
 
 class FitDefaults(pydantic.BaseModel):
@@ -87,15 +84,15 @@ def resolve(
     /,
     *,
     d_model: int = cast(int, OMITTED),
-    n_layers: int = cast(int, OMITTED),
     n_heads: int = cast(int, OMITTED),
     ffnx: int = cast(int, OMITTED),
     fields: Mapping[str, TreeFieldInput] | None = None,
     query: str | None = None,
     description: str | None = None,
     embed: bool = False,
-    attention: AttentionInput = cast(AttentionInput, OMITTED),
+    attention: bool = cast(bool, OMITTED),
     cross: bool = cast(bool, OMITTED),
+    mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
     reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
     dropout: Rate | None = cast(Rate | None, OMITTED),
     hide: HideInput = (),
@@ -108,15 +105,17 @@ def resolve(
     options["d_model"] = preset.d_model
     overrides = dict(
         d_model=d_model,
-        n_layers=n_layers,
         n_heads=n_heads,
         ffnx=ffnx,
         attention=attention,
         cross=cross,
+        mixer=mixer,
         reduction=reduction,
         dropout=dropout,
     )
     options.update({name: value for name, value in overrides.items() if value is not OMITTED})
+    if mixer is not OMITTED:
+        options["mixer"] = merge(mixer, preset.root.mixer)
     width = options.pop("d_model")
     options.update(
         query=query,

@@ -13,7 +13,7 @@ from beartype import beartype
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -159,7 +159,7 @@ def observe(
     indices = state.indices(values, learn=True)
     return TensorDict(
         {
-            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(Tokens)),
+            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(State)),
             TensorKey.content: tally(torch.from_numpy(indices.copy()), state.size),
         },
         batch_size=[],
@@ -306,7 +306,7 @@ class Embedder(EmbedderBase):
         self.embeddings = torch.nn.ModuleDict(
             {
                 TensorKey.state.name: torch.nn.Embedding(
-                    num_embeddings=len(Tokens),
+                    num_embeddings=len(State),
                     embedding_dim=schema.d_model,
                 ),
                 TensorKey.content.name: Embedding(
@@ -321,7 +321,7 @@ class Embedder(EmbedderBase):
         torch.nn.init.zeros_(cast(torch.nn.Embedding, self.embeddings[TensorKey.content.name]).weight)
         self.counters = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: Counter(address=address, size=len(Tokens)),
+                TensorKey.state.name: Counter(address=address, size=len(State)),
                 TensorKey.content.name: Counter(address=address, size=self.vocab.size),
             }
         )
@@ -340,7 +340,7 @@ class Embedder(EmbedderBase):
         N, *dims, width = indices.shape
         state = inputs.state.reshape(-1)
         indices = indices.reshape(state.numel(), width)
-        valued = state.eq(Tokens.valued.value)
+        valued = state.eq(State.valued.value)
 
         weights = cast(torch.nn.Embedding, self.embeddings[TensorKey.content.name]).weight
         known = indices.ge(0)
@@ -468,7 +468,7 @@ class Decoder(DecoderBase):
             {
                 TensorKey.state.name: torch.nn.Linear(
                     in_features=schema.d_model,
-                    out_features=len(Tokens),
+                    out_features=len(State),
                 ),
                 TensorKey.content.name: Linear(
                     in_features=schema.d_model,
@@ -517,7 +517,7 @@ def loss(
         value=logits.argmax(dim=1).eq(states).float().mean(),
     )
 
-    valued = trainable & state_targets.eq(Tokens.valued.value)
+    valued = trainable & state_targets.eq(State.valued.value)
     size = len(embedder.vocab.master)
     content_inputs = cast(torch.Tensor, prediction.payload[TensorKey.content]).reshape(N, -1)[valued, :size].float()
     targets = cast(TensorDict, batch.targets[TensorKey.content])

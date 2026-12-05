@@ -16,11 +16,10 @@ from relflow.tensorfields.base import DecoderBase
 from relflow.tensorfields.extensions.number import Decoder as NumberDecoder
 
 
-def decoder(*, length=8, dropout=0.0, pooling="query", decoder_type=NumberDecoder):
+def decoder(*, length=8, dropout=0.0, pooling=rf.Attention(), decoder_type=NumberDecoder):
     schema = rf.Schema.from_tree(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=dropout,
         events=rf.Branch(
             length=length, evidence=rf.Number, target=rf.Number(predict=True, pooling=pooling, dropout=dropout)
@@ -51,7 +50,7 @@ def arguments():
     return parcels, dict(contexts=contexts, batch_size=3, device=torch.device("cpu"), target_shape=(1, 8)), selection
 
 
-@pytest.mark.parametrize("pooling", ["query", "mean"])
+@pytest.mark.parametrize("pooling", [rf.Attention(), rf.Mean()], ids=["attention", "mean"])
 @pytest.mark.parametrize("empty_memory", [False, True])
 def test_objective_decodes_only_selected_coordinates_and_preserves_gradients(monkeypatch, pooling, empty_memory):
     configured = decoder(pooling=pooling)
@@ -208,13 +207,12 @@ def test_small_cuda_query_volume_bypasses_selection_without_device_reductions():
     assert "selection" not in result
 
 
-@pytest.mark.parametrize("pooling", ["query", "mean"])
+@pytest.mark.parametrize("pooling", [rf.Attention(), rf.Mean()], ids=["attention", "mean"])
 @pytest.mark.parametrize(("tokens", "packed"), [(6, False), (512, True)])
 def test_scalar_reconstruction_preserves_narrow_training_and_packs_wide_contexts(monkeypatch, pooling, tokens, packed):
     torch.manual_seed(127)
     schema = rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         evidence=rf.Number,
         target=rf.Number(task=rf.reconstruct(query="chosen", ablate=True), pooling=pooling),
@@ -335,7 +333,6 @@ def test_ragged_extension_losses_and_full_model_gradients_match_dense_execution(
     model = rf.Model(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=0.0,
         events=rf.Branch(
             length=None,

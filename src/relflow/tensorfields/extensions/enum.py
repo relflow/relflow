@@ -17,7 +17,7 @@ from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
 from relflow.helpers.state import compatible
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -201,7 +201,7 @@ class Request(RequestBase):
             if address not in source:
                 raise KeyError(f"no encoding context at address {str(address)!r}")
             state = source[address]
-            if not isinstance(state, State):
+            if not isinstance(state, Order):
                 raise TypeError(f"encoding context at '{address}' is not an Enum declaration")
             return state.values
         raise TypeError("Enum.vocabulary source must be a Model or encoding context")
@@ -220,7 +220,7 @@ class Request(RequestBase):
 
 
 @dataclass(frozen=True)
-class State:
+class Order:
     """Immutable class order shared directly with encoding workers."""
 
     values: tuple[Value, ...]
@@ -259,7 +259,7 @@ class State:
             )
         return pc.cast(indices, pa.int64()).to_numpy(zero_copy_only=False)
 
-    def batch(self, values: pa.Array | pa.ChunkedArray) -> tuple[State, State]:
+    def batch(self, values: pa.Array | pa.ChunkedArray) -> tuple[Order, Order]:
         self.indices(values)
         return self, self
 
@@ -267,7 +267,7 @@ class State:
 class Classes(torch.nn.Module):
     """Protect parameter rows from being restored under a different class order."""
 
-    classes: State
+    classes: Order
 
     def get_extra_state(self) -> tuple[str, tuple[Value, ...]]:
         return self.classes.signature
@@ -292,11 +292,11 @@ def observe(
 ) -> TensorDict | None:
     if not learn:
         return None
-    if not isinstance(state, State):
+    if not isinstance(state, Order):
         raise TypeError(f"Enum field at '{address}' requires its declaration context")
     return TensorDict(
         {
-            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(Tokens)),
+            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(State)),
             TensorKey.content: tally(torch.from_numpy(state.indices(field.values).copy()), len(state.values)),
         },
         batch_size=[],
@@ -334,8 +334,8 @@ class TensorField(TensorFieldBase[torch.Tensor]):
         request = cast(Request, schema.requests[address])
         vocabulary = (
             context.state
-            if isinstance(context.state, State)
-            else State(request.values, address, strip=request.strip, cased=request.cased)
+            if isinstance(context.state, Order)
+            else Order(request.values, address, strip=request.strip, cased=request.cased)
         )
 
         def encode(field: RaggedField) -> torch.Tensor:
@@ -350,7 +350,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
         )
         state = torch.from_numpy(input.dense.copy())
         if strata == Strata.train and request.p_unavailable:
-            unavailable = torch.rand_like(state, dtype=torch.float).lt(request.p_unavailable) & state.eq(Tokens.valued)
+            unavailable = torch.rand_like(state, dtype=torch.float).lt(request.p_unavailable) & state.eq(State.valued)
             content = content.masked_fill(unavailable, -1)
         result = cls(
             state=state,
@@ -369,28 +369,28 @@ class Embedder(Classes, EmbedderBase):
     def __init__(self, schema: Schema, address: Address):
         super().__init__(schema=schema, address=address)
         request: Request = cast(Request, schema.requests[address])
-        self.classes = State(request.values, address, strip=request.strip, cased=request.cased)
+        self.classes = Order(request.values, address, strip=request.strip, cased=request.cased)
         self.embeddings = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: torch.nn.Embedding(len(Tokens), schema.d_model),
+                TensorKey.state.name: torch.nn.Embedding(len(State), schema.d_model),
                 TensorKey.content.name: torch.nn.Embedding(len(self.classes.values), schema.d_model),
             }
         )
         self.counters = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: Counter(address, len(Tokens)),
+                TensorKey.state.name: Counter(address, len(State)),
                 TensorKey.content.name: Counter(address, len(self.classes.values)),
             }
         )
 
     @property
-    def context(self) -> State:
+    def context(self) -> Order:
         return self.classes
 
     def forward(self, inputs: TensorInput) -> Parcel:
         state = inputs.state.reshape(-1)
         content = cast(torch.Tensor, inputs.content).reshape(-1)
-        known = state.eq(Tokens.valued) & content.ge(0)
+        known = state.eq(State.valued) & content.ge(0)
         embedding = self.embeddings[TensorKey.content.name](content.masked_fill(~known, 0)) * known.unsqueeze(-1)
         return Parcel(
             payload=self.embeddings[TensorKey.state.name](state) + embedding,
@@ -413,7 +413,7 @@ def bind(
     resize: Resize,
 ) -> None:
     classes = cast(Embedder, module.nodes[address].embedder).classes
-    if not isinstance(binding, State) or binding.address != address or binding.signature != classes.signature:
+    if not isinstance(binding, Order) or binding.address != address or binding.signature != classes.signature:
         raise ValueError(f"Enum batch at '{address}' has a different values declaration; encode it again")
 
 
@@ -433,10 +433,10 @@ class Decoder(Classes, DecoderBase):
     def __init__(self, schema: Schema, address: Address):
         super().__init__(schema=schema, address=address)
         request = cast(Request, schema.requests[address])
-        self.classes = State(request.values, address, strip=request.strip, cased=request.cased)
+        self.classes = Order(request.values, address, strip=request.strip, cased=request.cased)
         self.linears = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: torch.nn.Linear(schema.d_model, len(Tokens)),
+                TensorKey.state.name: torch.nn.Linear(schema.d_model, len(State)),
                 TensorKey.content.name: torch.nn.Linear(schema.d_model, len(request.values)),
             }
         )
@@ -451,7 +451,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
     address = prediction.address
     selected = batch.trainable.reshape(-1)
     states = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
-    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    logits = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
     state_loss = torch.nn.functional.cross_entropy(logits, states, reduction="none")[selected]
     result = module.track(
         (address, strata, Metric.loss, TensorKey.state), state_loss.sum() / selected.sum().clamp_min(1)
@@ -464,7 +464,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
     decoder = cast(Decoder, module.nodes[address].decoder)
     size = len(decoder.classes.values)
     module.track((address, strata, "vocabulary", "size"), logits.new_tensor(float(size)))
-    valued = selected & states.eq(Tokens.valued)
+    valued = selected & states.eq(State.valued)
     content = cast(torch.Tensor, prediction.payload[TensorKey.content]).reshape(-1, size)[valued].float()
     targets = cast(torch.Tensor, batch.targets[TensorKey.content]).reshape(-1)[valued]
     objective = torch.nn.functional.cross_entropy(content, targets, reduction="sum")
@@ -534,7 +534,7 @@ def write(module: Model, prediction: Prediction, datatype: pa.StructType) -> pa.
 
 __all__ = [
     "Request",
-    "State",
+    "Order",
     "Classes",
     "TensorField",
     "Embedder",

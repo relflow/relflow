@@ -11,7 +11,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from relflow.structs.tree import Address
 from relflow.tensorfields.extensions.group import Embedder, TensorField
 
@@ -50,7 +50,7 @@ def assignment(model: rf.Model, token: str) -> int:
 
 def valued_token(index: int) -> TensorField:
     return TensorField(
-        state=torch.tensor([[Tokens.valued.value]], dtype=torch.int64),
+        state=torch.tensor([[State.valued.value]], dtype=torch.int64),
         content=torch.tensor([[index]], dtype=torch.int64),
         present=torch.ones((1, 1), dtype=torch.bool),
         trainable=torch.zeros((1, 1), dtype=torch.bool),
@@ -177,7 +177,7 @@ def test_override_is_used_by_tensorization():
     with rf.Group.override(model, ADDRESS, {"overridden": 3}):
         overridden = model.encode(pa.table({"merchant_id": ["overridden"]}))[Address(ADDRESS)]
         assert int(overridden.content.item()) == 0
-        assert int(overridden.state.item()) == Tokens.valued.value
+        assert int(overridden.state.item()) == State.valued.value
 
     unavailable = model.encode(pa.table({"merchant_id": ["overridden"]}))[Address(ADDRESS)]
     assert int(unavailable.content.item()) == -1

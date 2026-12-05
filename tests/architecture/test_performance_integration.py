@@ -23,7 +23,6 @@ def test_ragged_text_and_input_only_fields_preserve_dense_objective_and_gradient
     model = rf.Model(
         d_model=16,
         n_heads=4,
-        n_layers=1,
         dropout=0.0,
         transactions=rf.Branch(
             length=None,
@@ -100,7 +99,7 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
 
         def __init__(self, schema, address):
             super().__init__(schema, address)
-            self.state = torch.nn.Linear(schema.d_model, len(rf.Tokens))
+            self.state = torch.nn.Linear(schema.d_model, len(rf.State))
 
         def decode(self, pooled):
             return TensorDict({"nested": TensorDict({"state": self.state(pooled)}, batch_size=pooled.shape[:2])})
@@ -108,7 +107,7 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
     @extension.register(rf.Component.loss)
     def objective(module, prediction, batch, strata):
         selected = batch.trainable.reshape(-1)
-        logits = prediction.payload["nested", "state"].reshape(-1, len(rf.Tokens))[selected]
+        logits = prediction.payload["nested", "state"].reshape(-1, len(rf.State))[selected]
         targets = batch.targets[rf.TensorKey.state].reshape(-1)[selected]
         return torch.nn.functional.cross_entropy(logits, targets)
 
@@ -116,7 +115,6 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
         model = rf.Model(
             d_model=8,
             n_heads=2,
-            n_layers=1,
             dropout=0.0,
             events=rf.Branch(
                 length=None,

@@ -13,7 +13,6 @@ from relflow.structs.tree import Node
 def test_root_and_reserved_child_names_have_distinct_absolute_addresses():
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         name=rf.Number,
         keys=rf.Number,
@@ -44,13 +43,12 @@ def test_root_and_reserved_child_names_have_distinct_absolute_addresses():
 @pytest.mark.parametrize("constructor", [rf.Model, rf.Schema.from_tree])
 def test_root_name_is_not_a_constructor_option(constructor):
     with pytest.raises(TypeError, match="tree field 'name'.*got str"):
-        constructor(d_model=8, n_layers=1, n_heads=2, name="record", amount=rf.Number)
+        constructor(d_model=8, mixer=rf.Transformer(n_layers=1), n_heads=2, name="record", amount=rf.Number)
 
 
 def test_schema_serializes_only_child_names():
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         embed=True,
         query="payload",
@@ -79,7 +77,7 @@ def test_binding_invalidates_addresses_cached_on_unbound_nodes():
 
 
 def test_anonymous_root_options_can_be_updated_and_temporarily_overridden():
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, amount=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, amount=rf.Number)
     root = rf.where("address") == "/"
     model.update(root, embed=True, description="Whole observation")
     assert model.schema.embed == ["/"]
@@ -92,7 +90,7 @@ def test_anonymous_root_options_can_be_updated_and_temporarily_overridden():
 
 @pytest.mark.parametrize("validate", [True, False])
 def test_root_cannot_be_named_by_mutation_and_failed_edit_is_atomic(validate):
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, amount=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, amount=rf.Number)
     before = model.schema.model_dump()
     nodes = model.nodes
     with pytest.raises(ValueError, match="model root must be anonymous"):
@@ -104,7 +102,7 @@ def test_root_cannot_be_named_by_mutation_and_failed_edit_is_atomic(validate):
 
 
 def test_root_extension_and_deletion_keep_surviving_state():
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, items=rf.Branch(value=rf.Number), keep=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, items=rf.Branch(value=rf.Number), keep=rf.Number)
     before = {name: value.clone() for name, value in model.nodes["/keep"].state_dict().items()}
     model.extend(rf.where("address") == "/", added=rf.Number)
     model.delete(rf.where("address") == "/items")
@@ -120,7 +118,7 @@ def test_root_extension_and_deletion_keep_surviving_state():
 
 @pytest.mark.parametrize("root_name", ["record", "custom"])
 def test_named_root_checkpoint_is_rejected_without_changing_the_live_model(tmp_path, root_name):
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, amount=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, amount=rf.Number)
     checkpoint = {"state_dict": model.state_dict()}
     model.on_save_checkpoint(checkpoint)
     checkpoint["schema"]["fields"]["name"] = root_name
@@ -141,7 +139,6 @@ def test_named_root_checkpoint_is_rejected_without_changing_the_live_model(tmp_p
 def test_root_query_prediction_envelope_and_checkpoint_round_trip(tmp_path):
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         query="payload",
         embed=True,
@@ -182,7 +179,7 @@ def test_root_query_prediction_envelope_and_checkpoint_round_trip(tmp_path):
 def test_metric_names_use_dotted_addresses_and_preserve_case(monkeypatch, names, expected):
     logged = []
     monkeypatch.setattr(rf.Model, "log", lambda self, **kwargs: logged.append(kwargs["name"]))
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, Amount=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, Amount=rf.Number)
     model.track(names, value=torch.tensor(1.0))
     assert logged == [expected]
 
@@ -194,7 +191,6 @@ def test_absolute_routing_preserves_forward_values_and_gradients(monkeypatch):
         torch.manual_seed(418)
         model = rf.Model(
             d_model=8,
-            n_layers=1,
             n_heads=2,
             embed=True,
             amount=rf.Number,

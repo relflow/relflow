@@ -47,7 +47,8 @@ def test_yaml_and_python_resolve_the_same_preset_schema(tmp_path, preset):
                 type: enum
                 values: [economy, business]
                 predict: true
-                pooling: mean
+                pooling:
+                  type: mean
         """,
     )
 
@@ -64,7 +65,7 @@ def test_yaml_and_python_resolve_the_same_preset_schema(tmp_path, preset):
             reduction=rf.Mean(),
             fields={
                 "length": rf.Number(objective="mse", dropout=None),
-                "cabin": rf.Enum(values=("economy", "business"), predict=True, pooling="mean"),
+                "cabin": rf.Enum(values=("economy", "business"), predict=True, pooling=rf.Mean()),
             },
         ),
     )
@@ -79,7 +80,7 @@ def test_yaml_without_preset_keeps_ordinary_constructor_defaults(tmp_path):
         tmp_path,
         """
         d_model: 16
-        n_layers: 1
+        mixer: {type: transformer, n_layers: 1}
         n_heads: 2
         fields:
           amount:
@@ -95,7 +96,6 @@ def test_yaml_without_preset_keeps_ordinary_constructor_defaults(tmp_path):
     loaded = rf.Model.from_yaml(str(path))
     expected = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         amount=rf.Number,
         events=rf.Branch(kind=rf.Category),
@@ -111,7 +111,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
         """
         preset: medium
         d_model: 32
-        n_layers: 2
+        mixer: {type: transformer, n_layers: 2}
         batch_size: 3
         reduction:
           type: attention
@@ -131,19 +131,19 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
     loaded = rf.Model.from_yaml(
         path,
         d_model=16,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         batch_size=7,
-        attention=None,
+        attention=False,
         reduction=rf.Attention(n_outputs=1),
         optimizer=optimizer,
         scheduler=scheduler,
     )
 
     assert loaded.schema.d_model == 16
-    assert loaded.schema.fields.n_layers == 1
-    assert loaded.schema.fields.attention is None
+    assert loaded.schema.fields.mixer.n_layers == 1
+    assert loaded.schema.fields.attention is False
     assert loaded.schema.fields.reduction == rf.Attention(n_outputs=1)
-    assert loaded.schema.branches["/events"].n_layers == rf.presets.MEDIUM.branch.n_layers
+    assert loaded.schema.branches["/events"].mixer.n_layers == rf.presets.MEDIUM.branch.mixer.n_layers
     assert loaded.schema.branches["/events"].reduction == rf.presets.MEDIUM.branch.reduction
     assert loaded.batch_size == 7
     assert loaded.optimizer is optimizer
@@ -157,7 +157,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         preset: small
         d_model: 16
         batch_size: 3
-        attention: null
+        attention: false
         reduction: null
         dropout: null
         hide: [redacted, 0.2]
@@ -173,12 +173,11 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
           amount:
             type: number
             dropout: null
-            decoder_position: null
             hide: [sensitive, 0.1]
             predict: true
           events:
             type: branch
-            attention: null
+            attention: false
             reduction: null
             dropout: null
             task:
@@ -195,7 +194,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         preset="small",
         d_model=16,
         batch_size=3,
-        attention=None,
+        attention=False,
         reduction=None,
         dropout=None,
         hide=("redacted", 0.2),
@@ -203,12 +202,11 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         task=(rf.reconstruct(query="held", ignore="amount"), rf.reconstruct(rate=0.15, ignore=("amount",))),
         amount=rf.Number(
             dropout=None,
-            decoder_position=None,
             hide=("sensitive", 0.1),
             predict=True,
         ),
         events=rf.Branch(
-            attention=None,
+            attention=False,
             reduction=None,
             dropout=None,
             task=rf.reconstruct(rate=0.3),
@@ -359,7 +357,7 @@ def test_yaml_model_predicts_nested_targets_and_exports_root_embedding(tmp_path)
               target:
                 type: number
                 predict: true
-                pooling: mean
+                pooling: {type: mean}
         """,
     )
     model = rf.Model.from_yaml(path)
@@ -448,9 +446,9 @@ def test_yaml_python_tags_cannot_construct_objects(tmp_path):
     assert "python/object/apply" in str(caught.value)
 
 
-@pytest.mark.parametrize("option", ["d_model", "n_layers", "batch_size", "attention"])
+@pytest.mark.parametrize("option", ["d_model", "mixer", "batch_size", "attention"])
 def test_invalid_root_option_values_without_preset_report_the_source(tmp_path, option):
-    options = {"d_model": 16, "n_layers": 1, "n_heads": 2, option: "wrong"}
+    options = {"d_model": 16, "n_heads": 2, option: "wrong"}
     path = template(
         tmp_path,
         "\n".join(f"{name}: {value}" for name, value in options.items()) + "\nfields: {amount: {type: number}}",

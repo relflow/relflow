@@ -20,10 +20,9 @@ class FraudDetector(rf.Model):
 
 
 def test_class_declarations_build_the_same_schema_as_constructor_fields():
-    declared = FraudDetector(d_model=16, n_layers=1, n_heads=2)
+    declared = FraudDetector(d_model=16, n_heads=2)
     ordinary = rf.Model(
         d_model=16,
-        n_layers=1,
         n_heads=2,
         account=rf.Hash,
         transactions=rf.Branch(length=4, overflow="tail", amount=rf.Number, merchant=rf.Category(topk=[2, 3])),
@@ -41,11 +40,11 @@ def test_class_declarations_build_the_same_schema_as_constructor_fields():
 
 @pytest.mark.parametrize("profile", ["small", "medium"])
 def test_preset_factories_resolve_declared_children(profile):
-    model = FraudDetector(preset=profile, d_model=16, n_layers=1, n_heads=2)
+    model = FraudDetector(preset=profile, d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
     ordinary = rf.Model(
         preset=profile,
         d_model=16,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         account=rf.Hash,
         transactions=rf.Branch(length=4, overflow="tail", amount=rf.Number, merchant=rf.Category(topk=[2, 3])),
@@ -76,7 +75,7 @@ def test_child_names_are_separate_from_configuration_and_runtime_attributes():
         items = CollisionBranch(length=3, description="collection options")
         result = rf.Boolean(predict=True)
 
-    model = CollisionModel(d_model=16, n_layers=1, n_heads=2, description="root options")
+    model = CollisionModel(d_model=16, n_heads=2, description="root options")
 
     assert model.schema.d_model == 16
     assert model.schema.fields.description == "root options"
@@ -109,7 +108,7 @@ def test_inheritance_replaces_whole_children_and_keeps_declaration_order():
             return "international"
 
     branch = InternationalTransaction(length=8)
-    model = InternationalFraud(preset="small", d_model=16, n_layers=1, n_heads=2)
+    model = InternationalFraud(preset="small", d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
 
     assert [field.name for field in branch.fields] == ["amount", "merchant", "country"]
     assert branch.fields[1].type == "hash"
@@ -117,7 +116,12 @@ def test_inheritance_replaces_whole_children_and_keeps_declaration_order():
     assert model.label() == "international"
     assert model.schema.branches["/transactions"].length == 2
     assert Transaction(length=1).fields[1].type == "category"
-    assert FraudDetector(preset="small", d_model=16, n_layers=1, n_heads=2).schema.branches["/transactions"].length == 4
+    assert (
+        FraudDetector(preset="small", d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=2)
+        .schema.branches["/transactions"]
+        .length
+        == 4
+    )
 
 
 def test_repeated_bindings_and_model_instances_own_independent_nodes_and_state():
@@ -126,8 +130,8 @@ def test_repeated_bindings_and_model_instances_own_independent_nodes_and_state()
         historical = Transaction(length=8)
         result = rf.Boolean(predict=True)
 
-    first = Comparison(d_model=16, n_layers=1, n_heads=2)
-    second = Comparison(d_model=16, n_layers=1, n_heads=2)
+    first = Comparison(d_model=16, n_heads=2)
+    second = Comparison(d_model=16, n_heads=2)
     recent = first.schema.requests["/recent/merchant"]
     historical = first.schema.requests["/historical/merchant"]
     recent.topk.append(4)
@@ -153,7 +157,7 @@ def test_nested_declarations_lower_to_portable_branches():
         baskets = Basket(length=2)
         result = rf.Boolean(predict=True)
 
-    model = NestedModel(d_model=16, n_layers=1, n_heads=2)
+    model = NestedModel(d_model=16, n_heads=2)
     schema = rf.Schema.model_validate_json(model.schema.model_dump_json())
 
     assert schema.model_dump() == model.schema.model_dump()
@@ -172,13 +176,13 @@ def test_bare_branch_classes_match_empty_calls_and_preset_defaults(preset):
         transactions = Transaction()
         result = rf.Boolean(predict=True)
 
-    options = {"d_model": 16, "n_layers": 1, "n_heads": 2}
+    options = {"d_model": 16, "mixer": rf.Transformer(), "n_heads": 2}
     bare = BareModel(preset="small", **options) if preset else BareModel(**options)
     called = CalledModel(preset="small", **options) if preset else CalledModel(**options)
 
     assert bare.schema.model_dump() == called.schema.model_dump()
     assert bare.schema.branches["/transactions"].length is None
-    assert bare.schema.branches["/transactions"].overflow is None
+    assert bare.schema.branches["/transactions"].overflow is rf.Overflow.tail
     assert rf.presets.SMALL.defaults(Transaction) == rf.presets.SMALL.defaults(Transaction())
 
 
@@ -209,8 +213,8 @@ def test_nested_bare_branches_are_independent_and_checkpoint_portable(tmp_path):
         bounded = Basket(length=3, overflow="tail")
         result = rf.Boolean(predict=True)
 
-    first = Comparison(d_model=16, n_layers=1, n_heads=2)
-    second = Comparison(d_model=16, n_layers=1, n_heads=2)
+    first = Comparison(d_model=16, n_heads=2)
+    second = Comparison(d_model=16, n_heads=2)
     first.schema.requests["/first/transactions/merchant"].topk.append(4)
 
     assert first.schema.requests["/second/transactions/merchant"].topk == [2, 3]
@@ -228,7 +232,7 @@ def test_nested_bare_branches_are_independent_and_checkpoint_portable(tmp_path):
         lambda: Transaction(length=2, amount=rf.Number),
         lambda: Transaction(length=2, extra=rf.Number),
         lambda: Transaction(length=2, fields={"amount": rf.Number}),
-        lambda: FraudDetector(d_model=16, n_layers=1, n_heads=2, account=rf.Hash),
+        lambda: FraudDetector(d_model=16, n_heads=2, account=rf.Hash),
         lambda: FraudDetector(preset="small", extra=rf.Number),
         lambda: FraudDetector(preset="small", fields={"account": rf.Hash}),
     ],
@@ -298,9 +302,7 @@ def test_late_registered_extensions_use_the_same_declaration_path(bare):
             default = Custom
             configured = Custom(scale=5)
 
-        schema = rf.Schema.from_tree(
-            d_model=16, n_layers=1, n_heads=2, items=CustomBranch if bare else CustomBranch(length=2)
-        )
+        schema = rf.Schema.from_tree(d_model=16, n_heads=2, items=CustomBranch if bare else CustomBranch(length=2))
         restored = rf.Schema.model_validate_json(schema.model_dump_json())
 
         assert isinstance(restored.requests["/items/default"], Custom)
@@ -311,7 +313,7 @@ def test_late_registered_extensions_use_the_same_declaration_path(bare):
 
 
 def test_saved_schema_is_authoritative_for_base_and_subclass_loading(tmp_path):
-    model = FraudDetector(d_model=16, n_layers=1, n_heads=2)
+    model = FraudDetector(d_model=16, n_heads=2)
     model.extend(rf.where("address") == "/", extra=rf.Number)
     table = pa.Table.from_pylist([{"account": "a", "transactions": [{"amount": 12, "merchant": "shop"}], "extra": 1}])
     expected = model.predict(table)
@@ -330,7 +332,7 @@ def test_yaml_schema_is_authoritative_for_a_declarative_subclass(tmp_path, prese
     dimensions = "preset: small\n" if preset else ""
     path.write_text(
         dimensions
-        + "d_model: 16\nn_layers: 1\nn_heads: 2\n"
+        + "d_model: 16\nmixer: {type: transformer, n_layers: 1}\nn_heads: 2\n"
         + "fields:\n  different:\n    type: number\n    predict: true\n"
     )
     optimizer = rf.adamw(learning_rate=1e-3)
@@ -345,7 +347,7 @@ def test_yaml_schema_is_authoritative_for_a_declarative_subclass(tmp_path, prese
 
 @pytest.mark.integration
 def test_declared_model_trains_and_predicts_nested_arrow_records(tmp_path):
-    model = FraudDetector(d_model=16, n_layers=1, n_heads=2)
+    model = FraudDetector(d_model=16, n_heads=2)
     table = pa.Table.from_pylist(
         [
             {"account": "a", "transactions": [{"amount": 12, "merchant": "shop"}], "fraudulent": False},

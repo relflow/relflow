@@ -133,7 +133,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -231,7 +231,12 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention="mha", n_layers=2, reduction=rf.Attention(n_layers=2))
+    items = Item(
+        length=CAPACITY,
+        overflow="head",
+        mixer=rf.Transformer(n_layers=2),
+        reduction=rf.Attention(n_layers=2),
+    )
     total = rf.Number(predict=True, objective="mse")
 
 
@@ -243,7 +248,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     in_range = list(random_records(rows=512, seed=seed + 3))
     unseen = list(random_records(rows=512, seed=seed + 4, minimum=7, maximum=10))
     short = list(random_records(rows=256, seed=seed + 5, maximum=5))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: random_records(rows=1536, seed=seed + 1),
         validate=lambda: random_records(rows=384, seed=seed + 2),

@@ -45,19 +45,17 @@ def test_factories_apply_presets_to_root_nested_branches_and_leaves(
     assert model.schema.branches["/orders"].overflow == "tail"
     assert model.schema.branches["/orders/items"].length == 2
     for address, branch in model.schema.branches.items():
-        assert branch.n_layers == (root_depth if address == rf.Address() else branch_depth)
+        assert branch.mixer.n_layers == (root_depth if address == rf.Address() else branch_depth)
         assert branch.n_heads == (heads if address == rf.Address() else 4)
         assert branch.ffnx == (ffnx if address == rf.Address() else 8)
-        assert branch.attention == "mha"
+        assert branch.attention is True
         assert branch.dropout == 0.0
         assert branch.reduction == rf.Attention(n_outputs=root_outputs if address == rf.Address() else branch_outputs)
     for request in model.schema.requests.values():
-        assert request.pooling == "query"
+        assert request.pooling == rf.Attention()
         assert request.n_heads == 4
         assert request.ffnx == 8
-        assert request.n_linear == 1
         assert request.dropout == 0.0
-        assert request.decoder_position is None
     assert model.schema.requests["/total"].objective == "huber"
     assert model.schema.requests["/label"].topk == [3]
     serialized = model.schema.model_dump(mode="json")
@@ -69,7 +67,7 @@ def test_constructor_exposes_typed_preset_and_architecture_options():
     for option in (
         "preset",
         "d_model",
-        "n_layers",
+        "mixer",
         "n_heads",
         "fields",
         "attention",
@@ -95,45 +93,44 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=4,
-        attention=None,
+        attention=False,
         reduction=None,
         dropout=None,
         events=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
             dropout=None,
-            attention=None,
+            attention=False,
             reduction=None,
             items=rf.Branch(
-                n_layers=1,
+                mixer=rf.Transformer(n_layers=1),
                 n_heads=4,
-                attention="mha",
+                attention=True,
                 reduction=rf.Attention(),
-                value=rf.Number(n_heads=4, dropout=None, decoder_position=None, n_linear=1),
+                value=rf.Number(n_heads=4, dropout=None, pooling=rf.Attention()),
             ),
         ),
     )
 
     for address in ("/", "/events", "/events/items"):
         branch = model.schema.branches[address]
-        assert branch.n_layers == 1
+        assert branch.mixer.n_layers == 1
         assert branch.n_heads == 4
     for address in ("/", "/events"):
         branch = model.schema.branches[address]
-        assert branch.attention is None
+        assert branch.attention is False
         assert branch.reduction is None
         assert branch.dropout is None
     items = model.schema.branches["/events/items"]
-    assert items.attention == "mha"
+    assert items.attention is True
     assert items.reduction == rf.Attention()
     assert items.dropout == 0.0
     leaf = model.schema.requests["/events/items/value"]
     assert leaf.n_heads == 4
     assert leaf.dropout is None
-    assert leaf.decoder_position is None
-    assert leaf.n_linear == 1
+    assert leaf.pooling == rf.Attention()
 
 
 @pytest.mark.parametrize("reduction", [rf.Attention(), rf.Attention(n_outputs=3, n_heads=2), rf.Mean(), None])
@@ -153,32 +150,30 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
     model = rf.Model(
         preset="medium",
         d_model=32,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
-        attention="mqa",
+        attention=True,
         dropout=0.1,
         events=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
             dropout=0.2,
             items=rf.Branch(value=rf.Number),
-            label=rf.Category(predict=True, pooling="mean", n_linear=2, decoder_position=False),
+            label=rf.Category(predict=True, pooling=rf.Attention(n_layers=2, position=False)),
         ),
     )
 
     root = model.schema.fields
-    assert (root.n_layers, root.n_heads, root.attention, root.dropout) == (1, 2, "mqa", 0.1)
+    assert (root.mixer.n_layers, root.n_heads, root.attention, root.dropout) == (1, 2, True, 0.1)
     branch = model.schema.branches["/events"]
-    assert (branch.n_layers, branch.n_heads, branch.dropout) == (1, 4, 0.2)
+    assert (branch.mixer.n_layers, branch.n_heads, branch.dropout) == (1, 4, 0.2)
     nested = model.schema.branches["/events/items"]
-    assert (nested.n_layers, nested.n_heads, nested.attention, nested.dropout) == (2, 4, "mha", 0.0)
+    assert (nested.mixer.n_layers, nested.n_heads, nested.attention, nested.dropout) == (2, 4, True, 0.0)
     for request in model.schema.requests.values():
         assert request.n_heads == 4
         assert request.dropout == 0.0
     label = model.schema.requests["/events/label"]
-    assert label.pooling == "mean"
-    assert label.n_linear == 2
-    assert label.decoder_position is False
+    assert label.pooling == rf.Attention(n_layers=2, position=False)
     assert root.reduction.n_heads is None
     assert root.reduction.dropout is None
     assert branch.reduction.n_heads is None
@@ -232,22 +227,22 @@ def test_factory_constructs_subclass_and_forwards_runtime_configuration():
 
 @pytest.mark.parametrize("name", [profile[0] for profile in PROFILES])
 def test_factory_rejects_an_already_resolved_schema(name):
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number)
 
     with pytest.raises(TypeError, match=r"Model\(schema="):
         rf.Model(preset=name, schema=schema)
 
 
 def test_ordinary_constructor_preserves_required_dimensions_and_no_policy():
-    with pytest.raises(TypeError, match="d_model, n_layers, n_heads"):
+    with pytest.raises(TypeError, match="d_model, n_heads"):
         rf.Model(value=rf.Number)
 
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, value=rf.Number)
     restored = rf.Model(schema=model.schema)
 
     assert model.preset is None
     assert restored.preset is None
-    assert model.schema.requests["/value"].n_heads == 4
+    assert model.schema.requests["/value"].n_heads == 2
     assert model.schema.requests["/value"].dropout is None
 
 
@@ -271,7 +266,7 @@ def test_common_leaf_defaults_apply_to_late_registered_extensions(name):
         assert request.family == "bytes"
         assert request.n_heads == 4
         assert request.dropout == 0.0
-        assert request.pooling == "query"
+        assert request.pooling == rf.Attention()
         assert request.predict is True
     finally:
         TENSORFIELDS.pop(extension.name, None)
@@ -294,3 +289,16 @@ def test_small_predicts_nested_targets_without_padding_and_separate_root_embeddi
     assert pa.types.is_large_list(events.type)
     assert events.offsets.to_pylist() == [0, 1, 3]
     assert events.values.field("answer").field("inferred").to_pylist() == [True, True, True]
+
+
+def test_an_explicit_transformer_keeps_the_preset_options_it_leaves_unset():
+    model = rf.Model(
+        preset="medium",
+        mixer=rf.Transformer(kv_heads=4),
+        events=rf.Branch(length=4, mixer=rf.Transformer(kv_heads=1), value=rf.Number),
+        shallow=rf.Branch(length=4, mixer=rf.Transformer(n_layers=1), value=rf.Number),
+        label=rf.Category(predict=True),
+    )
+    assert model.schema.fields.mixer == rf.Transformer(n_layers=2, kv_heads=4)
+    assert model.schema.branches["/events"].mixer == rf.Transformer(n_layers=2, kv_heads=1)
+    assert model.schema.branches["/shallow"].mixer == rf.Transformer(n_layers=1)

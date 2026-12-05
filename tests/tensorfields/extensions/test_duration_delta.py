@@ -4,9 +4,9 @@ import pyarrow as pa
 import pytest
 
 import relflow as rf
-from relflow.structs.enums import Tokens
+from relflow.structs.enums import State
 
-P, N, V = Tokens.padded, Tokens.null, Tokens.valued
+P, N, V = State.padded, State.null, State.valued
 
 
 def history(*times):

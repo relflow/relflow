@@ -83,7 +83,6 @@ def test_adamw_decay_bias_alone_decays_biases() -> None:
 def test_adamw_decays_only_the_projection_matrices_of_a_model() -> None:
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         normal=rf.Number,
         merchant=rf.Category,

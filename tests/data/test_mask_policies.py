@@ -29,12 +29,12 @@ def test_mask_configuration_matrix(options, selection, reconstruct, skip, sample
     size = 256
     eligible = [index % 2 == 0 for index in range(size)]
     source = pa.table({"value": [float(index) for index in range(size)], "eligible": eligible})
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, value=rf.Number(**options))
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number(**options))
     projection = coalesce(source, schema, strata, seed=19, epoch=3).fields["/value"].single()
     inputs, targets = projection.split()
 
     active = strata == rf.Strata.train or (reconstruct and (strata != rf.Strata.predict or not sampled))
-    chosen = (inputs.dense.reshape(-1) != rf.Tokens.valued).tolist()
+    chosen = (inputs.dense.reshape(-1) != rf.State.valued).tolist()
     if not active:
         assert not any(chosen)
     elif selection == "all":
@@ -61,7 +61,6 @@ def test_overlapping_reconstruction_rules_keep_one_answer_at_its_original_positi
     model = rf.Model(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         events=rf.Branch(
             value=rf.Number(task=(rf.reconstruct(query="hide_it"), rf.reconstruct(query="omit_it", ablate=True)))
         ),
@@ -104,7 +103,7 @@ def test_arrow_preprocessor_selector_and_partial_binding():
     )[rf.Address("/amount")]
 
     assert field.present[:, 0].all()
-    assert field.state[:, 0].tolist() == [rf.Tokens.valued, rf.Tokens.masked, rf.Tokens.null]
+    assert field.state[:, 0].tolist() == [rf.State.valued, rf.State.masked, rf.State.null]
 
 
 def test_arrow_preprocessor_attaches_to_data_module():
@@ -125,7 +124,7 @@ def test_arrow_preprocessor_attaches_to_data_module():
     field = encoded.tensors[rf.Address("/amount")]
 
     assert field.present[:, 0].all()
-    assert field.state[:, 0].tolist() == [rf.Tokens.valued, rf.Tokens.masked, rf.Tokens.null]
+    assert field.state[:, 0].tolist() == [rf.State.valued, rf.State.masked, rf.State.null]
 
 
 @rf.preprocess
@@ -146,7 +145,7 @@ def test_stratum_aware_selector():
     prediction = configured.encode(source, preprocess=prediction_policy, strata="predict")
 
     assert training[rf.Address("/amount")].present[:, 0].tolist() == [True, True]
-    assert prediction[rf.Address("/amount")].state[:, 0].ne(rf.Tokens.masked).tolist() == [False, True]
+    assert prediction[rf.Address("/amount")].state[:, 0].ne(rf.State.masked).tolist() == [False, True]
 
 
 EVENTS = pa.large_list(
@@ -220,8 +219,8 @@ def test_shared_selector_can_drive_different_leaf_effects():
 
     assert amount.inferred.tolist() == [[[False, True, False]]]
     assert kind.present.tolist() == [[[True, True, True]]]
-    assert amount.state.tolist() == [[[rf.Tokens.valued, rf.Tokens.masked, rf.Tokens.null]]]
-    assert kind.state.tolist() == [[[rf.Tokens.valued, rf.Tokens.valued, rf.Tokens.valued]]]
+    assert amount.state.tolist() == [[[rf.State.valued, rf.State.masked, rf.State.null]]]
+    assert kind.state.tolist() == [[[rf.State.valued, rf.State.valued, rf.State.valued]]]
 
 
 @rf.preprocess
@@ -388,7 +387,7 @@ def test_train_only_query_is_not_required_during_prediction():
         strata="predict",
     )[rf.Address("/value")]
 
-    assert field.state[:, 0].tolist() == [rf.Tokens.valued, rf.Tokens.valued]
+    assert field.state[:, 0].tolist() == [rf.State.valued, rf.State.valued]
 
 
 def test_unconditionally_masked_query_target_can_be_absent_at_prediction():

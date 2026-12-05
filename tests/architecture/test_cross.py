@@ -12,7 +12,6 @@ def test_cross_is_local_in_python_yaml_and_checkpoints(tmp_path, at_root):
     model = rf.Model(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         cross=at_root,
         fields={
             "cross": rf.Number,
@@ -22,7 +21,7 @@ def test_cross_is_local_in_python_yaml_and_checkpoints(tmp_path, at_root):
     ).eval()
     path = tmp_path / "model.yaml"
     path.write_text(
-        "d_model: 8\nn_heads: 2\nn_layers: 1\n"
+        "d_model: 8\nn_heads: 2\n"
         f"cross: {str(at_root).lower()}\n"
         "fields:\n"
         "  cross: {type: number}\n"
@@ -47,7 +46,7 @@ def test_cross_is_local_in_python_yaml_and_checkpoints(tmp_path, at_root):
 
 
 def test_old_checkpoint_without_cross_retains_coordinate_attention(tmp_path):
-    model = rf.Model(d_model=8, n_heads=2, n_layers=1, first=rf.Number, second=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, first=rf.Number, second=rf.Number)
     path = model.save(tmp_path / "legacy.ckpt")
     state = torch.load(path, weights_only=False)
     state["schema"]["fields"].pop("cross", None)
@@ -60,12 +59,12 @@ def test_old_checkpoint_without_cross_retains_coordinate_attention(tmp_path):
 
 
 def test_one_input_and_a_hidden_target_do_not_allocate_a_cross():
-    model = rf.Model(d_model=8, n_heads=2, n_layers=1, cross=True, value=rf.Number, label=rf.Number(predict=True))
+    model = rf.Model(d_model=8, n_heads=2, cross=True, value=rf.Number, label=rf.Number(predict=True))
     assert model.nodes["/"].encoder.coordinate_encoder is None
 
 
 def test_extending_and_deleting_fields_retains_each_surviving_cross_projection():
-    model = rf.Model(d_model=8, n_heads=2, n_layers=1, cross=True, first=rf.Number, second=rf.Number)
+    model = rf.Model(d_model=8, n_heads=2, cross=True, first=rf.Number, second=rf.Number)
     before = model.nodes["/"].encoder.coordinate_encoder
     model.extend(rf.where("address") == "/", third=rf.Number)
     extended = model.nodes["/"].encoder.coordinate_encoder
@@ -84,10 +83,10 @@ def test_cross_mixes_fixed_field_and_child_slots_per_record_and_masks_gradients(
     model = rf.Model(
         d_model=4,
         n_heads=2,
-        n_layers=1,
         items=rf.Branch(
             cross=True,
-            attention=None,
+            attention=False,
+            mixer=None,
             n_heads=2,
             length=3,
             value=rf.Number,

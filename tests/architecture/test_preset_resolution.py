@@ -31,19 +31,13 @@ def test_profiles_resolve_each_scope_at_every_depth(
     assert schema.d_model == width
     for address, branch in schema.branches.items():
         root = address == rf.Address()
-        assert branch.n_layers == (root_layers if root else branch_layers)
+        assert branch.mixer.n_layers == (root_layers if root else branch_layers)
         assert branch.n_heads == (heads if root else 4)
-        assert branch.attention == "mha"
+        assert branch.attention is True
         assert branch.dropout == 0.0
         assert branch.reduction == rf.Attention(n_outputs=root_outputs if root else branch_outputs)
     for leaf in schema.requests.values():
-        assert (leaf.n_heads, leaf.pooling, leaf.n_linear, leaf.dropout, leaf.decoder_position) == (
-            4,
-            "query",
-            1,
-            0.0,
-            None,
-        )
+        assert (leaf.n_heads, leaf.pooling, leaf.dropout) == (4, rf.Attention(), 0.0)
     assert schema.fields.length == 1
     assert schema.branches[rf.Address("items")].length == 3
     assert schema.branches[rf.Address("items", "records")].length == 5
@@ -55,18 +49,18 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
     schema = resolve(
         MEDIUM,
         d_model=64,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
-        attention=None,
+        attention=False,
         dropout=None,
         reduction=reduction,
         items=rf.Branch(
-            n_layers=1,
+            mixer=rf.Transformer(n_layers=1),
             n_heads=4,
-            attention=None,
+            attention=False,
             dropout=None,
             reduction=reduction,
-            target=rf.Number(predict=True, n_heads=4, n_linear=1, dropout=None, decoder_position=None),
+            target=rf.Number(predict=True, n_heads=4, dropout=None),
             implicit=rf.Number,
         ),
         implicit=rf.Branch(value=rf.Number),
@@ -74,16 +68,16 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
 
     for address in (rf.Address(), rf.Address("items")):
         branch = schema.branches[address]
-        assert branch.n_layers == 1
-        assert branch.attention is None
+        assert branch.mixer.n_layers == 1
+        assert branch.attention is False
         assert branch.dropout is None
         assert branch.reduction == reduction
     assert schema.fields.n_heads == 2
     assert schema.branches[rf.Address("items")].n_heads == 4
-    assert schema.branches[rf.Address("implicit")].n_layers == 2
+    assert schema.branches[rf.Address("implicit")].mixer.n_layers == 2
     assert schema.branches[rf.Address("implicit")].n_heads == 4
     target = schema.requests[rf.Address("items", "target")]
-    assert (target.n_heads, target.n_linear, target.dropout, target.decoder_position) == (4, 1, None, None)
+    assert (target.n_heads, target.pooling, target.dropout) == (4, rf.Attention(), None)
     assert schema.requests[rf.Address("items", "implicit")].n_heads == 4
 
 
@@ -236,10 +230,11 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
     schema = resolve(
         SMALL,
         d_model=1,
-        attention=None,
+        attention=False,
+        mixer=None,
         reduction=rf.Mean(),
         input=rf.Number,
-        target=rf.Number(predict=True, pooling="mean"),
+        target=rf.Number(predict=True, pooling=rf.Mean()),
     )
     assert schema.d_model == 1
 
@@ -247,7 +242,8 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         SMALL,
         d_model=2,
         n_heads=2,
-        attention=None,
+        attention=False,
+        mixer=None,
         reduction=rf.Attention(position=False),
         target=rf.Number(predict=True, n_heads=2),
     )
@@ -256,7 +252,8 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         resolve(
             SMALL,
             d_model=2,
-            attention=None,
+            attention=False,
+            mixer=None,
             reduction=rf.Mean(),
-            items=rf.Branch(length=2, attention=None, reduction=None, target=rf.Number(predict=True)),
+            items=rf.Branch(length=2, attention=False, mixer=None, reduction=None, target=rf.Number(predict=True)),
         )

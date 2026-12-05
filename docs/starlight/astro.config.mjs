@@ -129,6 +129,7 @@ export default defineConfig({
             { label: 'Checkpoints & model state', slug: 'advanced/checkpoints-and-state' },
             { label: 'Command line', slug: 'advanced/command-line' },
             { label: 'Masking & pretraining', slug: 'advanced/masking-and-pretraining' },
+            { label: 'Chronological branches', slug: 'advanced/chronological-branches' },
             { label: 'Inference & deployment', slug: 'advanced/inference-and-deployment' },
           ],
         },

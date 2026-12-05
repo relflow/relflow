@@ -20,7 +20,7 @@ permissions:
   actions: read
 
 env:
-  EVIDENCE_EXECUTOR: '1be072c10805754d3b0fa43cb77944031bfb89aa'
+  EVIDENCE_EXECUTOR: '179eab15540c4db72be82ab301691f588cb0416d'
 
 jobs:
   prepare:

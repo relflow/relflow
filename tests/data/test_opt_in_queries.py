@@ -1,7 +1,7 @@
 import pytest
 
 import relflow as rf
-from relflow.structs.enums import Strata, Tokens
+from relflow.structs.enums import State, Strata
 from tests.arrow import table
 
 
@@ -33,13 +33,13 @@ def test_direct_schema_binding_and_explicit_nested_query_can_share_a_batch():
     queried = encoded[rf.Address("/gross_amount")]
 
     assert direct.state.tolist() == [
-        [[Tokens.valued.value, Tokens.valued.value]],
-        [[Tokens.valued.value, Tokens.padded.value]],
+        [[State.valued.value, State.valued.value]],
+        [[State.valued.value, State.padded.value]],
     ]
     assert direct.content.tolist() == [[[1.0, 2.0]], [[3.0, 0.0]]]
     assert queried.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
+        [State.valued.value],
+        [State.valued.value],
     ]
     assert queried.content.tolist() == [[9.5], [10.5]]
 
@@ -63,8 +63,8 @@ def test_query_backed_leaf_ignores_same_named_direct_source_values():
     )
 
     assert encoded[rf.Address("/label")].state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
+        [State.valued.value],
+        [State.valued.value],
     ]
     assert rf.Category.vocabulary(model, "/label") == ("A", "B")
 
@@ -97,9 +97,9 @@ def test_set_owns_the_list_produced_by_a_traversal_query():
     )[rf.Address("/aliases")]
 
     assert encoded.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
-        [Tokens.padded.value],
+        [State.valued.value],
+        [State.valued.value],
+        [State.padded.value],
     ]
     assert rf.Set.vocabulary(model, "/aliases") == ("Ada", "A")
     assert encoded.content["indices"].tolist() == [[[0, 1]], [[-1, -1]], [[-1, -1]]]
@@ -119,7 +119,7 @@ def test_vector_owns_the_list_produced_by_a_traversal_query():
     )[rf.Address("/coordinates")]
 
     assert encoded.state.tolist() == [
-        [Tokens.valued.value],
-        [Tokens.valued.value],
+        [State.valued.value],
+        [State.valued.value],
     ]
     assert encoded.content.tolist() == [[[1.0, 2.0]], [[3.0, 4.0]]]

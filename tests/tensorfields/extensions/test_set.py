@@ -7,7 +7,7 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import Context
@@ -34,7 +34,6 @@ def build_schema(
         options["threshold"] = threshold
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(length=2, tags=rf.Set(predict=predict, task=task, **options)),
@@ -91,8 +90,8 @@ def test_set_tensorfield_encodes_compact_member_ids():
         field.state,
         torch.tensor(
             [
-                [[Tokens.valued.value, Tokens.valued.value]],
-                [[Tokens.valued.value, Tokens.padded.value]],
+                [[State.valued.value, State.valued.value]],
+                [[State.valued.value, State.padded.value]],
             ],
             dtype=torch.int64,
         ),
@@ -116,7 +115,7 @@ def test_set_nested_mask_string_is_an_ordinary_label():
     )
 
     assert state.vocab == ["<MASK>", "ALPHA"]
-    assert field.state.tolist() == [[[Tokens.valued.value]]]
+    assert field.state.tolist() == [[[State.valued.value]]]
     assert field.content["indices"][0, 0, 0].tolist() == [0, 1]
 
 
@@ -152,7 +151,7 @@ def test_set_tensorfield_zeros_oov_content_without_changing_state():
         state=state,
     )
 
-    assert field.state[0, 0, 0] == Tokens.valued.value
+    assert field.state[0, 0, 0] == State.valued.value
     assert field.content["indices"].shape == (*field.state.shape, 0)
     assert field.content["unavailable"][0, 0, 0] == 1
 
@@ -181,9 +180,9 @@ def writer_module(schema, labels=("ALPHA", "BETA")):
 
 def test_set_write_emits_candidates_for_each_known_vocab_item():
     module = writer_module(build_schema())
-    state_logits = torch.zeros(2, 1, len(Tokens))
-    state_logits[0, 0, Tokens.valued.value] = 10.0
-    state_logits[1, 0, Tokens.padded.value] = 10.0
+    state_logits = torch.zeros(2, 1, len(State))
+    state_logits[0, 0, State.valued.value] = 10.0
+    state_logits[1, 0, State.padded.value] = 10.0
     content_logits = torch.tensor(
         [
             [[0.0, 2.0, -2.0]],
@@ -215,7 +214,7 @@ def test_set_write_emits_candidates_for_each_known_vocab_item():
 
 def test_set_write_filters_content_when_threshold_is_configured():
     module = writer_module(build_schema(threshold=0.75))
-    state_logits = torch.zeros(2, 1, len(Tokens))
+    state_logits = torch.zeros(2, 1, len(State))
     content_logits = torch.tensor(
         [
             [[0.0, 2.0, -2.0]],
@@ -250,7 +249,7 @@ def test_set_empty_vocabulary_keeps_declared_schema():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(1, 1, len(Tokens)),
+                TensorKey.state: torch.zeros(1, 1, len(State)),
                 TensorKey.content: torch.zeros(1, 1, 8),
             },
             batch_size=[1],
@@ -284,7 +283,7 @@ def test_set_loss_does_not_mutate_counter():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(*field.state.shape, state.size),
             },
             batch_size=field.batch_size,
@@ -293,7 +292,7 @@ def test_set_loss_does_not_mutate_counter():
 
     result = loss(module=module, prediction=prediction, batch=field, strata=Strata.train)
 
-    expected_state_counts = torch.ones(len(Tokens), dtype=torch.int64)
+    expected_state_counts = torch.ones(len(State), dtype=torch.int64)
     assert torch.equal(embedder.counters[TensorKey.state.name].counts, expected_state_counts)
     assert torch.isfinite(result)
 

@@ -138,7 +138,7 @@ def cache_model(directory, width):
         clip = rf.Audio(model=str(directory), immutable=True, base=str(directory), store=str(directory / "clips"))
 
     class Inspection(rf.Model):
-        recordings = Recording(length=2)
+        recordings = Recording(length=2, overflow="head")
         pitch = rf.Enum(*LABELS["pitch"], predict=True)
         rhythm = rf.Enum(*LABELS["rhythm"], predict=True)
 

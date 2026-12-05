@@ -92,7 +92,7 @@ class Artifact:
                 {"kind": binding.task.kind, "owners": list(binding.owners), "targets": list(binding.targets)}
                 for binding in self.schema.tasks
             ],
-            "objectives": list(map(str, self.schema.objectives)),
+            "objectives": list(map(str, self.schema.scored)),
             "predictions": list(map(str, self.schema.decodes)),
             "representations": list(map(str, self.schema.embed)),
             "stored_tensors": len(tensors),

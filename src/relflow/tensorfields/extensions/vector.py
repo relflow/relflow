@@ -14,7 +14,7 @@ from beartype import beartype
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -149,7 +149,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
                 finite = np.isfinite(encoded).all(axis=1)
                 if not finite.all():
                     encoded[~finite] = 0.0
-                    state[field.place(np.logical_not(finite), fill=False)] = Tokens.other.value
+                    state[field.place(np.logical_not(finite), fill=False)] = State.other.value
             content = torch.from_numpy(field.place(encoded, fill=0.0, value_shape=(request.n_dim,)))
             return content, torch.from_numpy(state)
 
@@ -184,7 +184,7 @@ class Embedder(EmbedderBase):
         self.jitter: Jitter = request.jitter
 
         self.embeddings = torch.nn.Embedding(
-            num_embeddings=len(Tokens),
+            num_embeddings=len(State),
             embedding_dim=schema.d_model,
         )
         self.linear = torch.nn.Sequential(
@@ -201,7 +201,7 @@ class Embedder(EmbedderBase):
         content = cast(torch.Tensor, inputs.content).reshape(D, -1)
 
         if self.training:
-            eligible = state.eq(Tokens.valued).unsqueeze(-1) & torch.isfinite(content)
+            eligible = state.eq(State.valued).unsqueeze(-1) & torch.isfinite(content)
             content = self.jitter.apply(content, eligible)
 
         projected = self.linear(content)
@@ -227,7 +227,7 @@ class Decoder(DecoderBase):
 
         self.classification = torch.nn.Linear(
             in_features=schema.d_model,
-            out_features=len(Tokens),
+            out_features=len(State),
         )
         self.regression = torch.nn.Linear(
             in_features=schema.d_model,
@@ -258,7 +258,7 @@ def loss(
 
     trainable = batch.trainable.reshape(-1)
     state_targets = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
-    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
 
     output: torch.Tensor = module.track(
         (address, strata, Metric.loss, TensorKey.state),
@@ -278,7 +278,7 @@ def loss(
         value=state_inputs.argmax(dim=1).eq(state_targets).masked_select(trainable).float().mean(),
     )
 
-    valued = trainable & state_targets.eq(Tokens.valued.value)
+    valued = trainable & state_targets.eq(State.valued.value)
     inputs = cast(torch.Tensor, prediction.payload[TensorKey.content]).reshape(-1, request.n_dim)
     targets = cast(torch.Tensor, batch.targets[TensorKey.content]).reshape(-1, request.n_dim)
     predicted = inputs[valued]
@@ -305,7 +305,7 @@ def output(module: Model, address: Address) -> pa.StructType:
 def write(module: Model, prediction: Prediction, datatype: pa.StructType) -> pa.StructArray:
     request: Request = cast(Request, module.schema.requests[prediction.address])
     content = cast(torch.Tensor, prediction.payload[TensorKey.content]).detach().float().clone()
-    non_valued = cast(torch.Tensor, prediction.payload[TensorKey.state]).argmax(dim=-1).ne(Tokens.valued.value)
+    non_valued = cast(torch.Tensor, prediction.payload[TensorKey.state]).argmax(dim=-1).ne(State.valued.value)
     content[non_valued] = 0.0
     values = fixed(array(content, pa.float32()), request.n_dim, datatype=datatype.field(TensorKey.content.name).type)
     return struct({TensorKey.content.name: values}, datatype)

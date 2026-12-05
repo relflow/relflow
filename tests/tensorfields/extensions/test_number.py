@@ -14,7 +14,7 @@ import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.logging import logger
 from relflow.logging.config import CONTEXT
-from relflow.structs.enums import Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import TensorInput
@@ -41,7 +41,6 @@ def build_schema(*, predict: bool = False, task=None, jitter: Jitter | dict[str,
     options = {} if jitter is None else {"jitter": jitter}
     return rf.Schema.from_tree(
         d_model=16,
-        n_layers=1,
         n_heads=4,
         dropout=0.1,
         items=rf.Branch(length=2, amount=rf.Number(predict=predict, task=task, **options)),
@@ -124,11 +123,11 @@ def test_number_embedding_retains_standardized_value_in_monotone_lane():
 
 def test_number_monotone_lanes_retain_autograd_at_model_width_two():
     schema = rf.Schema.from_tree(
-        amount=rf.Number, d_model=2, n_layers=1, n_heads=2, attention=None, reduction=rf.Mean()
+        amount=rf.Number, d_model=2, mixer=None, n_heads=2, attention=False, reduction=rf.Mean()
     )
     embedder = Embedder(schema=schema, address="/amount")
     inputs = TensorInput(
-        state=torch.tensor([Tokens.valued, Tokens.valued]),
+        state=torch.tensor([State.valued, State.valued]),
         content=torch.tensor([1.0, 2.0]),
         batch_size=[2],
     )
@@ -155,7 +154,7 @@ def test_number_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
 
     monkeypatch.setattr(Jitter, "apply", capture)
     inputs = TensorInput(
-        state=torch.tensor([Tokens.valued, Tokens.null, Tokens.masked, Tokens.valued]),
+        state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=torch.tensor([2.0, 0.0, 0.0, float("inf")]),
         batch_size=[4],
     )
@@ -285,7 +284,7 @@ def test_number_loss_does_not_mutate_counter():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens)),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(*field.content.shape, 1),
                 "scaled": torch.zeros(*field.content.shape, 1),
             },
@@ -295,7 +294,7 @@ def test_number_loss_does_not_mutate_counter():
 
     loss(module=module, prediction=prediction, batch=field, strata=Strata.train)
 
-    expected_counts = torch.ones(len(Tokens), dtype=torch.int64)
+    expected_counts = torch.ones(len(State), dtype=torch.int64)
     assert torch.equal(embedder.counter.counts, expected_counts)
 
 
@@ -333,7 +332,7 @@ def test_number_null_targets_train_state_without_fabricating_numeric_errors():
         address=ADDRESS,
         payload=TensorDict(
             {
-                TensorKey.state: torch.zeros(*field.state.shape, len(Tokens), requires_grad=True),
+                TensorKey.state: torch.zeros(*field.state.shape, len(State), requires_grad=True),
                 TensorKey.content: torch.full((*field.state.shape, 1), 100.0),
                 "scaled": scaled,
             },
@@ -469,11 +468,11 @@ def test_number_embedder_clamps_unsafe_fourier_inputs_and_warns():
     )
     state = torch.tensor(
         [
-            Tokens.valued,
-            Tokens.valued,
-            Tokens.valued,
-            Tokens.valued,
-            Tokens.padded,
+            State.valued,
+            State.valued,
+            State.valued,
+            State.valued,
+            State.padded,
         ],
         dtype=torch.int64,
     )
@@ -526,9 +525,9 @@ def test_number_embedder_outputs_finite_payload_for_extreme_outliers():
 
 def test_number_write_emits_flat_arrow_content():
     schema = build_schema()
-    state_logits = torch.zeros(2, 1, len(Tokens))
-    state_logits[0, 0, Tokens.valued.value] = 10.0
-    state_logits[1, 0, Tokens.null.value] = 10.0
+    state_logits = torch.zeros(2, 1, len(State))
+    state_logits[0, 0, State.valued.value] = 10.0
+    state_logits[1, 0, State.null.value] = 10.0
     prediction = Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -554,8 +553,8 @@ def log_model(**options) -> rf.Model:
 
 def log_prediction(field, scaled: torch.Tensor) -> Prediction:
     """A decoder-shaped payload: source-unit content plus the log-unit lane the loss reads."""
-    state = torch.full((*field.state.shape, len(Tokens)), -50.0)
-    state[..., Tokens.valued.value] = 50.0
+    state = torch.full((*field.state.shape, len(State)), -50.0)
+    state[..., State.valued.value] = 50.0
     content = scaled.sign() * scaled.abs().expm1()
     return Prediction(
         address=rf.Address("amount"),
@@ -683,7 +682,7 @@ def test_number_log_lane_embeds_standardized_compressed_values():
 
 def test_number_rejects_more_lanes_than_model_width():
     schema = rf.Schema.from_tree(
-        amount=rf.Number, d_model=1, n_layers=1, n_heads=2, attention=None, reduction=rf.Mean()
+        amount=rf.Number, d_model=1, mixer=None, n_heads=2, attention=False, reduction=rf.Mean()
     )
     with pytest.raises(ValueError, match="one payload channel per lane"):
         Embedder(schema=schema, address="/amount")
@@ -750,7 +749,7 @@ def test_number_nan_tensorizes_as_the_other_state():
     rows = arrow_table([{"amount": 9.0}, {"amount": float("nan")}, {"amount": None}, {"amount": float("inf")}])
     field = model.encode(rows, strata="train")[rf.Address("amount")]
 
-    assert field.state.flatten().tolist() == [Tokens.valued, Tokens.other, Tokens.null, Tokens.valued]
+    assert field.state.flatten().tolist() == [State.valued, State.other, State.null, State.valued]
     assert field.content.dtype == torch.float64
     assert field.content.flatten().tolist() == [9.0, 0.0, 0.0, math.inf]
 
@@ -759,7 +758,7 @@ def test_number_nan_and_infinite_targets_are_not_regressed(monkeypatch):
     model = log_model(predict=True)
     rows = arrow_table([{"amount": 9.0}, {"amount": 99.0}, {"amount": float("nan")}, {"amount": float("inf")}])
     field = model.encode(rows, strata="train")[rf.Address("amount")]
-    assert field.targets[TensorKey.state].flatten().tolist() == [Tokens.valued] * 2 + [Tokens.other, Tokens.valued]
+    assert field.targets[TensorKey.state].flatten().tolist() == [State.valued] * 2 + [State.other, State.valued]
     tracked = {}
     monkeypatch.setattr(model, "track", lambda names, value: tracked.__setitem__(names[-2:], value) or value)
     # Only the exact finite rows are regression targets; the others would otherwise contribute enormous errors.
@@ -780,7 +779,7 @@ def test_number_observation_counts_nan_as_other_and_excludes_it_from_moments():
     observation = encoded.observations["/amount"]
 
     counts = observation[TensorKey.state].tolist()
-    assert counts[Tokens.valued] == 2 and counts[Tokens.other] == 1
+    assert counts[State.valued] == 2 and counts[State.other] == 1
     assert observation[TensorKey.content]["count"].item() == 2
     assert observation[TensorKey.content]["mean"].item() == pytest.approx(2.0)
 

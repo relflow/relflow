@@ -7,14 +7,14 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import AttentionMode, Overflow
+from relflow.structs.enums import Overflow
 from relflow.tensorfields.base import Loss, Observe, OutputSchema, Write
 from relflow.tensorfields.extensions.number import Objective
 from relflow.tensorfields.extensions.period import Part
 
 
 def schema_api() -> None:
-    number = rf.Number(hide=("eligible", 0.2), objective="mse", pooling="mean")
+    number = rf.Number(hide=("eligible", 0.2), objective="mse", pooling=rf.Mean())
     assert_type(number.predict, bool)
     assert_type(number.hide, rf.HideInput)
     assert_type(number.task, rf.Task | tuple[rf.Task, ...] | None)
@@ -63,26 +63,32 @@ def schema_api() -> None:
         task=(rf.reconstruct(rate=0.2, span=3, ignore=("selected",)), rf.reconstruct(query="holdout")),
         length=32,
         overflow="tail",
-        attention="gqa",
+        attention=True,
         reduction=rf.Attention(n_outputs=2),
         kind=rf.Category,
         selected=rf.Boolean(task=rf.reconstruct(query="selected")),
     )
-    assert_type(branch.attention, AttentionMode | None)
-    assert_type(branch.overflow, Overflow | None)
+    assert_type(branch.attention, bool)
+    assert_type(branch.overflow, Overflow)
     assert_type(branch.ablate, float)
     assert_type(branch.predict, bool)
     assert_type(rf.Number(ablate=0.1).ablate, float)
     assert_type(branch.task, rf.Task | tuple[rf.Task, ...] | None)
     rf.Branch(length=3, overflow="random", value=rf.Number)
     rf.Branch(fields={"length": number, "description": rf.Category}, reduction=rf.Mean())
-    rf.Model(d_model=32, n_heads=4, n_layers=1, items=branch, label=rf.Boolean(predict=True))
+    rf.Model(d_model=32, n_heads=4, items=branch, label=rf.Boolean(predict=True))
     rf.Model(preset="small", value=rf.Quantile, target=quantile)
     rf.Model(preset="small", target=enum)
     candidate = rf.Model(preset="small", jacobian=True, first=rf.Boolean(predict=True), second=rf.Number(predict=True))
     assert_type(candidate.jacobian, bool)
-    rf.Model(d_model=32, n_heads=4, n_layers=1, jacobian=True, label=rf.Boolean(predict=True))
-    rf.Model(d_model=32, n_heads=4, n_layers=1, attention=None, items=rf.Branch(attention=None, value=rf.Number))
+    rf.Model(d_model=32, n_heads=4, jacobian=True, label=rf.Boolean(predict=True))
+    rf.Model(
+        d_model=32,
+        n_heads=4,
+        mixer=None,
+        attention=False,
+        items=rf.Branch(attention=False, mixer=None, value=rf.Number),
+    )
 
 
 def group_assignments(model: rf.Model) -> None:

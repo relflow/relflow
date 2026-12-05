@@ -16,7 +16,7 @@ from relflow.architecture.binding import bind
 from relflow.architecture.root import Model, MutationLockCallback, RollbackCheckpoint, RuntimePlacementCallback
 from relflow.data.iterables import encode
 from relflow.logging.throughput import ThroughputLogger
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.structs.experiment import Schema
 from relflow.structs.tree import Address
 from relflow.tensorfields.shared.counter import CounterUpdateCallback
@@ -28,7 +28,7 @@ from tests.arrow import table
 
 
 def configuration() -> Schema:
-    return rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=4, dropout=0.1, label=rf.Category)
+    return rf.Schema.from_tree(d_model=8, n_heads=4, dropout=0.1, label=rf.Category)
 
 
 def test_model_accepts_schema_positionally_and_by_keyword() -> None:
@@ -53,7 +53,7 @@ def test_model_rejects_schema_combined_with_tree_configuration() -> None:
 
 
 def test_model_tree_constructor_requires_architecture_options() -> None:
-    with pytest.raises(TypeError, match="requires n_layers, n_heads"):
+    with pytest.raises(TypeError, match="requires n_heads"):
         Model(amount=rf.Number, d_model=8)
 
 
@@ -93,10 +93,10 @@ def test_save_writes_loadable_checkpoint(tmp_path: Path) -> None:
 def prediction_schema() -> Schema:
     return rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=4,
         embed=True,
-        attention=None,
+        attention=False,
         color=rf.Category(p_unavailable=0.0),
         label=rf.Category(predict=True, p_unavailable=0.0, topk=[2]),
     )
@@ -251,7 +251,7 @@ def test_configure_optimizers_uses_user_supplied_scheduler() -> None:
 
 
 def test_configure_callbacks_collects_and_deduplicates_active_extension_callbacks() -> None:
-    model = Model(d_model=8, n_layers=1, n_heads=4, label=rf.Category, tags=rf.Set, batch_size=2)
+    model = Model(d_model=8, n_heads=4, label=rf.Category, tags=rf.Set, batch_size=2)
     callback_types = [type(callback) for callback in model.configure_callbacks()]
 
     for callback_type in (
@@ -276,7 +276,6 @@ def test_fit_start_rejects_a_model_without_training_objectives() -> None:
     model = rf.Model(
         value=rf.Number,
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
 
@@ -415,7 +414,7 @@ def test_training_counters_observe_all_encoded_fields() -> None:
         embedder = model.nodes[address].embedder
         observation = inputs.observations[address]
 
-        expected_state = torch.ones(len(Tokens), dtype=torch.int64) + observation[TensorKey.state]
+        expected_state = torch.ones(len(State), dtype=torch.int64) + observation[TensorKey.state]
         expected_content = (
             torch.ones_like(embedder.counters[TensorKey.content.name].counts) + observation[TensorKey.content]
         )
@@ -543,10 +542,10 @@ def test_training_step_returns_only_loss_to_avoid_retaining_prediction_graphs(mo
 def test_inactive_leaf_nodes_are_ignored_by_encoding_and_forward() -> None:
     model = Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=4,
         embed=True,
-        attention=None,
+        attention=False,
         color=rf.Category,
         ignored=rf.Category(active=False, embed=True, predict=True),
         batch_size=2,
@@ -590,7 +589,7 @@ def test_predict_encodes_batch_and_returns_supervised_outputs_and_root_embedding
     assert all(not isinstance(row[TensorKey.probability.name], list) for row in content)
     assert all(row[TensorKey.topk.name] and isinstance(row[TensorKey.topk.name][0], dict) for row in content)
     assert all(
-        len(row) == len(Tokens) and all(not isinstance(probability, list) for probability in row.values())
+        len(row) == len(State) and all(not isinstance(probability, list) for probability in row.values())
         for row in state
     )
     assert label.field(TensorKey.inferred.name).to_pylist() == [True, True]
@@ -614,14 +613,14 @@ def test_encode_returns_tensorfield_inputs_for_raw_batch() -> None:
 
     assert torch.equal(
         color.state,
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
-    assert torch.equal(label.state, torch.full((2, 1), Tokens.padded.value))
+    assert torch.equal(label.state, torch.full((2, 1), State.padded.value))
     assert not label.present.any()
 
 
 def test_encode_branch_tail_overflow_keeps_last_values() -> None:
-    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="tail"), d_model=8, n_layers=1, n_heads=4)
+    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="tail"), d_model=8, n_heads=4)
 
     inputs = model.encode(
         table(
@@ -642,7 +641,7 @@ def test_encode_branch_tail_overflow_keeps_last_values() -> None:
 
 
 def test_encode_branch_error_overflow_raises() -> None:
-    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="error"), d_model=8, n_layers=1, n_heads=4)
+    model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="error"), d_model=8, n_heads=4)
 
     with pytest.raises(ValueError, match="branch overflow at dimension 2 for /events/amount"):
         model.encode(
@@ -664,7 +663,6 @@ def test_encode_allows_null_inputs_by_default() -> None:
     model = rf.Model(
         amount=rf.Number,
         d_model=8,
-        n_layers=1,
         n_heads=4,
     )
 
@@ -672,14 +670,13 @@ def test_encode_allows_null_inputs_by_default() -> None:
     amount = inputs[Address("/", "amount")]
 
     assert model.schema.requests[Address("/", "amount")].nullable is True
-    assert torch.equal(amount.state, torch.tensor([[Tokens.null.value]], dtype=torch.int64))
+    assert torch.equal(amount.state, torch.tensor([[State.null.value]], dtype=torch.int64))
 
 
 def test_encode_nullable_false_rejects_null_inputs() -> None:
     model = rf.Model(
         amount=rf.Number(nullable=False),
         d_model=8,
-        n_layers=1,
         n_heads=4,
     )
 
@@ -701,7 +698,7 @@ def test_encode_and_predict_accept_preprocess() -> None:
 
     assert torch.equal(
         inputs[Address("/", "color")].state,
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
 
     supervised = pa.table(model.predict(table([{"hue": "red"}, {"hue": "blue"}]), preprocess=recolor))
@@ -724,10 +721,10 @@ def test_encode_accepts_strata_for_testing_training_inputs() -> None:
 
     assert torch.equal(
         inputs[Address("/", "label")].targets[TensorKey.state],
-        torch.tensor([[Tokens.valued.value], [Tokens.valued.value]], dtype=torch.int64),
+        torch.tensor([[State.valued.value], [State.valued.value]], dtype=torch.int64),
     )
     label = inputs[Address("/", "label")]
-    assert torch.equal(label.state, torch.full((2, 1), Tokens.padded.value))
+    assert torch.equal(label.state, torch.full((2, 1), State.padded.value))
     assert not label.present.any()
 
 
@@ -736,7 +733,7 @@ def test_leaf_embed_uses_decoder_pooled_embedding() -> None:
         def forward(self, memory: torch.Tensor, *, present: torch.Tensor) -> torch.Tensor:
             return torch.ones(memory.shape[0], 1, memory.shape[-1], device=memory.device)
 
-    model = Model(d_model=8, n_layers=1, n_heads=4, color=rf.Category(embed=True), batch_size=2)
+    model = Model(d_model=8, n_heads=4, color=rf.Category(embed=True), batch_size=2)
     model.nodes[Address("/", "color")].decoder.pool = ConstantPool()
 
     inputs = model.encode(table([{"color": "red"}, {"color": "blue"}]))

@@ -7,6 +7,7 @@ source configurations and hashes. Training recipes remain application-owned.
 """
 
 from relflow.presets.base import BranchDefaults, FitDefaults, LeafDefaults, Preset
+from relflow.structs.mixer import Transformer
 from relflow.structs.reduction import Attention
 
 __all__ = ["SMALL", "MEDIUM"]
@@ -15,9 +16,11 @@ __all__ = ["SMALL", "MEDIUM"]
 SMALL = Preset(
     name="small",
     d_model=128,
-    root=BranchDefaults(n_layers=2, n_heads=4, ffnx=2, dropout=0.0, reduction=Attention()),
-    branch=BranchDefaults(n_layers=1, n_heads=4, ffnx=8, dropout=0.0, reduction=Attention(n_outputs=4)),
-    leaf=LeafDefaults(n_heads=4, ffnx=8, n_linear=1, dropout=0.0),
+    root=BranchDefaults(mixer=Transformer(n_layers=2), n_heads=4, ffnx=2, dropout=0.0, reduction=Attention()),
+    branch=BranchDefaults(
+        mixer=Transformer(n_layers=1), n_heads=4, ffnx=8, dropout=0.0, reduction=Attention(n_outputs=4)
+    ),
+    leaf=LeafDefaults(n_heads=4, ffnx=8, dropout=0.0),
     fit=FitDefaults(
         batch_size=64,
         learning_rate=0.0001504508367492947,
@@ -32,9 +35,11 @@ SMALL = Preset(
 MEDIUM = Preset(
     name="medium",
     d_model=64,
-    root=BranchDefaults(n_layers=2, n_heads=8, ffnx=4, dropout=0.0, reduction=Attention()),
-    branch=BranchDefaults(n_layers=2, n_heads=4, ffnx=8, dropout=0.0, reduction=Attention(n_outputs=1)),
-    leaf=LeafDefaults(n_heads=4, ffnx=8, n_linear=1, dropout=0.0),
+    root=BranchDefaults(mixer=Transformer(n_layers=2), n_heads=8, ffnx=4, dropout=0.0, reduction=Attention()),
+    branch=BranchDefaults(
+        mixer=Transformer(n_layers=2), n_heads=4, ffnx=8, dropout=0.0, reduction=Attention(n_outputs=1)
+    ),
+    leaf=LeafDefaults(n_heads=4, ffnx=8, dropout=0.0),
     fit=FitDefaults(
         batch_size=512,
         learning_rate=0.00021681002964478338,

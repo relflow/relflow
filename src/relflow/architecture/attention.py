@@ -5,9 +5,30 @@ from typing import TYPE_CHECKING
 import torch
 import torch.nn.functional as F
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.blocks import norm
 from relflow.architecture.packed import Packed, attend
 from relflow.architecture.rotary import RotaryEmbedding
+
+
+def triangle(present: torch.Tensor) -> torch.Tensor:
+    """Build the ``(B, 1, L, L)`` causal attention mask over present keys, shared by every layer of a stack.
+
+    A query sees the present keys at or before its own. An empty row keeps its first key and a query with no
+    visible key attends to itself, so SDPA stays finite; callers erase the outputs of absent tokens.
+
+    Args:
+        present: Boolean ``(B, L)`` token presence.
+
+    Returns:
+        The Boolean mask.
+    """
+    size = present.shape[1]
+    live = present.clone()
+    live[:, 0] |= ~present.any(dim=1)
+    mask = torch.ones(size, size, dtype=torch.bool, device=present.device).tril() & live[:, None, :]
+    mask = mask | (~mask.any(dim=-1, keepdim=True) & torch.eye(size, dtype=torch.bool, device=present.device))
+    return mask.unsqueeze(1)
 
 
 class RotaryMultiheadAttention(torch.nn.Module):
@@ -73,6 +94,8 @@ class RotaryMultiheadAttention(torch.nn.Module):
         value: torch.Tensor,
         key_padding_mask: torch.Tensor | None = None,
         *,
+        mask: torch.Tensor | None = None,
+        causal: bool = False,
         packing: Packed | None = None,
         query_positions: torch.Tensor | None = None,
         key_positions: torch.Tensor | None = None,
@@ -94,8 +117,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             if key.shape[1] == 0:
                 output = query.new_zeros(query.shape)
                 if torch.is_grad_enabled():
-                    for parameter in self.parameters():
-                        output = output + parameter.sum() * 0.0
+                    output = output + anchor(module=self)
                 return output
 
             # Give an empty row one safe placeholder key for SDPA, then erase its
@@ -106,6 +128,9 @@ class RotaryMultiheadAttention(torch.nn.Module):
             value = key if shared else value.masked_fill(padding, 0.0)
             attn_mask[:, 0] |= ~active
             attn_mask = attn_mask[:, None, None, :]
+
+        if mask is not None:
+            attn_mask = mask
 
         q, k, v = self.project(query, key, value)
         q = self.rotate(q.transpose(1, 2), query_positions)
@@ -119,6 +144,7 @@ class RotaryMultiheadAttention(torch.nn.Module):
             attn_mask=attn_mask,
             dropout_p=self.dropout_p if self.training else 0.0,
             enable_gqa=self.n_kv_heads != self.nhead,
+            is_causal=causal,
         )
         context = context.transpose(1, 2).reshape(query.shape[0], query.shape[1], self.d_model)
 

@@ -40,7 +40,7 @@ def evaluate(module, labels, logits, strata=rf.Strata.test, *, encode_strata=rf.
         address="/label",
         payload=TensorDict(
             {
-                rf.TensorKey.state: torch.zeros(len(labels), 1, len(rf.Tokens), requires_grad=True),
+                rf.TensorKey.state: torch.zeros(len(labels), 1, len(rf.State), requires_grad=True),
                 key: logits.unsqueeze(1),
             },
             batch_size=[len(labels)],
@@ -75,9 +75,7 @@ def test_group_state_loss_ignores_simulated_input_unavailability():
 
     objective = evaluate(module, ["a", "b", "b", "a"], logits, rf.Strata.train, encode_strata=rf.Strata.train)
 
-    expected = torch.nn.functional.cross_entropy(
-        torch.zeros(4, len(rf.Tokens)), torch.full((4,), rf.Tokens.valued.value)
-    )
+    expected = torch.nn.functional.cross_entropy(torch.zeros(4, len(rf.State)), torch.full((4,), rf.State.valued.value))
     torch.testing.assert_close(objective, expected)
     objective.backward()
     assert logits.grad is None

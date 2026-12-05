@@ -20,7 +20,7 @@ from torchmetrics.classification import (
 )
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -142,7 +142,7 @@ def observe(
     content = torch.from_numpy(values.to_numpy(zero_copy_only=False).copy())
     return TensorDict(
         {
-            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(Tokens)),
+            TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(State)),
             TensorKey.content: tally(content, 2),
         },
         batch_size=[],
@@ -211,12 +211,12 @@ class Embedder(EmbedderBase):
         request: Request = cast(Request, schema.requests[address])
         self.origin = address
         self.destination = cast("Branch", request.parent).address
-        self.state = torch.nn.Embedding(len(Tokens), schema.d_model)
+        self.state = torch.nn.Embedding(len(State), schema.d_model)
         values = torch.tensor(BOOLEAN_VALUES, dtype=torch.float32).unsqueeze(-1)
         self.register_buffer("content", values.expand(len(BOOLEAN_VALUES), schema.d_model).clone())
         self.counters = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: Counter(address=address, size=len(Tokens)),
+                TensorKey.state.name: Counter(address=address, size=len(State)),
                 TensorKey.content.name: BooleanCounter(address=address, size=2),
             }
         )
@@ -261,7 +261,7 @@ class Decoder(DecoderBase):
     def __init__(self, schema: Schema, address: Address):
         super().__init__(schema=schema, address=address)
         request: Request = cast(Request, schema.requests[address])
-        self.state = torch.nn.Linear(schema.d_model, len(Tokens))
+        self.state = torch.nn.Linear(schema.d_model, len(State))
         self.content = torch.nn.Linear(schema.d_model, 1)
         self.thresholds = request.thresholds
         self.metrics = torch.nn.ModuleDict(
@@ -327,7 +327,7 @@ def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: 
 
     decoder: Decoder = cast(Decoder, module.nodes[address].decoder)
     metrics = tuple(decoder.content_metrics(strata))
-    valued = trainable & state_targets.eq(Tokens.valued.value)
+    valued = trainable & state_targets.eq(State.valued.value)
     if not valued.any():
         for metric_name, metric in metrics:
             if strata == Strata.train:

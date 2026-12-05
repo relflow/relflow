@@ -166,7 +166,7 @@ def test_model_reports_missing_extension_packages_before_building_runtime_nodes(
     )
     try:
         with pytest.raises(ModuleNotFoundError) as raised:
-            rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+            rf.Model(value=Request(), d_model=8, n_heads=2)
 
         message = str(raised.value)
         assert raised.value.name == module
@@ -183,7 +183,7 @@ def test_third_party_extension_receives_one_explicit_context_contract():
     contexts: list[rf.Context] = []
     extension, Request = build_extension(decoder=False, loss=False, state=marker, contexts=contexts)
     try:
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2)
 
         model.encode(pa.table({"value": ["abc"]}))
 
@@ -200,7 +200,7 @@ def test_extension_ignore_option_is_independent_of_branch_mask_exemptions():
         model = rf.Model(preset="small", d_model=8, value=Request(hide="hide", ignore=["unused"]))
         model.update(rf.where("name") == "value", ignore=["another"])
         field = model.encode(pa.table({"value": ["one", "two"], "hide": [True, False]}), strata="train")["/value"]
-        assert field.state.flatten().tolist() == [rf.Tokens.masked, rf.Tokens.valued]
+        assert field.state.flatten().tolist() == [rf.State.masked, rf.State.valued]
         assert model.schema.requests["/value"].ignore == ["another"]
     finally:
         TENSORFIELDS.pop(extension.name, None)
@@ -209,7 +209,7 @@ def test_extension_ignore_option_is_independent_of_branch_mask_exemptions():
 def test_tensorfield_rejects_an_invalid_binding(monkeypatch):
     extension, Request = build_extension(decoder=False, loss=False)
     try:
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2)
         new = extension.TensorField.new
 
         def invalid(cls, sources, *, schema, context):
@@ -228,7 +228,7 @@ def test_third_party_decoder_attaches_the_live_embedder_context(options):
     marker = object()
     extension, Request = build_extension(state=marker)
     try:
-        model = rf.Model(value=Request(**options), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(**options), d_model=8, n_heads=2)
         node = model.nodes[Address("value")]
 
         assert node.decoder.resource is marker
@@ -256,7 +256,7 @@ def test_reconstruction_validates_custom_leaf_and_branch_capabilities(branch):
         )
 
         with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*Decoder, loss"):
-            rf.Model(d_model=8, n_layers=1, n_heads=2, **fields)
+            rf.Model(d_model=8, n_heads=2, **fields)
     finally:
         TENSORFIELDS.pop(extension.name, None)
 
@@ -265,7 +265,7 @@ def test_reconstruction_requires_decoder_and_loss_as_one_capability():
     extension, Request = build_extension(decoder=True, loss=False)
     try:
         with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*required component\(s\): loss"):
-            rf.Model(value=Request(predict=True), d_model=8, n_layers=1, n_heads=2)
+            rf.Model(value=Request(predict=True), d_model=8, n_heads=2)
     finally:
         TENSORFIELDS.pop(extension.name, None)
 
@@ -274,9 +274,9 @@ def test_leaf_embedding_requires_a_decoder_but_branch_embedding_does_not():
     extension, Request = build_extension(decoder=False, loss=False)
     try:
         with pytest.raises(ValueError, match=rf"embedded leaf '/value'.*extension '{extension.name}'.*Decoder"):
-            rf.Model(value=Request(embed=True), d_model=8, n_layers=1, n_heads=2)
+            rf.Model(value=Request(embed=True), d_model=8, n_heads=2)
 
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2, embed=True)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2, embed=True)
         assert "/" in model.schema.embed
     finally:
         TENSORFIELDS.pop(extension.name, None)
@@ -285,7 +285,7 @@ def test_leaf_embedding_requires_a_decoder_but_branch_embedding_does_not():
 def test_failed_capability_mutation_restores_schema_and_runtime_graph():
     extension, Request = build_extension(decoder=False, loss=False)
     try:
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2)
         nodes = model.nodes
 
         with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*Decoder, loss"):
@@ -301,7 +301,7 @@ def test_failed_capability_mutation_restores_schema_and_runtime_graph():
 def test_failed_runtime_rebuild_restores_schema_and_runtime_graph():
     extension, Request = build_extension(explode=True)
     try:
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2)
         nodes = model.nodes
 
         with pytest.raises(RuntimeError, match="decoder exploded"):
@@ -317,9 +317,7 @@ def test_failed_runtime_rebuild_restores_schema_and_runtime_graph():
 def test_late_extension_schema_round_trip_uses_the_live_registry():
     extension, Request = build_extension(decoder=False, loss=False)
     try:
-        schema = rf.Schema.from_tree(
-            items=rf.Branch(value=Request(family="bytes"), length=2), d_model=8, n_layers=1, n_heads=2
-        )
+        schema = rf.Schema.from_tree(items=rf.Branch(value=Request(family="bytes"), length=2), d_model=8, n_heads=2)
 
         restored = rf.Schema.model_validate(schema.model_dump(mode="python", round_trip=True))
         restored_json = rf.Schema.model_validate_json(schema.model_dump_json())
@@ -338,7 +336,6 @@ def test_custom_tensordict_trailing_axes_gather_embed_and_scatter():
         model = rf.Model(
             value=Request(query="record.value"),
             d_model=8,
-            n_layers=1,
             n_heads=2,
             embed=True,
         )
@@ -366,7 +363,7 @@ def test_custom_tensordict_trailing_axes_gather_embed_and_scatter():
 def test_compact_extension_presence_is_scattered_without_routing_its_payload(monkeypatch):
     extension, Request = build_extension(decoder=False, loss=False)
     try:
-        model = rf.Model(value=Request(), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(value=Request(), d_model=8, n_heads=2)
         field = model.encode(pa.table({"value": ["a", "bb"]}), strata=Strata.train)["/value"]
         embedder = model.nodes["/value"].embedder
         original = embedder.forward
@@ -394,7 +391,7 @@ def test_compact_extension_presence_is_scattered_without_routing_its_payload(mon
 def test_source_less_multifamily_extension_without_public_outputs_rejects_prediction():
     extension, Request = build_extension()
     try:
-        model = rf.Model(label=Request(predict=True, family="bytes"), d_model=8, n_layers=1, n_heads=2)
+        model = rf.Model(label=Request(predict=True, family="bytes"), d_model=8, n_heads=2)
 
         with pytest.raises(ValueError, match="model has no public prediction outputs"):
             model.predict(pa.table({"unused": [None, None]}))
@@ -408,7 +405,6 @@ def test_all_skipped_custom_embedder_accepts_zero_sized_parameters():
         model = rf.Model(
             value=Request(query="record.value"),
             d_model=8,
-            n_layers=1,
             n_heads=2,
         )
         field = model.encode(

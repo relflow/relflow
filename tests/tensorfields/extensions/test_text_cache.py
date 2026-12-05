@@ -8,7 +8,7 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.structs.enums import Tokens
+from relflow.structs.enums import State
 from relflow.tensorfields.extensions.text import IDENTIFIERS, INPUT_IDS, CachedModel
 from tests.tensorfields.extensions.test_text import patch_hf
 
@@ -22,7 +22,9 @@ def encoder(monkeypatch):
 
 
 def build(cache=True, **options):
-    return rf.Model(preset="small", attention=None, body=rf.Text(model=MODEL, max_length=4, cache=cache, **options))
+    return rf.Model(
+        preset="small", attention=False, mixer=None, body=rf.Text(model=MODEL, max_length=4, cache=cache, **options)
+    )
 
 
 def field(model, texts, strata="validate"):
@@ -189,7 +191,8 @@ def test_real_local_encoder_training_and_weight_invalidation(tmp_path, device):
     ).save_pretrained(assets)
     model = rf.Model(
         preset="small",
-        attention=None,
+        attention=False,
+        mixer=None,
         dropout=0.0,
         body=rf.Text(model=str(assets), max_length=8, resident=1, embed=True),
         target=rf.Text(model=str(assets), max_length=8, predict=True),
@@ -237,7 +240,6 @@ def test_text_projection_scales_pooled_inputs_to_unit_rms(encoder, tmp_path):
     source = pl.DataFrame({"events": [[{"body": "two"}, {"body": None}]]})
     model = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(length=2, body=rf.Text(model=MODEL, encoder_pooling="cls", embed=True)),
     )
@@ -249,7 +251,7 @@ def test_text_projection_scales_pooled_inputs_to_unit_rms(encoder, tmp_path):
     embedder.eval().embed(batch)
     hook.remove()
     projected = seen[0].reshape_as(pristine)
-    valued = batch.state.eq(Tokens.valued.value)
+    valued = batch.state.eq(State.valued.value)
     torch.testing.assert_close(projected[valued].square().mean(-1), torch.ones_like(projected[valued][:, 0]))
     assert torch.equal(projected[~valued], torch.zeros_like(projected[~valued]))
     torch.testing.assert_close(

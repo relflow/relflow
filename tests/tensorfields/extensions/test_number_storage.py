@@ -7,7 +7,7 @@ import torch
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, TensorKey, Tokens
+from relflow.structs.enums import State, Strata, TensorKey
 from relflow.tensorfields.extensions.number import GlobalOnlineNormalizer, TensorField
 from tests.tensorfields.helpers import tensorize
 
@@ -16,7 +16,6 @@ def tensorfield(values, selected):
     schema = rf.Schema.from_tree(
         d_model=8,
         n_heads=2,
-        n_layers=1,
         amount=rf.Number(task=rf.reconstruct(query="selected")),
     )
     selected = [selected] * len(values) if isinstance(selected, bool) else selected
@@ -89,7 +88,7 @@ def test_number_nonfinite_conversion_retains_infinities_and_signed_zero(datatype
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
     assert torch.equal(torch.signbit(actual), torch.signbit(expected))
     # NaN is not a number: it takes the ``other`` state; infinities stay valued.
-    assert state.flatten().tolist() == [Tokens.other, *([Tokens.valued] * 5)]
+    assert state.flatten().tolist() == [State.other, *([State.valued] * 5)]
     assert buffers(values) == original
 
 
@@ -139,7 +138,7 @@ def test_number_empty_and_all_null_values_still_use_float64_storage(values):
     [torch.nn.Module.half, torch.nn.Module.bfloat16, torch.nn.Module.float, lambda module: module.to(torch.bfloat16)],
 )
 def test_model_casts_keep_number_statistics_float64(cast):
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, amount=rf.Number, label=rf.Number(predict=True))
+    model = rf.Model(d_model=8, n_heads=2, amount=rf.Number, label=rf.Number(predict=True))
     normalizers = [module for module in model.modules() if isinstance(module, GlobalOnlineNormalizer)]
     for normalizer in normalizers:
         # Neither float32 nor bfloat16 can hold this mean exactly.

@@ -47,6 +47,30 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Mean"
       },
       {
+        "name": "rf.Transformer",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Conv",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.contrast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Contrast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
         "name": "rf.Index",
         "guide": "/concepts/branches/#position-records-by-their-index"
       },
@@ -397,12 +421,6 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Reconstruction"
       },
       {
-        "name": "rf.AttentionMode"
-      },
-      {
-        "name": "rf.AttentionInput"
-      },
-      {
         "name": "rf.ReductionConfig"
       },
       {
@@ -481,7 +499,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.TensorKey"
       },
       {
-        "name": "rf.Tokens"
+        "name": "rf.State"
       }
     ]
   }

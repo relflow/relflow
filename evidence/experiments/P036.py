@@ -114,7 +114,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -194,10 +194,14 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
             value = rf.Number(predict=True, objective="mse")
 
         class PredictionModel(rf.Model):
-            source = SourceRecord(length=PAIR_COUNT, n_layers=2, reduction=reduction)
-            target = TargetRecord(length=PAIR_COUNT, n_layers=2, reduction=reduction)
+            source = SourceRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
+            target = TargetRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
 
-        model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=reduction)
+        model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=reduction)
         data = rf.SyntheticDataModule(
             train=partial(records, rows=2048, seed=seed + 1, namespace="train"),
             validate=partial(records, rows=512, seed=seed + 2, namespace="validate"),

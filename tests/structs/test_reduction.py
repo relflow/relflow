@@ -12,7 +12,7 @@ def test_reduction_configs_are_frozen_strict_tagged_values() -> None:
         "n_heads": 4,
         "n_layers": 3,
         "dropout": 0.1,
-        "position": True,
+        "position": None,
     }
     with pytest.raises(pydantic.ValidationError, match="frozen"):
         rf.Attention().n_layers = 2
@@ -59,7 +59,6 @@ def test_schema_round_trip_preserves_reductions() -> None:
         averages=rf.Branch(length=4, reduction=rf.Mean(), value=rf.Number),
         target=rf.Number(predict=True),
         d_model=16,
-        n_layers=1,
         n_heads=4,
         reduction=rf.Attention(n_outputs=3, n_heads=2, n_layers=2),
     )
@@ -88,7 +87,6 @@ def test_schema_computes_effective_structural_branch_outputs() -> None:
             details=rf.Branch(length=2, reduction=rf.Attention(n_outputs=4), value=rf.Number),
         ),
         d_model=16,
-        n_layers=1,
         n_heads=4,
         reduction=rf.Attention(n_outputs=2),
     )
@@ -105,7 +103,6 @@ def test_schema_branch_outputs_excludes_inactive_subtrees() -> None:
         inactive=rf.Branch(length=3, reduction=None, value=rf.Number(active=False)),
         target=rf.Number(predict=True),
         d_model=8,
-        n_layers=1,
         n_heads=2,
         reduction=None,
     )
@@ -115,11 +112,9 @@ def test_schema_branch_outputs_excludes_inactive_subtrees() -> None:
 
 def test_attention_reduction_head_geometry_validates_after_binding() -> None:
     with pytest.raises(ValueError, match="Attention reduction requires n_heads to divide d_model"):
-        rf.Schema.from_tree(value=rf.Number(), d_model=16, n_layers=1, n_heads=4, reduction=rf.Attention(n_heads=6))
+        rf.Schema.from_tree(value=rf.Number(), d_model=16, n_heads=4, reduction=rf.Attention(n_heads=6))
 
-    schema = rf.Schema.from_tree(
-        value=rf.Number(), d_model=12, n_layers=1, n_heads=4, reduction=rf.Attention(n_heads=3)
-    )
+    schema = rf.Schema.from_tree(value=rf.Number(), d_model=12, n_heads=4, reduction=rf.Attention(n_heads=3))
     assert schema.fields.reduction == rf.Attention(n_heads=3)
 
 
@@ -128,7 +123,6 @@ def test_branch_output_width_cache_refreshes_after_schema_update() -> None:
         items=rf.Branch(length=3, reduction=None, value=rf.Number),
         target=rf.Number(predict=True),
         d_model=8,
-        n_layers=1,
         n_heads=2,
     )
     cached = schema.branch_outputs

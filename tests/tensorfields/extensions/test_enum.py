@@ -13,7 +13,7 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.architecture.binding import bind
 from relflow.data.iterables import encode
-from relflow.structs.enums import TensorKey, Tokens
+from relflow.structs.enums import State, TensorKey
 from relflow.structs.packages import Prediction
 
 ADDRESS = rf.Address("status")
@@ -35,7 +35,7 @@ def records(*values) -> pa.Table:
 
 
 def prediction(field, logits: torch.Tensor) -> Prediction:
-    state = torch.zeros((*field.state.shape, len(Tokens)), requires_grad=True)
+    state = torch.zeros((*field.state.shape, len(State)), requires_grad=True)
     return Prediction(
         address=ADDRESS,
         payload=TensorDict(
@@ -68,9 +68,12 @@ def test_enum_positional_labels_preserve_types_options_and_keyword_schema(labels
     assert positional.model_dump() == keyword.model_dump()
     assert positional.values == labels
     assert [type(value) for value in positional.values] == [type(value) for value in labels]
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, status=positional)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, status=positional)
     restored = rf.Schema.model_validate_json(schema.model_dump_json())
-    assert restored.requests[ADDRESS].model_dump(exclude={"name"}) == keyword.model_dump(exclude={"name"})
+    assert restored.requests[ADDRESS].model_dump(exclude={"name", "n_heads"}) == keyword.model_dump(
+        exclude={"name", "n_heads"}
+    )
+    assert restored.requests[ADDRESS].n_heads == 2
 
 
 @pytest.mark.parametrize("values", [None, (), VALUES, []])
@@ -209,8 +212,8 @@ def test_enum_repeated_masked_targets_preserve_nulls_padding_and_counts(owner):
     assert not field.present[0].any()
     assert field.present[1].tolist() == [[owner != "leaf"] * 3]
     assert field.targets.batch_size == field.state.shape
-    assert field.targets[TensorKey.state][0].eq(Tokens.padded).all()
-    assert field.targets[TensorKey.state][1].flatten().tolist() == [Tokens.valued, Tokens.null, Tokens.valued]
+    assert field.targets[TensorKey.state][0].eq(State.padded).all()
+    assert field.targets[TensorKey.state][1].flatten().tolist() == [State.valued, State.null, State.valued]
     assert field.targets[TensorKey.content][1].flatten()[[0, 2]].tolist() == [2, 1]
     assert rf.Enum.counts(configured, address) == {"pending": 0, "complete": 1, "rejected": 1}
 
@@ -220,9 +223,9 @@ def test_enum_unavailable_input_augmentation_keeps_targets_and_counts():
     source = records("pending", "rejected", None).append_column("selected", pa.array([False, True, False]))
     field = configured.encode(source, strata=rf.Strata.train)[ADDRESS]
     assert field.content.flatten()[0].item() == -1
-    assert field.state.flatten().tolist() == [Tokens.valued, Tokens.masked, Tokens.null]
+    assert field.state.flatten().tolist() == [State.valued, State.masked, State.null]
     assert field.targets[TensorKey.content].flatten()[1].item() == 2
-    assert field.targets[TensorKey.state].flatten()[1].item() == Tokens.valued
+    assert field.targets[TensorKey.state].flatten()[1].item() == State.valued
     assert rf.Enum.counts(configured, ADDRESS) == {"pending": 1, "complete": 0, "rejected": 1}
 
     for strata in (rf.Strata.validate, rf.Strata.test, rf.Strata.predict):
@@ -255,7 +258,7 @@ def test_enum_loss_supervises_declared_labels_and_excludes_null_content(monkeypa
     predicted = prediction(field, logits)
     monkeypatch.setattr(configured, "track", lambda names, value: value)
     objective = rf.TENSORFIELDS["enum"].loss(configured, predicted, field, rf.Strata.train)
-    expected = torch.log(torch.tensor(float(len(Tokens)))) + torch.nn.functional.cross_entropy(
+    expected = torch.log(torch.tensor(float(len(State)))) + torch.nn.functional.cross_entropy(
         logits[0], torch.tensor([1])
     )
     torch.testing.assert_close(objective, expected)

@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import singledispatch
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, override
 
 import pydantic
 
+from relflow.structs.enums import Overflow
+
 if TYPE_CHECKING:
+    from relflow.structs.structure import Branch
     from relflow.structs.tree import Address
 
 
@@ -36,7 +40,12 @@ Names: TypeAlias = Annotated[tuple[str, ...], pydantic.BeforeValidator(check_ign
 
 @dataclass(frozen=True, slots=True)
 class Selection:
-    """One action on selected field positions in the Arrow data pipeline."""
+    """One action on selected field positions in the Arrow data pipeline.
+
+    ``last=k`` selects the final ``k`` rows of each collection in every stratum, so a branch reads ``k`` rows beyond
+    its ``length``. At prediction those are the trailing rows in which every ``only`` child is null. ``known``
+    children must hold values there. ``last=0`` selects no final rows.
+    """
 
     action: Literal["hide", "predict", "reconstruct"]
     query: str | None = None
@@ -45,6 +54,23 @@ class Selection:
     ignore: tuple[str, ...] = ()
     ablate: bool = False
     fields: int | None = None
+    only: tuple[str, ...] = ()
+    last: int = 0
+    known: tuple[str, ...] = ()
+
+    @property
+    def names(self) -> tuple[str, ...]:
+        """Direct children this selection refers to."""
+        return (*self.ignore, *self.only, *self.known)
+
+    @property
+    def scoped(self) -> bool:
+        """Whether ``ignore`` or ``only`` limits the direct children this selection reaches."""
+        return bool(self.ignore or self.only)
+
+    def covers(self, *, name: str | None) -> bool:
+        """Return whether a direct child receives this selection; ``only`` narrows it, ``ignore`` exempts."""
+        return name not in self.ignore and (not self.only or name in self.only)
 
     @property
     def sampled(self) -> bool:
@@ -91,11 +117,32 @@ class Task(pydantic.BaseModel):
         Building or editing the tree checks each declaration at its full address.
         """
 
+    def validate_branch(self, *, branch: Branch) -> None:
+        """Check the bounds and direct children of the branch that declares this task.
+
+        Args:
+            branch: The branch that declares this task.
+
+        Raises:
+            ValueError: The branch or its children cannot carry the task.
+        """
+
+    @property
+    def extra_rows(self) -> int:
+        """Rows the declaring branch reads beyond its ``length``."""
+        return 0
+
 
 @singledispatch
 def selection(task: Task) -> Selection | None:
     """Compile an implemented task for the field pipeline independently of its compatibility contract."""
     raise ValueError(f"task {task.kind!r} has no execution implementation for field objectives")
+
+
+@singledispatch
+def hidden(task: Task) -> Selection | None:
+    """Compile the hide rule a task needs beside its answers; most tasks need none."""
+    return None
 
 
 class Supervised(Task):
@@ -191,6 +238,236 @@ def reconstruct(
         ablate=ablate,
         fields=fields,
     )
+
+
+@Task.register
+class Forecast(Task):
+    """Predict the most recent rows of a child branch from the rows before them."""
+
+    kind: Literal["forecast"] = "forecast"
+    horizon: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)]
+    targets: tuple[str, ...]
+    known: tuple[str, ...] = ()
+
+    @pydantic.field_validator("targets", "known", mode="before")
+    @classmethod
+    def check_names(cls, value: Any, info: pydantic.ValidationInfo) -> tuple[str, ...]:
+        """Coerce a child name or a sequence of names to a tuple of names.
+
+        Args:
+            value: One name or a tuple or list of names.
+            info: Validation context that names the field.
+
+        Returns:
+            The names as a tuple.
+
+        Raises:
+            ValueError: A name is not a nonempty string.
+        """
+        names = (value,) if isinstance(value, str) else value
+        if not isinstance(names, (tuple, list)) or any(not isinstance(name, str) or not name for name in names):
+            message = f"forecast({info.field_name}=...) requires a direct child name or tuple of names, got {value!r}"
+            raise ValueError(message)
+        return tuple(names)
+
+    @pydantic.model_validator(mode="after")
+    def check_roles(self) -> Self:
+        """Require at least one target and children that appear in one role only.
+
+        Returns:
+            The validated task.
+
+        Raises:
+            ValueError: ``targets`` is empty, a role repeats a name, or a name is both a target and known.
+        """
+        if not self.targets:
+            message = "forecast(targets=...) requires at least one direct child name to predict"
+            raise ValueError(message)
+        for role in ("targets", "known"):
+            names = getattr(self, role)
+            if len(set(names)) != len(names):
+                message = f"forecast({role}=...) requires distinct direct child names, got {names!r}"
+                raise ValueError(message)
+        both = sorted(set(self.targets) & set(self.known))
+        if both:
+            message = (
+                f"forecast children {both} are both targets and known; a known covariate stays visible in the "
+                "forecast rows, so list each child in only one of targets and known"
+            )
+            raise ValueError(message)
+        return self
+
+    @override
+    def validate_placement(self, *, site: Literal["root", "branch", "leaf"], address: str | None) -> None:
+        if site == "branch":
+            return
+        owner = "the model root" if site == "root" else f"leaf '{address}'"
+        message = (
+            f"forecast(...) requires a child branch with repeated rows, received {owner}; "
+            "declare it on a Branch(length=...) that holds the history"
+        )
+        raise ValueError(message)
+
+    @property
+    @override
+    def extra_rows(self) -> int:
+        return self.horizon
+
+    @override
+    def validate_branch(self, *, branch: Branch) -> None:
+        from relflow.data.query import origin
+        from relflow.structs.tree import Leaf
+
+        where = f"branch '{branch.address or branch.name}'"
+        if branch.length is None or branch.overflow not in (Overflow.tail, Overflow.random):
+            message = (
+                f"{where} declares forecast(...), which reads the most recent rows; set a finite length with "
+                f'overflow="tail" or "random", got length={branch.length!r} overflow={branch.overflow!r}'
+            )
+            raise ValueError(message)
+        children = {child.name: child for child in branch.fields}
+        leaves = sorted(str(name) for name, child in children.items() if isinstance(child, Leaf))
+        wrong = [
+            (role, name)
+            for role in ("targets", "known")
+            for name in getattr(self, role)
+            if not isinstance(children.get(name), Leaf)
+        ]
+        if wrong:
+            role, name = wrong[0]
+            message = f"{where} forecast {role} must be direct leaf children, got {name!r}; choose from {leaves}"
+            raise ValueError(message)
+        ancestral = [
+            (child, expression)
+            for child in children.values()
+            if isinstance(child, Leaf) and child.name in (*self.targets, *self.known)
+            for expression in child.queries()
+            if origin(expression, address=str(child.address))[0]
+        ]
+        if ancestral:
+            leaf, expression = ancestral[0]
+            message = (
+                f"leaf '{leaf.address}' reads {expression!r} from an ancestor row; a forecast target or known "
+                "covariate must read its own row, so derive the value in a Preprocessor"
+            )
+            raise ValueError(message)
+        if sum(isinstance(task, Forecast) for task in branch.declared_tasks) > 1:
+            message = f"{where} declares more than one forecast(...); use one forecast per branch"
+            raise ValueError(message)
+
+
+@selection.register
+def forecast_rows(task: Forecast) -> Selection:
+    """Compile the reconstruct rule that answers the targets in the trailing ``horizon`` rows.
+
+    Args:
+        task: Forecast declaration.
+
+    Returns:
+        The selection of the answers.
+    """
+    return Selection("reconstruct", only=task.targets, last=task.horizon, known=task.known)
+
+
+@hidden.register
+def forecast_context(task: Forecast) -> Selection:
+    """Compile the hide rule for the trailing ``horizon`` rows, sparing the targets and known children.
+
+    Args:
+        task: Forecast declaration.
+
+    Returns:
+        The selection of the hidden observations.
+    """
+    return Selection("hide", ignore=(*task.targets, *task.known), last=task.horizon)
+
+
+def forecast(*, horizon: int, targets: str | tuple[str, ...], known: str | tuple[str, ...] = ()) -> Forecast:
+    """Create a task that predicts the most recent ``horizon`` rows of a child branch.
+
+    The branch needs a finite ``length`` and ``overflow="tail"`` or ``"random"``. Training, validation and test read
+    ``length + horizon`` rows per collection and hide every leaf in the last ``horizon`` rows except the ``known``
+    children; only ``targets`` are supervised. At prediction the future rows are the trailing rows whose targets are
+    all null, at most ``horizon``, with ``known`` values present.
+
+    Args:
+        horizon: Number of final rows to predict.
+        targets: Direct leaf child, or children, to predict.
+        known: Direct leaf children that stay visible in the forecast rows.
+
+    Returns:
+        The forecast task.
+    """
+    return Forecast(horizon=horizon, targets=targets, known=known)
+
+
+@Task.register
+class Contrast(Task):
+    """Learn the rows of a step branch by contrasting two crops of each history during training."""
+
+    kind: Literal["contrast"] = "contrast"
+    width: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] | None = None
+    overlap: Annotated[float, pydantic.Field(gt=0.0, lt=1.0)] = 0.5
+    mask: Annotated[float, pydantic.Field(ge=0.0, lt=1.0)] = 0.5
+    weight: Annotated[float, pydantic.Field(gt=0.0)] = 1.0
+
+    def fitting(self, rows: int | None) -> int:
+        """Return the widest crop whose two windows fit in ``rows`` rows at this overlap, at most 128 rows."""
+        if rows is None:
+            return 128
+        return max(1, min(128, math.floor(rows / (2 - self.overlap))))
+
+    @override
+    def validate_placement(self, *, site: Literal["root", "branch", "leaf"], address: str | None) -> None:
+        if site == "branch":
+            return
+        owner = "the model root" if site == "root" else f"leaf '{address}'"
+        message = (
+            f"contrast(...) requires a child branch with fieldwise=False, received {owner}; "
+            "declare it on a Branch(length=..., fieldwise=False) that holds the history"
+        )
+        raise ValueError(message)
+
+    @override
+    def validate_branch(self, *, branch: Branch) -> None:
+        where = f"branch '{branch.address or branch.name}'"
+        if branch.fieldwise:
+            message = (
+                f"{where} declares contrast(...), which crops one token per row, but sets fieldwise=True; "
+                "set fieldwise=False"
+            )
+            raise ValueError(message)
+        if sum(isinstance(task, Contrast) for task in branch.declared_tasks) > 1:
+            message = f"{where} declares more than one contrast(...); use one contrast per branch"
+            raise ValueError(message)
+
+
+@selection.register
+def contrast_rows(task: Contrast) -> None:
+    """Contrast hides and answers nothing in the data pipeline, so it compiles no field selection."""
+    return None
+
+
+def contrast(*, width: int | None = None, overlap: float = 0.5, mask: float = 0.5, weight: float = 1.0) -> Contrast:
+    """Create a task that contrasts two crops of the history of a step branch.
+
+    Training encodes two windows of ``width`` rows of every record through the branch sequence mixer, pulls the
+    same row of both windows together and pushes other rows and other records apart, at every time scale. The full
+    record still reaches the parent branch and decoders. A record shorter than ``width`` is masked, not padded
+    with data. Records are compared only within the batch of each device.
+
+    Args:
+        width: Rows in each crop. ``None`` takes the widest two crops that fit in the capacity of the branch at
+            this overlap, at most 128 rows.
+        overlap: Fraction of the width the two crops share at least, strictly between 0 and 1.
+        mask: Probability that a row is hidden in a crop, from 0 inclusive to 1 exclusive. Each crop draws its own
+            hidden rows, so matching rows cannot be found by comparing raw inputs.
+        weight: Factor applied to the loss against the other objectives.
+
+    Returns:
+        The contrast task.
+    """
+    return Contrast(width=width, overlap=overlap, mask=mask, weight=weight)
 
 
 def restore_task(value: Any) -> Task:

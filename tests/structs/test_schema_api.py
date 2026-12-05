@@ -11,7 +11,7 @@ from relflow.structs.enums import TensorKey
 
 
 def test_schema_pickle_does_not_retain_selection_closures():
-    model = rf.Model(id=rf.Category(predict=True), d_model=8, n_layers=1, n_heads=2)
+    model = rf.Model(id=rf.Category(predict=True), d_model=8, n_heads=2)
     wanted = {"id"}
     selected = model.select(rf.predicate(lambda node: node.name in wanted) & (rf.where("type") == "category"))
     roles = model.schema.roles
@@ -30,7 +30,7 @@ def test_model_constructor_supports_direct_binding_and_opt_in_queries():
         amount=rf.Number(),
         label=rf.Category(predict=True, embed=False, topk=[2, 3]),
         d_model=32,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=4,
         batch_size=8,
     )
@@ -40,7 +40,7 @@ def test_model_constructor_supports_direct_binding_and_opt_in_queries():
     assert params.d_model == 32
     assert params.fields.name is None
     assert params.fields.length == 1
-    assert params.fields.n_layers == 2
+    assert params.fields.mixer.n_layers == 2
     assert params.fields.n_heads == 4
 
     job = params.requests["/job_code"]
@@ -64,7 +64,7 @@ def test_model_constructor_supports_direct_binding_and_opt_in_queries():
 
 def test_model_constructor_rejects_duplicate_sources():
     with pytest.raises(ValueError, match="duplicate field name"):
-        rf.Model(amount=rf.Number(), fields={"amount": rf.Number()}, d_model=16, n_layers=1, n_heads=4)
+        rf.Model(amount=rf.Number(), fields={"amount": rf.Number()}, d_model=16, n_heads=4)
 
 
 def test_model_constructor_accepts_branch_nodes_with_optional_leaf_queries():
@@ -75,7 +75,6 @@ def test_model_constructor_accepts_branch_nodes_with_optional_leaf_queries():
             length=4,
         ),
         d_model=16,
-        n_layers=1,
         n_heads=4,
     )
     params = model.schema
@@ -96,7 +95,7 @@ def test_model_constructor_accepts_branch_nodes_with_optional_leaf_queries():
 def test_branch_reconstruct_accepts_rate_and_query():
     policy = rf.reconstruct(query="recent", rate=0.5)
     branch = rf.Branch(amount=rf.Number(), length=4, task=policy)
-    model = rf.Model(transactions=branch, d_model=16, n_layers=1, n_heads=4)
+    model = rf.Model(transactions=branch, d_model=16, n_heads=4)
 
     bound = model.schema.branches["/transactions"]
     assert bound.task == policy
@@ -120,23 +119,22 @@ def test_branch_mask_validation_rejects_invalid_bound_configs():
         rf.Model(
             transactions=rf.Branch(amount=rf.Number(), length=2, task={"offset": 2}),
             d_model=16,
-            n_layers=1,
             n_heads=4,
         )
 
     with pytest.raises((TypeError, ValueError), match="probability"):
-        rf.Model(transactions=rf.Branch(amount=rf.Number(), length=2, hide=(True,)), d_model=16, n_layers=1, n_heads=4)
+        rf.Model(transactions=rf.Branch(amount=rf.Number(), length=2, hide=(True,)), d_model=16, n_heads=4)
 
 
 def test_model_constructor_accepts_root_branch_options():
     model = rf.Model(
         amount=rf.Number(),
         d_model=16,
-        n_layers=2,
+        mixer=None,
         n_heads=4,
         description="event records",
         embed=True,
-        attention=None,
+        attention=False,
         reduction=rf.Attention(n_outputs=3, n_layers=2),
         dropout=0.2,
     )
@@ -145,7 +143,7 @@ def test_model_constructor_accepts_root_branch_options():
     assert params.fields.name is None
     assert params.fields.description == "event records"
     assert params.fields.embed is True
-    assert params.fields.attention is None
+    assert params.fields.attention is False
     assert params.fields.length == 1
     assert params.fields.reduction == rf.Attention(n_outputs=3, n_layers=2)
     assert params.fields.dropout == 0.2
@@ -153,31 +151,30 @@ def test_model_constructor_accepts_root_branch_options():
     assert params.shapes["/amount"] == (1,)
 
 
-def test_disabled_attention_round_trips_as_null() -> None:
+def test_disabled_attention_round_trips_as_false() -> None:
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=None,
         n_heads=2,
-        attention=None,
-        items=rf.Branch(length=2, attention=None, value=rf.Number),
+        attention=False,
+        items=rf.Branch(length=2, attention=False, mixer=None, value=rf.Number),
     )
     schema = model.schema
 
     serialized = schema.model_dump_json(round_trip=True)
     payload = json.loads(serialized)
 
-    assert payload["fields"]["attention"] is None
-    assert payload["fields"]["fields"][0]["attention"] is None
+    assert payload["fields"]["attention"] is False
+    assert payload["fields"]["fields"][0]["attention"] is False
     restored = rf.Schema.model_validate_json(serialized)
     assert restored.model_dump(mode="python") == schema.model_dump(mode="python")
-    assert all(branch.attention is None for branch in restored.branches.values())
+    assert all(branch.attention is False for branch in restored.branches.values())
 
 
 @pytest.mark.parametrize("nested", [False, True])
 def test_schema_rejects_string_none_attention(nested: bool) -> None:
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         items=rf.Branch(length=2, value=rf.Number),
     )
@@ -192,7 +189,7 @@ def test_schema_rejects_string_none_attention(nested: bool) -> None:
 @pytest.mark.parametrize("constructor", [rf.Model, rf.Schema.from_tree])
 def test_tree_constructors_reject_children_that_are_not_definitions(constructor) -> None:
     with pytest.raises(TypeError, match="tree field 'unexpected'.*must be a Branch, Leaf, or Twig instance or class"):
-        constructor(amount=rf.Number(), d_model=16, n_layers=1, n_heads=4, unexpected=2)
+        constructor(amount=rf.Number(), d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=4, unexpected=2)
 
 
 def test_schema_rejects_embedding_a_branch_without_active_output() -> None:
@@ -201,18 +198,17 @@ def test_schema_rejects_embedding_a_branch_without_active_output() -> None:
             empty=rf.Branch(embed=True, value=rf.Number(active=False)),
             target=rf.Number(predict=True),
             d_model=8,
-            n_layers=1,
             n_heads=2,
         )
 
 
 def test_model_constructor_rejects_root_length_argument():
     with pytest.raises(TypeError, match="tree field 'length'"):
-        rf.Model(amount=rf.Number(), d_model=16, n_layers=2, n_heads=4, length=3)
+        rf.Model(amount=rf.Number(), d_model=16, mixer=rf.Transformer(n_layers=2), n_heads=4, length=3)
 
 
 def test_model_constructor_accepts_root_pretraining():
-    model = rf.Model(amount=rf.Number(), d_model=16, n_layers=2, n_heads=4, task=rf.reconstruct())
+    model = rf.Model(amount=rf.Number(), d_model=16, mixer=rf.Transformer(n_layers=2), n_heads=4, task=rf.reconstruct())
 
     assert model.schema.fields.task == rf.reconstruct()
     assert model.schema.reconstruct == ["/amount"]
@@ -248,7 +244,7 @@ def test_model_select_returns_nodes_and_update_refreshes_cached_role_views():
 
 
 def test_schema_predicate_constructors_back_public_dsl():
-    schema = rf.Schema.from_tree(amount=rf.Number, d_model=8, n_layers=1, n_heads=2)
+    schema = rf.Schema.from_tree(amount=rf.Number, d_model=8, n_heads=2)
 
     def named_amount(node):
         return node.name == "amount"
@@ -348,7 +344,6 @@ def test_fixed_roles_reuse_an_immutable_projection_without_exposing_mutable_list
 def test_reconstruction_queries_keep_tree_order_and_refresh_after_edits_and_rollback():
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         history=rf.Branch(
             length=4,
@@ -478,7 +473,7 @@ def test_model_update_applies_validated_values_before_rebuilding_modules():
 def test_model_update_disables_attention_without_removing_reduction() -> None:
     model = rf.Model(
         d_model=8,
-        n_layers=2,
+        mixer=rf.Transformer(n_layers=2),
         n_heads=2,
         items=rf.Branch(length=3, first=rf.Number, second=rf.Number, reduction=rf.Attention(n_outputs=2)),
     )
@@ -488,10 +483,10 @@ def test_model_update_disables_attention_without_removing_reduction() -> None:
     assert before.coordinate_encoder is not None
     assert len(before.encoder) == 1
 
-    model.update(rf.where("address") == address, attention=None)
+    model.update(rf.where("address") == address, attention=False, mixer=None)
 
     encoder = model.nodes[address].encoder
-    assert model.schema.branches[address].attention is None
+    assert model.schema.branches[address].attention is False
     assert encoder.coordinate_encoder is None
     assert len(encoder.encoder) == 0
     assert model.schema.branches[address].reduction == rf.Attention(n_outputs=2)
@@ -607,16 +602,14 @@ def test_model_override_mask_restores_original_policy():
     assert request.hide == 0.25
 
 
-def test_model_override_length_restores_unbounded_branch_overflow():
-    model = rf.Model(
-        d_model=8, n_layers=1, n_heads=2, items=rf.Branch(sku=rf.Category), label=rf.Category(predict=True)
-    )
+def test_model_override_length_restores_an_unbounded_branch():
+    model = rf.Model(d_model=8, n_heads=2, items=rf.Branch(sku=rf.Category), label=rf.Category(predict=True))
     branch = model.schema.branches["/items"]
 
     with model.override(rf.where("name") == "items", length=4):
-        assert (branch.length, branch.overflow) == (4, rf.Overflow.head)
+        assert (branch.length, branch.overflow) == (4, rf.Overflow.tail)
 
-    assert (branch.length, branch.overflow) == (None, None)
+    assert (branch.length, branch.overflow) == (None, rf.Overflow.tail)
     model.schema.post_bind_validate()
 
 
@@ -657,6 +650,19 @@ def test_singleton_root_rejects_reconstruction_spans():
 
 @pytest.mark.parametrize("override", [{"task": rf.reconstruct()}, {"ignore": "value"}])
 def test_resolved_schema_rejects_root_policy_overrides(override):
-    schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, value=rf.Number)
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, value=rf.Number)
     with pytest.raises(TypeError, match="schema cannot be combined"):
         rf.Model(schema=schema, **override)
+
+
+def test_nodes_without_heads_take_the_heads_of_their_parent():
+    schema = rf.Schema.from_tree(
+        d_model=12,
+        n_heads=2,
+        events=rf.Branch(length=4, value=rf.Number, parts=rf.Branch(length=2, n_heads=6, size=rf.Number(predict=True))),
+    )
+    assert schema.branches["/events"].n_heads == schema.requests["/events/value"].n_heads == 2
+    assert schema.branches["/events/parts"].n_heads == schema.requests["/events/parts/size"].n_heads == 6
+    assert "n_heads" not in schema.branches["/events"].model_fields_set
+    schema.extend(rf.where("address") == "/events/parts", extra=rf.Number)
+    assert schema.requests["/events/parts/extra"].n_heads == 6

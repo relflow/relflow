@@ -19,7 +19,7 @@ from tensordict import TensorDict, tensorclass
 
 from relflow.data.arrow import variants
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -444,7 +444,7 @@ class Embedder(EmbedderBase):
         self.jitter: Jitter = request.jitter
 
         self.embeddings = torch.nn.Embedding(
-            num_embeddings=len(Tokens),
+            num_embeddings=len(State),
             embedding_dim=schema.d_model,
         )
 
@@ -459,7 +459,7 @@ class Embedder(EmbedderBase):
         D = math.prod(tuple([N, *dims]))
 
         state = inputs.state.reshape(D)
-        valued = state.eq(Tokens.valued).unsqueeze(-1)
+        valued = state.eq(State.valued).unsqueeze(-1)
         embeddings: torch.Tensor = self.embeddings(state)
 
         for part in self.parts:
@@ -488,7 +488,7 @@ class Decoder(DecoderBase):
 
         self.linear = torch.nn.Linear(
             in_features=schema.d_model,
-            out_features=len(Tokens),
+            out_features=len(State),
         )
 
         self.parts = torch.nn.ModuleDict()
@@ -543,7 +543,7 @@ def loss(
 
     # Only valued targets lie on the unit circle; null and padded coordinates
     # train the state head alone.
-    valued = trainable & targets.eq(Tokens.valued.value)
+    valued = trainable & targets.eq(State.valued.value)
     losses: list[torch.Tensor] = []
     angles: list[torch.Tensor] = []
 

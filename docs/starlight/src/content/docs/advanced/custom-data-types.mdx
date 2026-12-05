@@ -230,7 +230,7 @@ class BearingEmbedder(rf.EmbedderBase):
     def __init__(self, schema: rf.Schema, address: rf.Address) -> None:
         super().__init__(schema=schema, address=address)
         self.projection = torch.nn.Linear(2, self.d_model, bias=False)
-        self.states = torch.nn.Embedding(len(rf.Tokens), self.d_model)
+        self.states = torch.nn.Embedding(len(rf.State), self.d_model)
 
     def forward(self, batch: rf.TensorInput) -> Parcel:
         content = cast(torch.Tensor, batch.content)

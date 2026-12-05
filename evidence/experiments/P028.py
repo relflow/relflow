@@ -122,7 +122,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -259,15 +259,15 @@ class RightRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    left = LeftRecord(length=MAX_LENGTH, n_layers=1, reduction=None)
-    right = RightRecord(length=MAX_LENGTH, n_layers=1, reduction=None)
+    left = LeftRecord(length=MAX_LENGTH, overflow="head", mixer=rf.Transformer(n_layers=1), reduction=None)
+    right = RightRecord(length=MAX_LENGTH, overflow="head", mixer=rf.Transformer(n_layers=1), reduction=None)
     has_overlap = rf.Boolean(predict=True)
 
 
 @experiment("P028", seed=3711)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=3, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     # Restart the training RNG independently of parameter initialization.
     lit.seed_everything(seed, workers=True)
     data = rf.SyntheticDataModule(

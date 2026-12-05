@@ -15,6 +15,7 @@ def test_internal_policy_module_contains_configuration_only():
         "rf.presets.BranchDefaults",
         "rf.presets.LeafDefaults",
         "rf.Attention",
+        "rf.Transformer",
     }
     assert [ast.unparse(node) for node in syntax.body if isinstance(node, (ast.Import, ast.ImportFrom))] == [
         "import relflow as rf"

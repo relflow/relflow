@@ -48,11 +48,13 @@ def test_nested_target_roles_follow_reconstruction_owner(field_type, values, opt
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
+        mixer=None,
         **(policy if owner == "root" else {}),
         events=rf.Branch(
             length=3,
-            attention=None,
+            attention=False,
+            mixer=None,
             **(policy if owner == "branch" else {}),
             value=field_type(**(policy if owner == "leaf" else {}), **options),
         ),
@@ -81,7 +83,8 @@ def test_target_omission_preserves_prefetched_vocabulary_bindings(field_type, ob
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
+        mixer=None,
         embed=True,
         value=field_type(
             p_unavailable=0.0,
@@ -113,12 +116,12 @@ def test_target_omission_preserves_prefetched_vocabulary_bindings(field_type, ob
         vocabulary = field_type.vocabulary(model, "/value")
         expected = torch.tensor([vocabulary.index(label) for label in sources[index]])
         content = field.content["indices"].reshape(3) if field_type is rf.Set else field.content.reshape(3)
-        valued = field.state.reshape(3).eq(rf.Tokens.valued)
+        valued = field.state.reshape(3).eq(rf.State.valued)
         torch.testing.assert_close(content[valued], expected[valued])
         if objective:
             answers = field.targets[TensorKey.content]
             answers = answers["indices"].reshape(3) if field_type is rf.Set else answers.reshape(3)
-            supervised = field.targets[TensorKey.state].reshape(3).eq(rf.Tokens.valued)
+            supervised = field.targets[TensorKey.state].reshape(3).eq(rf.State.valued)
             torch.testing.assert_close(answers[supervised], expected[supervised])
         observed = bound.observations["/value"][TensorKey.content]
         expected_counts = torch.zeros_like(observed)
@@ -135,9 +138,10 @@ def test_input_only_targets_remain_empty_after_checkpoint_reload(tmp_path, field
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
+        mixer=None,
         embed=True,
-        events=rf.Branch(length=3, attention=None, value=field_type(**options)),
+        events=rf.Branch(length=3, attention=False, mixer=None, value=field_type(**options)),
     )
     source = nested(values)
     model.encode(source, strata=Strata.train)

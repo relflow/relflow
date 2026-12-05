@@ -9,7 +9,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Metric, State, Strata, TensorKey
 from relflow.structs.packages import Prediction
 from relflow.tensorfields.base import TensorInput
 from relflow.tensorfields.extensions.period import Embedder, Part
@@ -36,7 +36,7 @@ def test_period_content_loss_and_angle_exclude_null_targets(monkeypatch: pytest.
     target = field.targets[TensorKey.content]["day_of_week"].reshape(3, 2)
     # Predict the first target everywhere: exact for row 0, wrong for row 2, undefined for the null row.
     content = target[0].expand(3, 2).clone()
-    state_logits = torch.full((3, len(Tokens)), -50.0)
+    state_logits = torch.full((3, len(State)), -50.0)
     state_logits.scatter_(-1, field.targets[TensorKey.state].reshape(3, 1), 50.0)
     prediction = Prediction(
         address=ADDRESS,
@@ -102,7 +102,7 @@ def test_period_jitters_its_only_continuous_boundary(
 
     monkeypatch.setattr(Jitter, "apply", capture)
     inputs = TensorInput(
-        state=torch.tensor([Tokens.valued, Tokens.null, Tokens.masked, Tokens.valued]),
+        state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=TensorDict(
             {
                 Part.day_of_week: torch.tensor(

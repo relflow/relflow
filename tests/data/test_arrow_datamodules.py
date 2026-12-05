@@ -393,7 +393,6 @@ def test_list_views_read_like_lists_even_when_their_views_are_out_of_order(monke
     )
     configured = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         tags=rf.Set,
         items=rf.Branch(length=2, qty=rf.Number),
@@ -420,7 +419,6 @@ def test_string_and_binary_views_read_like_their_large_layouts(monkeypatch: pyte
 
     configured = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         code=rf.Category,
         items=rf.Branch(length=4, sku=rf.Category, tag=rf.Hash),

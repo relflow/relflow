@@ -28,7 +28,7 @@ from lightning.pytorch import Callback, LightningModule, Trainer
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import RaggedField
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Tokens
+from relflow.structs.enums import Component, Metric, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, FieldOptions
 from relflow.tensorfields.base import (
@@ -262,7 +262,7 @@ def observe(
     content = torch.from_numpy(state.indices(values, learn=True))
     return TensorDict(
         {
-            TensorKey.state: tally(torch.from_numpy(states(field, nan)), len(Tokens)),
+            TensorKey.state: tally(torch.from_numpy(states(field, nan)), len(State)),
             TensorKey.content: tally(content.masked_fill(content < 0, state.size), state.size + 1),
         },
         batch_size=[],
@@ -326,7 +326,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
 
             if p_unavailable > 0.0:
                 # OOV simulation is input corruption, not a change to answers.
-                known = state_tensor.eq(Tokens.valued.value) & content.ne(unavailable_index)
+                known = state_tensor.eq(State.valued.value) & content.ne(unavailable_index)
                 selected = torch.rand_like(state_tensor, dtype=torch.float).lt(p_unavailable) & known
                 content = content.masked_fill(selected, unavailable_index)
 
@@ -358,7 +358,7 @@ class Embedder(EmbedderBase):
         self.embeddings = torch.nn.ModuleDict(
             {
                 TensorKey.state.name: torch.nn.Embedding(
-                    num_embeddings=len(Tokens),
+                    num_embeddings=len(State),
                     embedding_dim=schema.d_model,
                 ),
                 TensorKey.group.name: Embedding(
@@ -374,7 +374,7 @@ class Embedder(EmbedderBase):
         )
         self.counters = torch.nn.ModuleDict(
             {
-                TensorKey.state.name: Counter(address=address, size=len(Tokens)),
+                TensorKey.state.name: Counter(address=address, size=len(State)),
                 TensorKey.content.name: Counter(address=address, size=self.capacity + 1),
             }
         )
@@ -398,7 +398,7 @@ class Embedder(EmbedderBase):
         N, *dims = inputs.state.shape
         state = inputs.state.reshape(-1)
         content = cast(torch.Tensor, inputs.content).reshape(-1)
-        valued = state.eq(Tokens.valued.value)
+        valued = state.eq(State.valued.value)
 
         safe_content = content.masked_fill(content.eq(-1), self.capacity).masked_fill(~valued, 0)
         embedding_values: torch.Tensor = self.embeddings[TensorKey.group.name](safe_content)
@@ -644,7 +644,7 @@ class Decoder(DecoderBase):
             {
                 TensorKey.state.name: torch.nn.Linear(
                     in_features=schema.d_model,
-                    out_features=len(Tokens),
+                    out_features=len(State),
                 ),
                 TensorKey.group.name: torch.nn.Linear(
                     in_features=schema.d_model,
@@ -675,7 +675,7 @@ def loss(
     N: int = cast(torch.Tensor, batch.targets[TensorKey.state]).numel()
     trainable = batch.trainable.reshape(N)
 
-    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(Tokens))
+    state_inputs = cast(torch.Tensor, prediction.payload[TensorKey.state]).reshape(-1, len(State))
     state_targets = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(N)
     selected_inputs = state_inputs[trainable]
     selected_targets = state_targets[trainable]

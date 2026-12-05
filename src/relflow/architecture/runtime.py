@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import os
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Literal, TypeAlias, TypedDict, cast, overload
@@ -18,7 +19,9 @@ from relflow.architecture.binding import bind
 from relflow.architecture.contracts import sanitize
 from relflow.architecture.encoder import BranchEncoder, locate, sequence
 from relflow.architecture.node import NodeModule
+from relflow.architecture.objectives import Objective, objectives
 from relflow.architecture.output import OutputPlan
+from relflow.architecture.views import draws
 from relflow.data.arrow import Encoded, Retain, mappings
 from relflow.data.datasets.base import EncodedInput
 from relflow.data.iterables import encode as encode_batch
@@ -39,13 +42,12 @@ from relflow.tensorfields.base import (
     TENSORFIELDS,
     DecoderBase,
     EmbedderBase,
-    Extension,
-    RequestBase,
     TensorFieldBase,
 )
 
 if TYPE_CHECKING:
     from relflow.architecture.root import Model
+    from relflow.structs.structure import Branch
 
 __all__ = ["ExecutionPlan", "Output", "PredictionInput", "encode", "forward", "predict", "step", "transfer"]
 
@@ -64,6 +66,7 @@ class DecoderRoute:
 
     address: Address
     heritage: tuple[Address, ...]
+    readout: Address | None
     embed: bool
     decode: bool
 
@@ -75,9 +78,15 @@ class ExecutionPlan:
     requests: tuple[Address, ...]
     depthwise: tuple[tuple[Address, ...], ...]
     embeds: frozenset[Address]
-    objectives: tuple[Address, ...]
+    objectives: tuple[Objective, ...]
     decoders: tuple[DecoderRoute, ...]
     sequenced: frozenset[Address]
+
+
+def row_branch(*, module: Model, address: Address) -> Address | None:
+    """Return the parent branch of a leaf when its decoder reads that branch row tokens."""
+    parent = cast("Branch", module.schema.requests[address].parent)
+    return None if parent.fieldwise else parent.address
 
 
 def execution(module: Model) -> ExecutionPlan:
@@ -88,13 +97,16 @@ def execution(module: Model) -> ExecutionPlan:
 
     requests = tuple(module.schema.active_requests)
     embeds = frozenset(module.schema.embed)
-    objectives = tuple(module.schema.objectives)
+    entries = objectives(module=module)
     decodes = frozenset(module.schema.decodes)
-    selected = set(objectives) | decodes | embeds
+    selected = {entry.address for entry in entries} | decodes | embeds
     decoders = tuple(
         DecoderRoute(
             address=address,
-            heritage=tuple(module.schema.requests[address].heritage),
+            heritage=()
+            if row_branch(module=module, address=address)
+            else tuple(module.schema.requests[address].heritage),
+            readout=row_branch(module=module, address=address),
             embed=address in embeds,
             decode=address in decodes,
         )
@@ -105,10 +117,12 @@ def execution(module: Model) -> ExecutionPlan:
         requests=requests,
         depthwise=tuple(tuple(depth) for depth in reversed(module.schema.depthwise)),
         embeds=embeds,
-        objectives=objectives,
+        objectives=entries,
         decoders=decoders,
         # Only ancestors of a decoded leaf need their encoded sequence beside the summary.
-        sequenced=frozenset(item for route in decoders for item in route.heritage),
+        sequenced=frozenset(item for route in decoders for item in route.heritage).union(
+            route.readout for route in decoders if route.readout is not None
+        ),
     )
     return module.execution_plan
 
@@ -120,17 +134,15 @@ def participation(
 ) -> tuple[set[Address], set[Address]]:
     """Resolve local objectives and those selected on any distributed rank."""
 
-    objectives = execution(module).objectives
-    if strata == Strata.predict or not objectives:
+    entries = execution(module).objectives
+    if strata == Strata.predict or not entries:
         return set(), set()
 
-    local = torch.stack([cast(TensorFieldBase, inputs[address]).trainable.any() for address in objectives]).to(
-        dtype=torch.uint8
-    )
+    local = torch.stack([entry.select(inputs, strata) for entry in entries]).to(dtype=torch.uint8)
     selected = torch.stack((local, all_reduce_max(local.clone()))).tolist()
     return (
-        {address for address, active in zip(objectives, selected[0], strict=True) if active},
-        {address for address, active in zip(objectives, selected[1], strict=True) if active},
+        {entry.address for entry, active in zip(entries, selected[0], strict=True) if active},
+        {entry.address for entry, active in zip(entries, selected[1], strict=True) if active},
     )
 
 
@@ -218,8 +230,13 @@ def forward(
     strata: Strata | str,
     dataloader_idx: int = 0,
     participating: set[Address] | None = None,
+    ordinal: int = 0,
 ) -> list[Prediction]:
-    """Validate encoded fields and decode the routes active in this loop phase."""
+    """Validate encoded fields and decode the routes active in this loop phase.
+
+    ``ordinal`` is the batch ordinal that keys the crop draws of contrast tasks. Training crops also follow the
+    epoch; validation and test crops repeat every epoch, so their loss stays comparable.
+    """
     strata = Strata.normalize(strata)
     sanitize(module, inputs, strata=strata, dataloader_idx=dataloader_idx)
     participating = participation(module, inputs, strata)[1] if participating is None else participating
@@ -228,7 +245,16 @@ def forward(
     decoders = tuple(
         route for route in plan.decoders if route.embed or (route.decode if predict else route.address in participating)
     )
-    return compute(module, inputs, plan=plan, decoders=decoders, predict=predict)
+    trainer = getattr(module, "_trainer", None)
+    draw = partial(
+        draws,
+        seed=int(os.environ.get("PL_GLOBAL_SEED", 0)),
+        strata=strata,
+        epoch=trainer.current_epoch if trainer is not None and strata == Strata.train else 0,
+        ordinal=ordinal,
+        device=module.device,
+    )
+    return compute(module, inputs, plan=plan, decoders=decoders, predict=predict, draw=None if predict else draw)
 
 
 def compute(
@@ -238,8 +264,12 @@ def compute(
     plan: ExecutionPlan,
     decoders: tuple[DecoderRoute, ...],
     predict: bool,
+    draw: Callable[..., torch.Generator] | None = None,
 ) -> list[Prediction]:
-    """Execute the model graph after host validation and objective selection."""
+    """Execute the model graph after host validation and objective selection.
+
+    ``draw`` makes the crop generator of a branch address; prediction leaves it unset and crops nothing.
+    """
 
     processed: dict[Address, list[Parcel]] = defaultdict(list)
     outgoing: dict[Address, Parcel] = {}
@@ -264,18 +294,34 @@ def compute(
             node_module = cast(NodeModule, module.nodes[address])
             encoder: BranchEncoder = node_module.encoder
             conditioning = {"context": processed[encoder.destination]} if encoder.conditioning is not None else {}
+            generator = None if draw is None or encoder.task is None else draw(address=address)
             encoded: Parcel = encoder(
-                processed[address], geometry=geometry, sequenced=address in plan.sequenced, **conditioning
+                processed[address],
+                geometry=geometry,
+                sequenced=address in plan.sequenced,
+                generator=generator,
+                **conditioning,
             )
             if encoded.destination is None:
                 raise ValueError(f"parcel from '{encoded.origin}' has no destination")
             processed[encoded.destination].append(encoded)
             outgoing[encoded.origin] = encoded
 
+            if encoded.objective is not None:
+                predictions.append(
+                    Prediction(
+                        address=encoded.origin,
+                        payload=TensorDict(
+                            {TensorKey.objective: encoded.objective}, batch_size=encoded.objective.shape[0]
+                        ),
+                        batch_size=encoded.objective.shape[0],
+                    )
+                )
+
             if address in plan.embeds:
                 positions, spans, slots = (
                     sequence(processed[address], order=encoder.child_order)
-                    if encoder.reduction is None
+                    if output.passthrough(branch=module.schema.branches[address])
                     else (None, None, None)
                 )
                 predictions.append(
@@ -304,6 +350,10 @@ def compute(
                 kept = outgoing[item].sequence
                 if kept is not None:
                     parcels.append(kept)
+
+        if route.readout in outgoing:
+            row = outgoing[route.readout]
+            parcels.append(row if row.sequence is None else row.sequence)
 
         node_module = cast(NodeModule, module.nodes[address])
         decoder: DecoderBase = node_module.decoder
@@ -339,6 +389,7 @@ def objective(
 ) -> torch.Tensor:
     """Evaluate local reconstruction losses and retain every participating decoder's backward edges."""
 
+    entries = {entry.address: entry for entry in execution(module).objectives}
     losses: dict[Address, torch.Tensor] = {}
     anchors: list[torch.Tensor] = []
     for prediction in predictions:
@@ -358,12 +409,9 @@ def objective(
             continue
 
         address = Address(str(prediction.address))
-        request: RequestBase = module.schema.requests[address]
-        extension: Extension = TENSORFIELDS[request.type]
-        loss = extension.loss(
-            module=module, prediction=prediction, batch=cast(TensorFieldBase, inputs[address]), strata=strata
-        )
-        losses[address] = loss * torch.tensor(request.weight)
+        entry = entries[address]
+        loss = entry.evaluate(module=module, prediction=prediction, inputs=inputs, strata=strata)
+        losses[address] = loss * torch.tensor(entry.weight)
 
     if strata == Strata.train:
         if not anchors:
@@ -401,9 +449,7 @@ def objective(
             # Every rank uses schema objective order. Missing local targets
             # contribute constant zero rows, separate from decoder anchors.
             zero = anchor.new_zeros(())
-            ordered = [
-                losses.get(address, zero) for address in execution(module).objectives if address in participating
-            ]
+            ordered = [losses.get(entry.address, zero) for entry in entries.values() if entry.address in participating]
             return combine(module, ordered, anchor)
     return loss
 
@@ -482,6 +528,7 @@ def step(
         strata=strata,
         dataloader_idx=dataloader_idx,
         participating=participating,
+        ordinal=batch_idx,
     )
 
     if strata == Strata.predict:

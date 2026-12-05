@@ -123,7 +123,6 @@ def test_disabled_tasks_do_not_claim_answers_and_unknown_kinds_fail_before_train
 def test_only_unconditionally_ablated_reconstruction_removes_static_encoder_inputs():
     schema = rf.Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         task=rf.reconstruct(ablate=True, ignore=("context", "sometimes")),
         context=rf.Branch(value=rf.Number),
@@ -202,9 +201,9 @@ def test_equal_hide_and_reconstruction_rates_draw_separately():
     fields = rf.Model(preset="small", reading=rf.Number(hide=0.5, task=rf.reconstruct(rate=0.5)))
     source = pl.DataFrame({"reading": range(512)})
     train = fields.encode(source, strata="train", seed=83)["/reading"]
-    hidden = train.state == rf.Tokens.masked
+    hidden = train.state == rf.State.masked
     assert (hidden & ~train.trainable).any()
     assert (hidden & train.trainable).any() and (~hidden).any()
     assert not (train.trainable & ~hidden).any()
     val = fields.encode(source, strata="validate", seed=83)["/reading"]
-    assert ((val.state == rf.Tokens.masked) == val.trainable).all()
+    assert ((val.state == rf.State.masked) == val.trainable).all()

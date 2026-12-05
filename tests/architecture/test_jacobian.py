@@ -33,7 +33,6 @@ def model(*, jacobian=False, second=True):
         **fields,
         jacobian=jacobian,
         d_model=8,
-        n_layers=1,
         n_heads=2,
         dropout=0.0,
         batch_size=2,
@@ -62,9 +61,9 @@ def gradients(losses, parameters):
 def test_construction_keeps_jacobian_as_runtime_policy(tmp_path, entry, policy):
     fields = {"context": rf.Number, "first": rf.Boolean(predict=True)}
     if entry == "tree":
-        candidate = rf.Model(d_model=8, n_layers=1, n_heads=2, jacobian=policy, **fields)
+        candidate = rf.Model(d_model=8, n_heads=2, jacobian=policy, **fields)
     elif entry == "schema":
-        schema = rf.Schema.from_tree(d_model=8, n_layers=1, n_heads=2, **fields)
+        schema = rf.Schema.from_tree(d_model=8, n_heads=2, **fields)
         candidate = rf.Model(schema, jacobian=policy)
     elif entry == "preset":
         candidate = rf.Model(preset="small", d_model=8, jacobian=policy, **fields)
@@ -97,7 +96,12 @@ def test_construction_keeps_jacobian_as_runtime_policy(tmp_path, entry, policy):
 @pytest.mark.parametrize("preset", ["small", "medium"])
 def test_preset_factories_forward_jacobian_without_persisting_it(preset, policy):
     candidate = rf.Model(
-        preset=preset, d_model=8, n_layers=1, n_heads=2, jacobian=policy, first=rf.Boolean(predict=True)
+        preset=preset,
+        d_model=8,
+        mixer=rf.Transformer(n_layers=1),
+        n_heads=2,
+        jacobian=policy,
+        first=rf.Boolean(predict=True),
     )
 
     assert candidate.jacobian is policy
@@ -139,7 +143,7 @@ def test_optional_dependency_is_only_required_for_enabled_training(tmp_path):
         table = pa.table({"context": [1.0, 2.0], "first": [True, False], "second": [False, True]})
         model = rf.Model(
             context=rf.Number, first=rf.Boolean(predict=True), second=rf.Boolean(predict=True),
-            d_model=8, n_layers=1, n_heads=2, dropout=0.0,
+            d_model=8, n_heads=2, dropout=0.0,
         )
         assert model.jacobian is False
         model.on_fit_start()

@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, cast
 
 import torch
 
+from relflow.architecture.anchor import anchor
 from relflow.architecture.attention import RotaryMultiheadAttention
 from relflow.architecture.blocks import feed_forward, norm
 from relflow.distributed import all_reduce_max
@@ -162,8 +163,7 @@ class LearnedQueryCrossAttention(Pool):
         if not indices.numel():
             pooled = memory.new_zeros(shape)
             if torch.is_grad_enabled():
-                for parameter in self.parameters():
-                    pooled = pooled + parameter.sum() * 0.0
+                pooled = pooled + anchor(module=self)
             return pooled
 
         complete = indices.numel() == N
