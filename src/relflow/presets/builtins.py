@@ -2,8 +2,8 @@
 
 SMALL follows small-regularized-capacity (trial 33); MEDIUM follows
 medium-deep-context (trial 8), also used for large tasks. These describe data
-regimes, not an ascending parameter ladder. See provenance.json for the exact
-source configurations and hashes. Training recipes remain application-owned.
+regimes, not an ascending parameter ladder. Training recipes remain
+application-owned.
 """
 
 from relflow.presets.base import BranchDefaults, FitDefaults, LeafDefaults, Preset
