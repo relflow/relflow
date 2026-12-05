@@ -72,6 +72,30 @@ exceptions for scratch files or generated output.
 - `scripts/` contains explicitly admitted repository tools. One-off investigations
   and generated reports belong outside the tracked tree.
 
+Inside `src/relflow/`, each package names what it holds:
+
+- `schema/`: declarations such as branches, tasks, mixers, reductions, twigs,
+  and YAML templates.
+- `leaves/`: leaf types. `base.py` is the extension API, each built-in leaf type
+  is one module, `builtin.py` registers them, and `shared/` holds machinery the
+  leaf types share, such as vocabularies, caches, and frozen encoders.
+- `nn/`: neural modules, including attention, pooling, convolution, and the
+  branch encoder.
+- `model/`: `rf.Model` in `root.py`, with its graph, runtime, contracts,
+  checkpoints, and prediction writing.
+- `training/`: objectives, trainer setup, parameter averaging, Jacobian
+  descent, and optimizers.
+- `data/`: ragged Arrow data, queries, and preprocessors; `data/modules/` holds
+  the Lightning data modules.
+- `inference/`, `presets/`, `cli/`, and `logging/` match their public names.
+
+`tests/` mirrors that layout as `tests/<package>/test_<module>.py`. Shared
+fixtures live in `tests/support/`, repository policy checks in `tests/repo/`,
+and type-checking fixtures in `tests/typing/`. In the documentation site,
+`docs/starlight/src/content/docs/` holds pages, `components/` holds Astro
+components, `lib/` holds their logic, `data/` holds page data, and `styles/`
+holds stylesheets.
+
 Run `make check-tree` to check tracked and nonignored untracked files. Commit
 hooks and the required CI structure job use `--tracked`; ignored artifacts still
 fail if force-added. The structure job must pass before package and docs builds

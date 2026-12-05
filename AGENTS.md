@@ -31,6 +31,10 @@ The public surface should stay usable from `relflow` directly: `Model`, `Branch`
 
 The schema is the architecture. `Model(...)` receives field constructors and branch nodes, then builds the root branch, tensorfield embedders, context encoders, decoders, losses, and prediction outputs.
 
+[CONTRIBUTING.md](CONTRIBUTING.md#repository-structure) maps the package and
+test layout: `schema/`, `leaves/`, `nn/`, `model/`, `training/`, and `data/`,
+with `tests/` mirroring them.
+
 ## Common API Patterns
 
 Minimal supervised model:
