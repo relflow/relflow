@@ -47,7 +47,8 @@ def test_yaml_and_python_resolve_the_same_preset_schema(tmp_path, preset):
                 type: enum
                 values: [economy, business]
                 predict: true
-                pooling: mean
+                pooling:
+                  type: mean
         """,
     )
 
@@ -64,7 +65,7 @@ def test_yaml_and_python_resolve_the_same_preset_schema(tmp_path, preset):
             reduction=rf.Mean(),
             fields={
                 "length": rf.Number(objective="mse", dropout=None),
-                "cabin": rf.Enum(values=("economy", "business"), predict=True, pooling="mean"),
+                "cabin": rf.Enum(values=("economy", "business"), predict=True, pooling=rf.Mean()),
             },
         ),
     )
@@ -172,7 +173,6 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
           amount:
             type: number
             dropout: null
-            decoder_position: null
             hide: [sensitive, 0.1]
             predict: true
           events:
@@ -202,7 +202,6 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         task=(rf.reconstruct(query="held", ignore="amount"), rf.reconstruct(rate=0.15, ignore=("amount",))),
         amount=rf.Number(
             dropout=None,
-            decoder_position=None,
             hide=("sensitive", 0.1),
             predict=True,
         ),
@@ -358,7 +357,7 @@ def test_yaml_model_predicts_nested_targets_and_exports_root_embedding(tmp_path)
               target:
                 type: number
                 predict: true
-                pooling: mean
+                pooling: {type: mean}
         """,
     )
     model = rf.Model.from_yaml(path)

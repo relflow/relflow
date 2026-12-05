@@ -484,7 +484,7 @@ class Schema(Node):
                 )
             if isinstance(branch.reduction, Attention):
                 n_heads = branch.reduction.n_heads or branch.n_heads
-                minimum = 2 if branch.reduction.position else 1
+                minimum = 2 if branch.reduction.position is not False else 1
                 if self.d_model % n_heads != 0 or self.d_model // n_heads < minimum:
                     raise ValueError(
                         f"branch '{branch.address}' Attention reduction requires n_heads to divide "
@@ -513,20 +513,21 @@ class Schema(Node):
         decoded = {*self.objectives, *self.embed}
         for request in self.requests.values():
             request.post_bind_validate()
-            if request.address not in decoded or request.pooling != "query":
+            pooling = request.pooling
+            if request.address not in decoded or not isinstance(pooling, Attention):
                 continue
             positional = (
                 any(length is None or length > 1 for length in request.shape)
-                if request.decoder_position is None
-                else request.decoder_position
+                if pooling.position is None
+                else pooling.position
             )
             minimum = 2 if positional else 1
-            if self.d_model % request.n_heads != 0 or self.d_model // request.n_heads < minimum:
+            heads = pooling.n_heads or request.n_heads
+            if self.d_model % heads != 0 or self.d_model // heads < minimum:
                 raise ValueError(
-                    f"leaf '{request.address}' query decoder requires n_heads to divide d_model "
+                    f"leaf '{request.address}' attention pooling requires n_heads to divide d_model "
                     f"with at least {minimum} dimensions per head; got d_model={self.d_model}, "
-                    f"n_heads={request.n_heads}, decoder_position={request.decoder_position}; "
-                    "override d_model or this leaf's n_heads"
+                    f"n_heads={heads}, position={pooling.position}; override d_model or this leaf's n_heads"
                 )
 
         self.validate_capabilities()

@@ -37,13 +37,7 @@ def test_profiles_resolve_each_scope_at_every_depth(
         assert branch.dropout == 0.0
         assert branch.reduction == rf.Attention(n_outputs=root_outputs if root else branch_outputs)
     for leaf in schema.requests.values():
-        assert (leaf.n_heads, leaf.pooling, leaf.n_linear, leaf.dropout, leaf.decoder_position) == (
-            4,
-            "query",
-            1,
-            0.0,
-            None,
-        )
+        assert (leaf.n_heads, leaf.pooling, leaf.dropout) == (4, rf.Attention(), 0.0)
     assert schema.fields.length == 1
     assert schema.branches[rf.Address("items")].length == 3
     assert schema.branches[rf.Address("items", "records")].length == 5
@@ -66,7 +60,7 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
             attention=False,
             dropout=None,
             reduction=reduction,
-            target=rf.Number(predict=True, n_heads=4, n_linear=1, dropout=None, decoder_position=None),
+            target=rf.Number(predict=True, n_heads=4, dropout=None),
             implicit=rf.Number,
         ),
         implicit=rf.Branch(value=rf.Number),
@@ -83,7 +77,7 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
     assert schema.branches[rf.Address("implicit")].mixer.n_layers == 2
     assert schema.branches[rf.Address("implicit")].n_heads == 4
     target = schema.requests[rf.Address("items", "target")]
-    assert (target.n_heads, target.n_linear, target.dropout, target.decoder_position) == (4, 1, None, None)
+    assert (target.n_heads, target.pooling, target.dropout) == (4, rf.Attention(), None)
     assert schema.requests[rf.Address("items", "implicit")].n_heads == 4
 
 
@@ -240,7 +234,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         mixer=None,
         reduction=rf.Mean(),
         input=rf.Number,
-        target=rf.Number(predict=True, pooling="mean"),
+        target=rf.Number(predict=True, pooling=rf.Mean()),
     )
     assert schema.d_model == 1
 

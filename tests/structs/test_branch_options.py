@@ -171,3 +171,10 @@ def test_transformer_kv_heads_must_divide_the_query_heads():
         rf.Schema.from_tree(d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=3), value=rf.Number)
     schema = rf.Schema.from_tree(d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=2), value=rf.Number)
     assert schema.fields.mixer == rf.Transformer(kv_heads=2)
+
+
+def test_leaf_pooling_reuses_the_reduction_settings_but_not_their_output_count():
+    assert rf.Number(predict=True).pooling == rf.Attention()
+    assert rf.Number(predict=True, pooling=rf.Mean()).pooling == rf.Mean()
+    with pytest.raises(ValueError, match="takes its outputs from its target shape"):
+        rf.Number(predict=True, pooling=rf.Attention(n_outputs=2))

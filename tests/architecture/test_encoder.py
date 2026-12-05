@@ -13,7 +13,10 @@ from relflow.structs.packages import Parcel
 
 
 def configuration(
-    *, attention: bool = True, mixer: rf.Transformer | None = rf.Transformer(), pooling: str = "query"
+    *,
+    attention: bool = True,
+    mixer: rf.Transformer | None = rf.Transformer(),
+    pooling: rf.ReductionConfig = rf.Attention(),
 ) -> rf.Schema:
     return rf.Schema.from_tree(
         d_model=16,
@@ -72,7 +75,7 @@ def test_coordinate_attention_keeps_a_key_value_head_per_query_head():
 
 
 def test_decoder_mean_pooling_repeats_heritage_mean_for_each_target_slot():
-    schema = configuration(pooling="mean")
+    schema = configuration(pooling=rf.Mean())
     model = Model(schema=schema, batch_size=2)
     decoder = model.nodes["/items/category"].decoder
     parcel = Parcel(
@@ -364,7 +367,7 @@ def test_decoder_receives_canonical_heritage_and_separate_sibling_context():
 
 
 def test_decoder_supports_zero_context():
-    schema = configuration(pooling="mean")
+    schema = configuration(pooling=rf.Mean())
     model = Model(schema=schema, batch_size=2)
     decoder = model.nodes["/items/category"].decoder
 
@@ -451,7 +454,7 @@ def test_scalar_decoder_position_defaults_off_and_can_be_enabled() -> None:
     )
     ordered = rf.Model(
         value=rf.Number,
-        answer=rf.Number(predict=True, decoder_position=True),
+        answer=rf.Number(predict=True, pooling=rf.Attention(position=True)),
         d_model=8,
         n_heads=2,
     )

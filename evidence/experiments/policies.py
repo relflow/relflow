@@ -32,10 +32,7 @@ CONTROL = rf.presets.register(
         leaf=rf.presets.LeafDefaults(
             n_heads=2,
             ffnx=8,
-            pooling="query",
-            n_linear=1,
             dropout=0.0,
-            decoder_position=None,
         ),
         fit=None,
     )

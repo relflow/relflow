@@ -68,7 +68,7 @@ def test_internal_registration_is_unique_and_leaves_public_policies_unchanged():
         (module.CONTROL, "d_model", 128),
         (module.CONTROL.root, "n_heads", 4),
         (module.CONTROL.branch.reduction, "n_outputs", 2),
-        (module.CONTROL.leaf, "n_linear", 2),
+        (module.CONTROL.leaf, "ffnx", 2),
     ):
         with pytest.raises(ValidationError, match="frozen"):
             setattr(policy, field, value)

@@ -167,7 +167,11 @@ model = rf.Model(
 - `ffnx` is a positive integer feed-forward multiplier, defaulting to `8` on
   each node. The model root, child branches, and tensorfield decoders configure
   it independently. Without a preset, a branch or leaf that leaves `n_heads`
-  unset takes its parent's; a preset sets `n_heads` for every node it binds. Hidden neural activations use tanh GELU and normalization
+  unset takes its parent's; a preset sets `n_heads` for every node it binds.
+  Leaf decoders pool with `pooling=rf.Attention(...)` (default) or
+  `rf.Mean()`, the same settings as branch reductions; a leaf takes its output
+  count from its target shape, and an unset `position` turns on for targets
+  with more than one slot. Hidden neural activations use tanh GELU and normalization
   uses RMSNorm; these have no configuration knobs.
 - Node `dropout` retains live-token encoder packing and selected-target decoding
   for compatible modules. Attention and feed-forward dropout keep their declared

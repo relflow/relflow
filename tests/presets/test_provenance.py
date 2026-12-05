@@ -28,8 +28,8 @@ def test_bundled_architecture_and_fit_defaults_match_the_retained_source(name, i
         assert getattr(profile.branch, target) == config[source]
     assert profile.branch.mixer is not None and profile.branch.mixer.n_layers == config["branch_layers"]
     assert profile.branch.reduction.n_outputs == config["branch_outputs"]
+    assert profile.leaf.pooling == rf.Attention(n_layers=config["decoder_layers"])
     for source, target in (
-        ("decoder_layers", "n_linear"),
         ("decoder_heads", "n_heads"),
         ("decoder_ffnx", "ffnx"),
         ("decoder_dropout", "dropout"),

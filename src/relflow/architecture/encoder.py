@@ -381,7 +381,7 @@ class BranchEncoder(torch.nn.Module):
                     nhead=branch.reduction.n_heads or branch.n_heads,
                     dropout=float(branch.reduction.dropout if branch.reduction.dropout is not None else dropout),
                     n_linear=branch.reduction.n_layers,
-                    position=branch.reduction.position,
+                    position=branch.reduction.position is not False,
                     mass_capacity=capacity,
                     mass=True,
                     ffnx=branch.ffnx,

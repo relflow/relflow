@@ -12,7 +12,7 @@ def test_reduction_configs_are_frozen_strict_tagged_values() -> None:
         "n_heads": 4,
         "n_layers": 3,
         "dropout": 0.1,
-        "position": True,
+        "position": None,
     }
     with pytest.raises(pydantic.ValidationError, match="frozen"):
         rf.Attention().n_layers = 2

@@ -52,12 +52,10 @@ def test_factories_apply_presets_to_root_nested_branches_and_leaves(
         assert branch.dropout == 0.0
         assert branch.reduction == rf.Attention(n_outputs=root_outputs if address == rf.Address() else branch_outputs)
     for request in model.schema.requests.values():
-        assert request.pooling == "query"
+        assert request.pooling == rf.Attention()
         assert request.n_heads == 4
         assert request.ffnx == 8
-        assert request.n_linear == 1
         assert request.dropout == 0.0
-        assert request.decoder_position is None
     assert model.schema.requests["/total"].objective == "huber"
     assert model.schema.requests["/label"].topk == [3]
     serialized = model.schema.model_dump(mode="json")
@@ -111,7 +109,7 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
                 n_heads=4,
                 attention=True,
                 reduction=rf.Attention(),
-                value=rf.Number(n_heads=4, dropout=None, decoder_position=None, n_linear=1),
+                value=rf.Number(n_heads=4, dropout=None, pooling=rf.Attention()),
             ),
         ),
     )
@@ -132,8 +130,7 @@ def test_explicit_old_defaults_and_none_survive_nested_binding():
     leaf = model.schema.requests["/events/items/value"]
     assert leaf.n_heads == 4
     assert leaf.dropout is None
-    assert leaf.decoder_position is None
-    assert leaf.n_linear == 1
+    assert leaf.pooling == rf.Attention()
 
 
 @pytest.mark.parametrize("reduction", [rf.Attention(), rf.Attention(n_outputs=3, n_heads=2), rf.Mean(), None])
@@ -162,7 +159,7 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
             n_heads=4,
             dropout=0.2,
             items=rf.Branch(value=rf.Number),
-            label=rf.Category(predict=True, pooling="mean", n_linear=2, decoder_position=False),
+            label=rf.Category(predict=True, pooling=rf.Attention(n_layers=2, position=False)),
         ),
     )
 
@@ -176,9 +173,7 @@ def test_root_and_branch_overrides_do_not_change_other_scopes():
         assert request.n_heads == 4
         assert request.dropout == 0.0
     label = model.schema.requests["/events/label"]
-    assert label.pooling == "mean"
-    assert label.n_linear == 2
-    assert label.decoder_position is False
+    assert label.pooling == rf.Attention(n_layers=2, position=False)
     assert root.reduction.n_heads is None
     assert root.reduction.dropout is None
     assert branch.reduction.n_heads is None
@@ -271,7 +266,7 @@ def test_common_leaf_defaults_apply_to_late_registered_extensions(name):
         assert request.family == "bytes"
         assert request.n_heads == 4
         assert request.dropout == 0.0
-        assert request.pooling == "query"
+        assert request.pooling == rf.Attention()
         assert request.predict is True
     finally:
         TENSORFIELDS.pop(extension.name, None)

@@ -218,9 +218,9 @@ def test_finite_decoder_heritage_retains_original_flat_memory_positions():
             length=2,
             reduction=None,
             amount=rf.Number,
-            target=rf.Number(predict=True, decoder_position=True),
+            target=rf.Number(predict=True, pooling=rf.Attention(position=True)),
         ),
-        answer=rf.Number(predict=True, decoder_position=True),
+        answer=rf.Number(predict=True, pooling=rf.Attention(position=True)),
     ).eval()
     observed = []
 
@@ -264,7 +264,7 @@ def test_three_dynamic_axes_preserve_ordered_scalar_and_repeated_predictions():
                 items=rf.Branch(reduction=None, amount=rf.Number, target=rf.Number(predict=True, embed=True)),
             ),
         ),
-        answer=rf.Number(predict=True, decoder_position=True),
+        answer=rf.Number(predict=True, pooling=rf.Attention(position=True)),
     ).eval()
 
     def record(customers, orders, items):

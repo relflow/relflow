@@ -33,11 +33,9 @@ def configured(*, preset: str | None = None, ffnx: int = 8) -> rf.Model:
             reduction=rf.Attention(n_outputs=1, n_layers=1, n_heads=2, dropout=0.0),
             value=rf.Number,
             quantity=rf.Number,
-            target=rf.Number(
-                predict=True, ffnx=2, objective="mse", pooling="query", n_heads=2, n_linear=1, dropout=0.0
-            ),
+            target=rf.Number(predict=True, ffnx=2, objective="mse", pooling=rf.Attention(), n_heads=2, dropout=0.0),
         ),
-        target=rf.Number(predict=True, ffnx=5, objective="mse", pooling="query", n_heads=2, n_linear=1, dropout=0.0),
+        target=rf.Number(predict=True, ffnx=5, objective="mse", pooling=rf.Attention(), n_heads=2, dropout=0.0),
     )
     return rf.Model(**options) if preset is None else rf.Model(preset=preset, **options)
 
@@ -120,8 +118,8 @@ fields:
     fields:
       value: {type: number}
       quantity: {type: number}
-      target: {type: number, predict: true, ffnx: 2, objective: mse, pooling: query, n_heads: 2, n_linear: 1, dropout: 0.0}
-  target: {type: number, predict: true, ffnx: 5, objective: mse, pooling: query, n_heads: 2, n_linear: 1, dropout: 0.0}
+      target: {type: number, predict: true, ffnx: 2, objective: mse, pooling: {type: attention}, n_heads: 2, dropout: 0.0}
+  target: {type: number, predict: true, ffnx: 5, objective: mse, pooling: {type: attention}, n_heads: 2, dropout: 0.0}
 """,
         encoding="utf-8",
     )

@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, cast
+from typing import Annotated, Any, cast
 
 import pydantic
 
 from relflow.structs.experiment import Schema, TreeFieldInput, build
 from relflow.structs.mixer import MixerConfig, merge
-from relflow.structs.reduction import ReductionConfig
+from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.structure import OMITTED, Branch
 from relflow.structs.tasks import TaskInput
 from relflow.structs.tree import HideInput, Rate
@@ -38,10 +38,8 @@ class LeafDefaults(pydantic.BaseModel):
 
     n_heads: Annotated[int, pydantic.Field(gt=0, multiple_of=2)]
     ffnx: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 8
-    pooling: Literal["query", "mean"] = "query"
-    n_linear: Annotated[int, pydantic.Field(gt=0)] = 1
+    pooling: ReductionConfig = Attention()
     dropout: Rate | None = 0.0
-    decoder_position: bool | None = None
 
 
 class FitDefaults(pydantic.BaseModel):

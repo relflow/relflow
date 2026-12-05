@@ -117,7 +117,7 @@ class Index(Twig):
         others = [cast(str, child.name) for child in branch.fields if isinstance(child, Index)]
         if len(others) > 1:
             raise ValueError(f"branch '{branch.address}' declares Index twigs {others}; a branch takes at most one")
-        positional = isinstance(branch.reduction, Attention) and branch.reduction.position
+        positional = isinstance(branch.reduction, Attention) and branch.reduction.position is not False
         if not isinstance(branch.mixer, Transformer) and not positional:
             mixer = "None" if branch.mixer is None else f"rf.{type(branch.mixer).__name__}()"
             raise ValueError(

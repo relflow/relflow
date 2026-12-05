@@ -181,7 +181,7 @@ def rmse(actual: np.ndarray, predicted: np.ndarray | float) -> float:
 class Item(rf.Branch):
     value = rf.Number
     peer_mean = rf.Number
-    deviation = rf.Number(predict=True, objective="mse", n_linear=2)
+    deviation = rf.Number(predict=True, objective="mse", pooling=rf.Attention(n_layers=2))
 
 
 class PredictionModel(rf.Model):

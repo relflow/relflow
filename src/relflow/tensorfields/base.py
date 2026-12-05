@@ -48,6 +48,7 @@ from relflow.architecture.rows import RowReadout
 from relflow.data.arrow import Geometry, variants
 from relflow.structs.enums import Component, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
+from relflow.structs.reduction import Attention, Mean
 from relflow.structs.tree import Address, Leaf
 from relflow.structs.twigs import Twig
 
@@ -423,33 +424,29 @@ class DecoderBase(torch.nn.Module):
                 torch.nn.GELU(approximate="tanh"),
                 torch.nn.Linear(schema.d_model * request.ffnx, schema.d_model),
             )
-            if self.aligned_addresses and request.pooling == "query"
+            if self.aligned_addresses and isinstance(request.pooling, Attention)
             else None
         )
         self.pool: LearnedQueryCrossAttention | MeanPool | RowReadout
         match request.pooling:
             case _ if self.row_readout:
                 self.pool = RowReadout()
-            case "query":
+            case Attention(n_heads=heads, n_layers=layers, dropout=rate, position=position):
                 self.pool = LearnedQueryCrossAttention(
                     ffnx=request.ffnx,
                     n_context=n_context,
                     d_model=schema.d_model,
-                    nhead=request.n_heads,
-                    dropout=float(request.dropout or 0.0),
-                    n_linear=request.n_linear,
+                    nhead=heads or request.n_heads,
+                    dropout=float((request.dropout if rate is None else rate) or 0.0),
+                    n_linear=layers,
                     # By default scalar answers do not acquire an ordering over
                     # an otherwise unordered evidence set, while repeated
                     # targets retain position as one routing signal. Ordered
                     # scalar tasks can opt in explicitly.
-                    position=(n_context > 1 or None in self.shape)
-                    if request.decoder_position is None
-                    else request.decoder_position,
+                    position=(n_context > 1 or None in self.shape) if position is None else position,
                 )
-            case "mean":
+            case Mean():
                 self.pool = MeanPool(n_context=n_context)
-            case _:
-                raise ValueError(f"unsupported decoder pooling: {request.pooling}")
 
     def attach(self, context: object | None) -> None:
         """Attach live resources owned by this field's embedder after construction."""

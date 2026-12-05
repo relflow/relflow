@@ -14,7 +14,7 @@ from relflow.tensorfields.extensions.period import Part
 
 
 def schema_api() -> None:
-    number = rf.Number(hide=("eligible", 0.2), objective="mse", pooling="mean")
+    number = rf.Number(hide=("eligible", 0.2), objective="mse", pooling=rf.Mean())
     assert_type(number.predict, bool)
     assert_type(number.hide, rf.HideInput)
     assert_type(number.task, rf.Task | tuple[rf.Task, ...] | None)

@@ -2,13 +2,14 @@
 
 import functools
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, TypeAlias, TypedDict, cast
+from typing import TYPE_CHECKING, Annotated, Any, Self, TypeAlias, TypedDict, cast
 
 import pydantic
 from anytree import NodeMixin
 from pydantic_core import CoreSchema
 
 from relflow.structs.enums import Overflow
+from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.tasks import SUPERVISED, Probability, Selection, Task, TaskInput, hidden, selection
 
 if TYPE_CHECKING:
@@ -31,14 +32,12 @@ class FieldOptions(TypedDict, total=False):
     active: bool
     query: str | tuple[str, ...] | None
     nullable: bool
-    pooling: Literal["query", "mean"]
-    decoder_position: bool | None
+    pooling: ReductionConfig
     weight: float
     hide: HideInput
     predict: bool
     ablate: float
     task: TaskInput
-    n_linear: int
 
 
 class Address(str):
@@ -253,15 +252,31 @@ class Leaf(Field):
         type: str
     query: tuple[str, ...] | None = None
     nullable: bool = True
-    pooling: Literal["query", "mean"] = "query"
-    decoder_position: pydantic.StrictBool | None = None
+    pooling: ReductionConfig = pydantic.Field(default_factory=Attention)
     weight: Annotated[float, pydantic.Field(gt=0.0, default=1.0)] = 1.0
-    n_linear: Annotated[int, pydantic.Field(gt=0, default=1)] = 1
 
     def __init__(self, **data: Any) -> None:
         if "name" in data:
             raise TypeError("tensorfield names come from the parent; use field_name=Tensorfield(...)")
         super().__init__(**data)
+
+    @pydantic.model_validator(mode="after")
+    def check_pooling(self) -> Self:
+        """Reject an attention pooling with its own output count; a leaf takes its outputs from its target shape.
+
+        Returns:
+            The leaf.
+
+        Raises:
+            ValueError: If the pooling sets ``n_outputs`` other than 1.
+        """
+        if isinstance(self.pooling, Attention) and self.pooling.n_outputs != 1:
+            message = (
+                f"leaf '{self.address or self.name}' sets pooling=rf.Attention(n_outputs={self.pooling.n_outputs}), "
+                "but a leaf takes its outputs from its target shape; drop n_outputs"
+            )
+            raise ValueError(message)
+        return self
 
     @pydantic.model_validator(mode="after")
     def check_task(self) -> Self:
