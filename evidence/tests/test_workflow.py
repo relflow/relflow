@@ -69,10 +69,11 @@ def test_pre_07_event_base_uses_the_fixed_supported_anchor(history):
         releases.comparison(root, base, base)
 
 
-def test_pre_07_fallback_selects_the_real_anchor_for_its_own_commit():
+def test_a_pre_07_ancestor_falls_back_to_the_real_anchor():
     root = WORKFLOW.parents[2]
     candidate = releases.BASELINE
-    base = subprocess.check_output(["git", "rev-parse", f"{candidate}^1"], cwd=root, text=True).strip()
+    history = subprocess.check_output(["git", "rev-list", "--first-parent", candidate], cwd=root, text=True).split()
+    base = next(revision for revision in history if not releases.supported(releases.package_version(root, revision)))
     selection = releases.comparison(root, candidate, base)
     assert selection["event_base"] == base
     assert selection["baseline"] == candidate
