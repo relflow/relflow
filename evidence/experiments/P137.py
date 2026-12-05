@@ -26,7 +26,7 @@
 #   comparison: Score both arms and the mean forecast on the same held-out origins for each seed.
 #   limit: One marker of fixed size at a fixed position; the noise between it and the forecast is Gaussian.
 # evidence-cost:
-#   candidate: 240
+#   candidate: 520
 # ---
 #
 # ## Example

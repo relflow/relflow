@@ -28,7 +28,7 @@
 #   comparison: Score every method on the same held-out origins for each seed.
 #   limit: The promotion lift is constant and promotions are independent of the season.
 # evidence-cost:
-#   candidate: 120
+#   candidate: 250
 # ---
 #
 # ## Example
