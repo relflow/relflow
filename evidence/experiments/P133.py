@@ -1,7 +1,7 @@
 # %% [markdown]
 # ---
 # title: Which branch design forecasts the next rows of a seasonal series?
-# description: Forecast six future rows from identical origins with a convolutional step branch, an attention step branch, an indexed leaf branch, and two naive baselines.
+# description: Forecast six future rows from identical origins with a convolutional step branch, an attention step branch, an indexed leaf branch, an unmixed control and two naive baselines.
 # evidence-group: Time series
 # evidence-readout:
 # - {label: Conv steps, metric: [conv_error], format: error}
@@ -16,11 +16,12 @@
 #     - {label: Conv steps, path: [conv_error], format: number}
 #     - {label: Attention steps, path: [attention_error], format: number}
 #     - {label: Indexed leaves, path: [indexed_error], format: number}
+#     - {label: Unmixed rows, path: [unmixed_error], format: number}
 #     - {label: Seasonal naive, path: [seasonal_error], format: number}
 #     - {label: Last value, path: [last_error], format: number}
 #     definition: Mean absolute error over the six forecast rows of every held-out origin, divided by the training standard deviation of the series. The summary is the mean over seeds.
 #     direction: Lower error indicates a more accurate forecast.
-#   note: All five methods score the same origins, targets, horizon and metric.
+#   note: All six methods score the same origins, targets, horizon and metric.
 # evidence-plot:
 #   renderer: plot
 #   focus: How does the error of each method grow with the forecast step?
@@ -40,16 +41,19 @@
 #
 # ## Comparison
 #
-# Five methods forecast the same origins. A chronological branch with a dilated
+# Six methods forecast the same origins. A chronological branch with a dilated
 # convolution mixes one token per row. A second branch keeps one token per row
 # and mixes with step attention. A third is an ordinary branch with an index and
-# one token per leaf. The last value and the value one season earlier need no
-# training.
+# one token per leaf. A fourth keeps one token per row with `mixer=None`, so each
+# future row sees only itself: the control removes the history. The last value
+# and the value one season earlier need no training.
 #
 # ## Result
 #
-# The convolutional branch must beat the seasonal naive forecast, the stronger baseline on a seasonal series. Every learned arm must
-# return finite forecasts for exactly the hidden rows.
+# The convolutional branch must beat the seasonal naive forecast, the stronger baseline on a seasonal series, and
+# every learned arm with a history must beat the last value. Mixing rows must at least halve the error of the
+# unmixed control. Every learned arm must return finite forecasts for exactly the hidden rows. The attention branch
+# is compared with seasonal naive without a gate.
 #
 # ## Method
 #
@@ -93,6 +97,7 @@ class Arm(StrEnum):
     conv = "conv"
     attention = "attention"
     indexed = "indexed"
+    unmixed = "unmixed"
 
 
 class Series(rf.Branch):
@@ -111,6 +116,7 @@ def branch(arm: Arm) -> rf.Branch:
         Arm.conv: lambda: Series.chronological(length=LENGTH, task=task, mixer=rf.Conv(n_blocks=4)),
         Arm.attention: lambda: Series.chronological(length=LENGTH, task=task, mixer=rf.Transformer()),
         Arm.indexed: lambda: Indexed(length=LENGTH, overflow="tail", task=task),
+        Arm.unmixed: lambda: Series.chronological(length=LENGTH, task=task, mixer=None),
     }
     return designs[arm]()
 
@@ -215,6 +221,11 @@ def run(seed, steps, accelerator):
             t["shapes"] == [(t["origins"], HORIZON)] and t["finite"] for t in trials
         ),
         "The convolutional step branch beats the seasonal naive forecast": mean["conv"] < mean["seasonal"],
+        "Every learned arm with a history beats the last value": all(
+            mean[arm] < mean["last"] for arm in ("conv", "attention", "indexed")
+        ),
+        "Mixing rows at least halves the error of the unmixed control": max(mean["conv"], mean["attention"])
+        < 0.5 * mean["unmixed"],
     }
 
 
@@ -228,6 +239,7 @@ def plot(bundle, spec):
         "conv": "Conv steps",
         "attention": "Attention steps",
         "indexed": "Indexed leaves",
+        "unmixed": "Unmixed rows",
         "seasonal": "Seasonal naive",
         "last": "Last value",
     }

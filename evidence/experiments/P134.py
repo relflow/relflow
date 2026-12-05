@@ -50,9 +50,9 @@
 #
 # ## Result
 #
-# The best arm must classify above chance, and a pretrained arm must match the
-# scratch arm of the same fine-tuning budget. The other measurements are reported
-# without a gate, because the question is a comparison.
+# The best arm must classify above chance, and a pretrained arm must beat the
+# scratch arm of the same fine-tuning budget by at least ten points. The other
+# measurements are reported without a gate, because the question is a comparison.
 #
 # ## Method
 #
@@ -229,6 +229,10 @@ def run(seed, steps, accelerator):
             mean["contrast"], mean["reconstruct"]
         )
         >= mean["scratch"],
+        "A pretrained arm beats the scratch arm of the same fine-tuning budget by ten points": max(
+            mean["contrast"], mean["reconstruct"]
+        )
+        >= mean["scratch"] + 0.1,
     }
 
 
