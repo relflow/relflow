@@ -45,7 +45,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
 - The header logo and favicon use the selected soft-canopy mark owned by the
   checked-in site SVGs, including Black pine light ink and the matching
   Libertinus Serif Semibold wordmark. Prepared SVGs live in `src/assets/branding/`;
-  regeneration and source provenance are documented in `../assets/branding/site/README.md`.
+  regeneration and source provenance are documented in `../assets/branding/README.md`.
   Keep both theme variants, accessible home-link text, and mobile sizing intact.
 - Standalone lowercase `relflow` mentions in page prose use an inline serif
   wordmark. Keep authored text plain: `src/middleware.ts` applies the server-only
@@ -54,7 +54,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   `data-no-brand` opts an element and its descendants out. Preserve original
   text and attributes, heading anchors, selection, and copying. Style the shared
   `.rf-wordmark` in `src/styles/site.css`; the prepared, licensed font subset and
-  regeneration command are documented in `../assets/branding/site/README.md`. Do not add
+  regeneration command are documented in `../assets/branding/README.md`. Do not add
   browser text-replacement scripts or manually wrap each authored mention.
 - The palette lab explores accent variations of the current neutral theme.
   Keep surfaces, body text, and semantic string/number colors identical across

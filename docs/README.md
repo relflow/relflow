@@ -1,8 +1,8 @@
 # relflow documentation
 
 The website is built with Astro and Starlight in [`starlight/`](starlight/README.md).
-Pages, examples, components, search, and browser tests live there. Shared package
-branding and the licensed wordmark font remain in [`assets/`](assets/branding/README.md).
+Pages, examples, components, search, and browser tests live there. Branding sources
+and the licensed wordmark font remain in [`assets/`](assets/branding/README.md).
 Canonical learning experiments and recorded results live in
 [`evidence/`](../evidence/README.md).
 

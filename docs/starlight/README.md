@@ -94,7 +94,7 @@ is `src/pages/palettes.astro`, `src/palettes/`, and `src/data/palettes.ts`.
 Palette exploration is separate from the selected documentation theme.
 
 The header and favicon use the checked-in soft-canopy mark assets,
-with matching light/dark SVGs and the serif wordmark. See `../assets/branding/site/README.md`
+with matching light/dark SVGs and the serif wordmark. See `../assets/branding/README.md`
 for source provenance and regeneration. Normal builds use the prepared vectors.
 
 Prose mentions of `relflow` also use a small serif wordmark in the theme’s accent
