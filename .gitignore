@@ -18,7 +18,6 @@ test-results/
 .venv
 
 .DS_Store
-wandb/
 .vscode/
 .python-version
 
@@ -26,16 +25,12 @@ private/
 
 *.ckpt
 
-/specs
-
 # Static documentation and evidence output
 .pytest_cache/
 .ruff_cache/
 docs/assets/evidence-plots/
 evidence/runs/
 /_readthedocs/
-# Private local schema preview
-/sites/schema-declarations/
 
 # Native build output
 /native/target/

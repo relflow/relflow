@@ -48,7 +48,7 @@ the exact successful main CI attempt and helper/executor pins, then retains
 plots, reports, inputs, provenance, and checksums in `evidence-v<version>`.
 The title is **relflow <version> evidence**. New public downloads use
 `relflow-<version>-evidence*` names, including
-`relflow-0.5.0-evidence-plots.zip` and `relflow-0.5.0-evidence.json`.
+`relflow-0.7.0-evidence-plots.zip` and `relflow-0.7.0-evidence.json`.
 Already published assets retain their original names and bytes.
 
 Read the Docs branch and PR builds show the latest formal release's results;

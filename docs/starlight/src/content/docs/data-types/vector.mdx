@@ -107,26 +107,26 @@ These limits follow the input, output, and storage contracts.
   null coordinates raise errors. A NaN or infinite coordinate makes the whole
   vector `other`. Validate width and finiteness; use a branch for collections
   whose length varies.
-  [Vector input validation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/vector.py#L121-L145)
+  [Vector input validation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/vector.py#L124-L150)
 - **Expecting automatic coordinate normalization.** Vector uses supplied scales
   and averages coordinate errors; large errors in one coordinate can dominate
   the objective. Prepare suitable scales, or use named Number fields when each
   measurement needs its own normalization.
-  [Vector representation and objectives](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/vector.py#L42-L63)
+  [Vector representation and objectives](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/vector.py#L45-L66)
 - **Treating zero coordinates as proof of a real measurement.** The writer also
   fills content with zeros when the most likely state is not `valued`. Read
   the state probabilities alongside the coordinates.
-  [Non-valued output test](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_vector.py#L276-L308)
+  [Non-valued output test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_vector.py#L275-L275)
 - **Choosing Parquet for sparse vector results.** Fixed-size lists below null
   containers cannot round-trip through PyArrow Parquet, so the writer rejects
   those batches. Use Arrow IPC for that output.
-  [Sparse-output rejection test](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/inference/test_callback.py#L258-L274)
+  [Sparse-output rejection test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/inference/test_callback.py#L258-L274)
 
 ## Relevant evidence
 
 <LeafEvidence type="Vector" />
 
-The [Vector leaf type tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_vector.py)
+The [Vector leaf type tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_vector.py)
 cover dimensionality, reconstruction objectives, numeric validity, and Arrow
 output. These are API checks rather than measured application-quality results.
 

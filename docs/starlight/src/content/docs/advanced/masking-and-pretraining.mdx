@@ -280,8 +280,8 @@ For query-backed prediction, retain the selector and the queried source
 structure; place nulls in selected value positions when appropriate rather
 than assuming the entire field may disappear. Automatic omission of a source
 target is supported by unconditional reconstruction such as `predict=True`.
-The [selector validation tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_dynamic_masking.py#L191)
-and [branch selection tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_mask_policies.py#L208)
+The [selector validation tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_dynamic_masking.py#L187)
+and [branch selection tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_mask_policies.py#L182)
 cover these boundaries.
 
 ## Redact unavailable context before encoding
@@ -371,7 +371,7 @@ reconstruction address, multiplies it by the field's positive `weight`,
 and sums those weighted losses. A masking rate therefore changes which
 coordinates participate; `weight` changes the contribution of an objective.
 Different types, units, and reconstruction tasks need separate evaluation.
-The [loss aggregation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/runtime.py#L330)
+The [loss aggregation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/runtime.py#L380)
 defines that distinction.
 
 The optional `jacobian=True` constructor policy uses TorchJD UPGrad to
@@ -379,7 +379,7 @@ combine weighted reconstruction objectives. It requires `relflow[torchjd]`,
 dense objective gradients, and single-device or unsharded DDP training.
 Enable it before compilation; it is a session policy that must be selected
 again after loading a model. See the
-[policy validation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/jacobian.py#L29)
+[policy validation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/training/jacobian.py#L29)
 before integrating it with a custom training loop.
 
 ## Forecast and contrast rows
@@ -418,7 +418,7 @@ join leakage, or an answer duplicated in another input field.
 
 A reconstruction mask controls value visibility and objective selection;
 it does not introduce a causal attention policy or generate a sequence of
-future records. The [attention implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/attention.py#L69)
+future records. The [attention implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/nn/attention.py#L90)
 uses the retained context. Build an explicit prefix/cutoff task when the
 evaluation question requires past-only information.
 
@@ -426,5 +426,5 @@ Masking also leaves pristine training observation intact: the vocabulary
 and numeric statistics can still learn from the source values before the
 masked input projection. Use validation/test splits to freeze that state,
 rather than treating hidden training values as a held-out population.
-See the [pristine-observation tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_dynamic_masking.py#L90)
+See the [pristine-observation tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_dynamic_masking.py#L82)
 and [Online vocabulary](/advanced/online-vocabulary/) for that lifecycle.

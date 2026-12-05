@@ -125,8 +125,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   ERDs in one viewer using `ErdToggle` and the same `DataExplorer` presentation.
   Keep the Data / Model / Schema controls usable with the keyboard and without JavaScript.
   Source-only join keys stay on the data side; model ERDs show the declared
-  fields, types, branches, and targets. Preserve the Google Doc's page copy and use its
-  visual notes as implementation instructions.
+  fields, types, branches, and targets. Preserve the page's existing copy.
 - Core Concepts contains exactly Model trees, Context branches, Leaf types,
   Data flow, Targets and masking, and Runtime. Runtime owns the basic
   `fit`/`validate`/`test`/`predict` workflow and prediction outputs. Start its
@@ -165,7 +164,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Preserve native stage disclosures as the no-JavaScript fallback,
   stage deep links, case/mode navigation, exact code copying, and both paths
   without JavaScript. Keep fixture data out of client bundles.
-- The Model trees page follows the Google Doc’s tree definition, linked
+- The Model trees page keeps its short tree definition, linked
   Branches/Leaves bullets, and Model Presets section with its benchmark callout.
   Keep **Explore a use case** visible and reuse `FeaturelessExamples.astro` with
   `id="models"` for all six canonical cases. Its existing `ErdToggle`
@@ -174,12 +173,9 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   with contextual tooltips and exact copying. The schema slot uses the same native radio/CSS controls without JavaScript. Do not substitute the three-step `ModelExplainer`
   inspector or add another concept summary. The same comparison remains on the
   Featureless Modeling page, using its default `featureless` ID prefix.
-- Follow the current shared [Google Doc](https://docs.google.com/document/d/1q04H63KEJnykRBGzkKQo86DohyOmMO-4OThlyrFn4ig/edit)
-  page by page. Refresh it before starting the next page and keep content review
-  incremental. Preserve its intended content, emphasis, and page boundaries.
-  Treat layout notes and outline shorthand as authoring instructions. Apply
-  light copy edits and normal web formatting; do not replace the message with
-  new positioning or insist on verbatim wording unless the user requests it.
+- Keep content review incremental and preserve each page's content, emphasis,
+  and boundaries. Apply light copy edits and normal web formatting; do not
+  replace the message with new positioning unless the user requests it.
   Do not fill unwritten sections with new tutorials; the purchase quickstart was
   deliberately removed. Explain inputs,
   learning, and outputs before architecture details.
@@ -207,7 +203,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Delegate trigger events rather than binding handlers per token. Initialize
   diagrams near the viewport, pause hidden/offscreen resize work, and batch
   geometry reads separately from SVG writes.
-- Every individual leaf type page follows the shared Google Doc's Number page:
+- Every individual leaf type page follows the Number page's structure:
   a short introduction followed by `Input values`,
   `Standardization and processor pipelines`, `How is this leaf trained?`,
   `Leaf-specific parameters`, `Errors raised`, and `Relevant evidence`, in that

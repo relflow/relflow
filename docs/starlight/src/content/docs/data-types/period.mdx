@@ -130,12 +130,12 @@ This type has no type-specific request methods.
 - **Using recurring coordinates as elapsed time.** Dates weeks apart can have
   identical weekday and hour coordinates. Use Duration with an explicit cutoff,
   or an upstream Number, when age or recency matters.
-  [Selected-part representation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/dateparts.py#L252-L266)
+  [Selected-part representation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/period.py#L259-L259)
 - **Assuming offset-bearing strings preserve their local hour.** Such strings
   are parsed as UTC, while a typed Arrow timestamp with a zone supplies that
   zone's wall clock. Prepare a consistent intended zone for training and
   prediction before relying on local-hour patterns.
-  [Timezone input contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/dateparts.py#L203-L232)
+  [Timezone input contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/period.py#L210-L239)
 
 ## Relevant evidence
 

@@ -13,7 +13,6 @@ a training stream. Relflow can give it a vocabulary entry and grow the affected
 model storage during the same fit. Learning a useful representation still requires
 training examples. Serving a prediction does not perform that learning step.
 
-Class declarations, field state, and fit calls use that same 0.5.0 source.
 The [Category](/data-types/category/), [Set](/data-types/set/), and
 [Group](/data-types/group/) references describe their individual contracts.
 
@@ -40,8 +39,8 @@ backward pass. Treat it as a mutation, rather than a dry-run inspection.
 Torch's training/evaluation flag does not replace the encoding split.
 
 These phases are implemented separately by
-[observation and binding](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/category.py#L188)
-and [model-owned learning](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/category.py#L395).
+[observation and binding](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/category.py#L191)
+and [model-owned learning](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/category.py#L396).
 
 ## Continue fitting on a later cohort
 
@@ -129,7 +128,7 @@ different tuple does not edit the model. Counts describe accumulated training
 exposure, including repeated epochs and repeated training-mode encoding;
 they are not unique-customer counts or a confidence score. Input augmentation
 does not erase the original exposure. See the
-[snapshot and counter implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/category.py#L60).
+[snapshot and counter implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/category.py#L63).
 
 ## Admission leaves a neutral row until training starts
 
@@ -151,8 +150,8 @@ initialization, and statistics lifecycle supplied by relflow's registered
 components and callbacks.
 
 The exact row behavior is specified by the
-[admitted-row callback](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/shared/vocabulary.py#L572)
-and its [initialization tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_vocabulary_growth.py#L725).
+[admitted-row callback](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/shared/vocabulary.py#L572)
+and its [initialization tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_vocabulary_growth.py#L744).
 Growth tests compare existing logits with floating-point tolerance when
 matrix dimensions change; admission is not a promise of bit-for-bit equality
 for every returned probability.
@@ -172,8 +171,8 @@ An unfamiliar Category label contributes no label-specific content vector.
 Its valued state remains distinct from null. Set has an additional learned
 unavailable representation, so a set with unknown members can differ from
 an empty set. The
-[Category embedding](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/category.py#L293)
-and [Set pooling](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/set.py#L329)
+[Category embedding](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/category.py#L294)
+and [Set pooling](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/set.py#L334)
 own these different fallback behaviors.
 
 `p_unavailable` simulates unavailable known input content during training.
@@ -200,7 +199,7 @@ when you need the number of populated labels.
 There is no public `size` or `capacity` constructor option on these fields.
 Automatic growth removes a fixed allocation ceiling; memory consumption
 still grows with the state you retain. The
-[storage contract tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_vocabulary_storage.py#L62)
+[storage contract tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_vocabulary_storage.py#L62)
 cover spare allocation, schema/checkpoint preservation, and top-k limits.
 
 | Type | Identity state and output support |
@@ -227,8 +226,8 @@ addresses, not durable business identifiers.
 Keep encoded batches attached to the model and binding lifecycle that owns
 them. When extending the loader, preserve the full encoded batch and its
 bindings rather than copying leaf tensors into an unrelated model. The
-[binding implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/shared/vocabulary.py#L128)
-and [prefetch/rebinding tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_vocabulary_growth.py#L156)
+[binding implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/shared/vocabulary.py#L128)
+and [prefetch/rebinding tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_vocabulary_growth.py#L157)
 define that boundary.
 
 Live growth migrates the affected parameters, gradients, and supported
@@ -236,10 +235,10 @@ optimizer state together. Existing optimizer groups and scheduler objects
 remain in place within one fit. An application that replaces an embedding
 parameter directly can leave its optimizer pointing at the old tensor;
 use the framework's lifecycle instead. The
-[resize contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/shared/resize.py#L68)
+[resize contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/shared/resize.py#L68)
 supports Adam/AdamW moments and SGD momentum and rejects unsupported state
 entries before applying a change. The
-[distributed growth test](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_distributed_vocabulary_growth.py#L227)
+[distributed growth test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_distributed_vocabulary_growth.py#L227)
 exercises CPU DDP with prefetched workers and gradient accumulation; other
 parallel strategies need their own validation.
 
@@ -248,7 +247,7 @@ trained models can assign different row numbers to the same label. Loading
 only selected weight tensors or hand-copying a vocabulary dictionary loses
 that relationship. `model.save` / `rf.Model.load` preserve model state;
 resuming optimizer, scheduler, and Trainer progress uses a full Lightning
-checkpoint. The [growth and resume tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_vocabulary_growth.py#L484)
+checkpoint. The [growth and resume tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_vocabulary_growth.py#L485)
 exercise restoring training state before further admissions.
 
 ## Diagnose coverage, exposure, and retention separately

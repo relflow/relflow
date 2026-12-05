@@ -116,20 +116,20 @@ unique observations.
 ### Footguns
 
 - **Reporting known-label accuracy as accuracy on every answer.** Check target
-  vocabulary coverage and score all held-out rows. In recorded 0.4.2
-  [P056](/evidence/#P056), known-label accuracy was 100% while all-row accuracy
-  was 50%; unfamiliar target labels could not be returned.
+  vocabulary coverage and score all held-out rows. [P056](/evidence/#P056)
+  reports known-label and all-row accuracy separately; unfamiliar target labels
+  cannot be returned.
 - **Expecting a new identifier's spelling to supply its meaning.** Unknown
   categorical content shares a fallback, so retain useful context and evaluate
-  new-identity cohorts explicitly. Recorded 0.4.2 [P055](/evidence/#P055)
+  new-identity cohorts explicitly. [P055](/evidence/#P055)
   checks that renaming unfamiliar labels does not change predictions.
 - **Calling vocabulary admission “learning.”** After admitting labels,
   continue fitting with examples of new and existing labels, then check both
-  cohorts. Recorded 0.4.2 [P059](/evidence/#P059) separates admission from
-  the subsequent fitting that learned its new labels.
+  cohorts. [P059](/evidence/#P059) separates admission from
+  the subsequent fitting that learns its new labels.
 - **Forcing every new identity to a uniform prediction.** Other visible
   fields can still carry decisive information. Evaluate confidence with that
-  context intact: recorded 0.4.2 [P061](/evidence/#P061) distinguishes weak
+  context intact: [P061](/evidence/#P061) distinguishes weak
   and strong context for previously unseen input identities.
 
 ## Relevant evidence

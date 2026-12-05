@@ -60,7 +60,7 @@ clear; it is not an accuracy or throughput recommendation.
 omitted, relflow resolves available devices, selects DDP with unused-parameter
 detection for multiple devices or nodes, and chooses supported precision.
 Set the options explicitly when comparing runs or controlling resource use.
-The [hardware policy](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/training.py#L70)
+The [hardware policy](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/training/trainer.py#L70)
 is the reference for this revision.
 
 ## Count the right batch dimension
@@ -109,8 +109,8 @@ shares rank-zero discovery with the other ranks. Independent readers then open
 the selected files. Custom factories must provide the equivalent consistency:
 the same snapshot, logical row order, and schema on every rank.
 
-The [Arrow iteration path](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/datasets/arrow.py#L498)
-and [source manifest tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_sources.py#L36)
+The [Arrow iteration path](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/data/modules/arrow.py#L588)
+and [source manifest tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_sources.py#L36)
 make this ownership explicit.
 
 ## Preserve equal steps at the tail
@@ -123,7 +123,7 @@ rank. Some ranks can receive fewer rows or a zero-row batch. With
 Do not silently filter an assigned empty batch in a custom loader or callback.
 It can be the mechanism that keeps rank step counts aligned. Likewise, a rank
 must not independently stop its source early because its local queue appears
-empty. See the [distributed ownership and tail tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_arrow_datamodules.py#L267).
+empty. See the [distributed ownership and tail tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_arrow_datamodules.py#L267).
 
 ## Bound a stream without changing its meaning
 
@@ -140,7 +140,7 @@ exactly-once delivery protocol, or a deadline for blocked I/O.
 Keep `pin_memory=False` with workers. The built-in worker path packs tensor
 storage and compacts the Arrow source to the actual batch before shipping it;
 replacing it with arbitrary sliced tables can retain an entire source window
-in each serialized batch. The [shipping tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_arrow_datamodules.py#L773)
+in each serialized batch. The [shipping tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/data/test_arrow_datamodules.py#L852)
 cover that storage boundary.
 
 ## Preserve distributed vocabulary growth
@@ -168,8 +168,8 @@ For automatic resource growth, the current implementation requires:
 DDP-native mixed precision is a different mechanism from Lightning's Trainer
 precision setting. The example uses `32-true`; do not infer support for another
 strategy or plugin combination from the fact that it has several devices.
-The [binding guards](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/binding.py#L66)
-and [distributed growth tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_distributed_vocabulary_growth.py#L227)
+The [binding guards](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/binding.py#L66)
+and [distributed growth tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_distributed_vocabulary_growth.py#L227)
 define the supported path.
 
 ## Reproduce the consumer plan

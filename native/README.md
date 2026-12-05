@@ -91,4 +91,4 @@ They load the installed cache code without importing the model stack, require
 the Rust owner, and exercise both transports against both owner implementations.
 The required CI gate also tests wheel installation and source-distribution
 rebuilds, the minimum Rust version, and current stable Rust. Ordinary relflow
-cache and Text tests remain under the repository's `tests/tensorfields/`.
+cache and Text tests remain under the repository's `tests/leaves/`.

@@ -161,11 +161,11 @@ standard output; diagnostics stay on standard error. Check the process's exit
 status and the report's outcome. For a prediction job, retain the on-disk job
 records as well. `--debug` adds failure tracebacks to standard error.
 
-The [command implementations](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/cli/commands.py),
-[run-file contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/cli/config.py),
-and [job receipts](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/cli/jobs.py)
+The [command implementations](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/cli/commands.py),
+[run-file contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/cli/config.py),
+and [job receipts](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/cli/jobs.py)
 define these workflows. The
-[CLI tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/test_cli.py)
+[CLI tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/cli/test_cli.py)
 cover inspection boundaries, check phases, prediction parity, serving, and
 completion records. These examples are static documentation; the site build
 does not execute shell commands or models.

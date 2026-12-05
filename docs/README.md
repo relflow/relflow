@@ -108,21 +108,21 @@ Evidence version and source revision. When the live selection already matches,
 the workflow skips the rebuild.
 
 Other branch and PR builds show Evidence from the latest formal relflow release
-at version 0.5.0 or later. Measurements remain pending until a supported release
+at version 0.7.0 or later. Measurements remain pending until a supported release
 exists. Tag builds require their own version's frozen publication and exact
-source revision. Pre-0.5 publications remain available in their historical
+source revision. Earlier publications remain available in their historical
 releases.
 
 The Release workflow freezes verified assets once under `evidence-v<version>`,
-with a title such as **relflow 0.5.0 evidence**. Downloads use these names:
+with a title such as **relflow 0.7.0 evidence**. Downloads use these names:
 
-- `relflow-0.5.0-evidence.json`
-- `relflow-0.5.0-evidence-reports.tar.gz`
-- `relflow-0.5.0-evidence-inputs.tar.gz`
-- `relflow-0.5.0-evidence-plots.zip`, when captured plots are available
-- `relflow-0.5.0-evidence-provenance.json`
-- `relflow-0.5.0-evidence-measurements.md`
-- `relflow-0.5.0-evidence-checksums.txt`
+- `relflow-0.7.0-evidence.json`
+- `relflow-0.7.0-evidence-reports.tar.gz`
+- `relflow-0.7.0-evidence-inputs.tar.gz`
+- `relflow-0.7.0-evidence-plots.zip`, when captured plots are available
+- `relflow-0.7.0-evidence-provenance.json`
+- `relflow-0.7.0-evidence-measurements.md`
+- `relflow-0.7.0-evidence-checksums.txt`
 
 Earlier published assets retain their original names and bytes. Trusted
 selection and verification remain in `evidence/assets.py`,

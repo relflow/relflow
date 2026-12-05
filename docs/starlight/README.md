@@ -160,7 +160,7 @@ the repeated teaching patterns; their typed inputs own the relevant contracts.
 | Read nested predictions | `ValueTree` | A result row and the `predictions` flag; optional input context, heading, and display-only JSON Pointer notes. |
 | Show source code with contextual help | Markdown fences or Starlight `Code` | Unmodified source, language, and an optional contract annotation. |
 
-`DataTypePage` validates the six-section Markdown contract from the Google Doc's Number page:
+`DataTypePage` validates the six-section Markdown contract of every leaf type page:
 **Input values**, **Standardization and processor pipelines**, **How is this leaf
 trained?**, **Leaf-specific parameters**, **Errors raised**, and **Relevant
 evidence**, once each in that order. Predictions, request methods, footguns, and
@@ -228,7 +228,7 @@ not executions or measured results. All six remain readable without JavaScript.
 `src/lib/concepts/selection.ts` owns keyboard behavior, URL selection, saved preference,
 and native concept-link updates.
 
-`/concepts/models/` follows the Google Doc’s short tree definition,
+`/concepts/models/` keeps a short tree definition,
 Branches/Leaves bullets, and Model Presets section. **Explore a use case** stays
 visible and renders `<FeaturelessExamples id="models" />`, reusing the same
 Data / Model / Schema viewer as `/featureless/`, with all three views. This shows the canonical class schema through the shared `Code` renderer,
@@ -360,8 +360,8 @@ copies the unchanged complete row as JSON. Native disclosures work without
 JavaScript and all controls support the keyboard.
 
 `src/lib/values/tree.ts` owns the display projection; `ValueNode.astro` renders it
-recursively and `src/styles/values.css` owns prediction-specific styles. The thirteen
-leaf references, retained type-example fixtures, and six Core Concepts prediction
+recursively and `src/styles/values.css` owns prediction-specific styles. The leaf
+type references, retained type-example fixtures, and six Core Concepts prediction
 examples use this view. Results remain
 static illustrations with their existing values and notes; no model executes
 during rendering. Source inputs and training answers remain inspectable YAML.
@@ -453,10 +453,10 @@ known identities as context for downstream predictions. Ordinal writes native
 ordered labels or integer ranks. Duration can derive a numeric target from
 timestamp sources in the training record; use `answerNote` to explain that step.
 
-The leaf type inventory, schema declarations, and workflow APIs follow
-stage/0.5.0 revision `a1d0be3e373cf6c183e4926f1bfcbef845f2f883`.
-Keep this source scope explicit when validating examples or preparing publication;
-recorded Evidence and benchmark runs retain their own revisions.
+The leaf type inventory, schema declarations, and workflow APIs follow the
+checked-out source. Links into the source pin the commit they describe; re-pin
+them when the code they cite moves. Recorded Evidence and benchmark runs retain
+their own revisions.
 
 `ec.config.mjs` registers the plugin for both Markdown fences and the `Code`
 component, alongside the syntax themes and shared code formatting.

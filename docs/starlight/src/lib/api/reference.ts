@@ -122,5 +122,5 @@ export const apiEntries = apiSections.flatMap(({ entries }) => entries);
 export type ApiReference = (typeof apiEntries)[number];
 export const apiSources = {
   schema: `https://github.com/relflow/relflow/tree/${apiRevision}/src/relflow`,
-  fields: `https://github.com/relflow/relflow/tree/${apiRevision}/src/relflow/tensorfields`,
+  fields: `https://github.com/relflow/relflow/tree/${apiRevision}/src/relflow/leaves`,
 };
