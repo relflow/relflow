@@ -7,7 +7,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.structs.enums import AttentionMode, Overflow
+from relflow.structs.enums import Overflow
 from relflow.tensorfields.base import Loss, Observe, OutputSchema, Write
 from relflow.tensorfields.extensions.number import Objective
 from relflow.tensorfields.extensions.period import Part
@@ -63,13 +63,13 @@ def schema_api() -> None:
         task=(rf.reconstruct(rate=0.2, span=3, ignore=("selected",)), rf.reconstruct(query="holdout")),
         length=32,
         overflow="tail",
-        attention="gqa",
+        attention=True,
         reduction=rf.Attention(n_outputs=2),
         kind=rf.Category,
         selected=rf.Boolean(task=rf.reconstruct(query="selected")),
     )
-    assert_type(branch.attention, AttentionMode | None)
-    assert_type(branch.overflow, Overflow | None)
+    assert_type(branch.attention, bool)
+    assert_type(branch.overflow, Overflow)
     assert_type(branch.ablate, float)
     assert_type(branch.predict, bool)
     assert_type(rf.Number(ablate=0.1).ablate, float)
@@ -83,7 +83,11 @@ def schema_api() -> None:
     assert_type(candidate.jacobian, bool)
     rf.Model(d_model=32, n_heads=4, jacobian=True, label=rf.Boolean(predict=True))
     rf.Model(
-        d_model=32, n_heads=4, mixer=None, attention=None, items=rf.Branch(attention=None, mixer=None, value=rf.Number)
+        d_model=32,
+        n_heads=4,
+        mixer=None,
+        attention=False,
+        items=rf.Branch(attention=False, mixer=None, value=rf.Number),
     )
 
 

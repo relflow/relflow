@@ -47,8 +47,6 @@ from relflow.helpers.optimizers import adamw
 from relflow.inference.callback import Writer
 from relflow.inspection import check, inspect
 from relflow.structs.enums import (
-    AttentionInput,
-    AttentionMode,
     Component,
     Metric,
     Overflow,
@@ -156,8 +154,6 @@ __all__ = [
     "Branch",
     "BatchContext",
     "Boolean",
-    "AttentionMode",
-    "AttentionInput",
     "ArrowDataModule",
     "ArrowInput",
     "Category",

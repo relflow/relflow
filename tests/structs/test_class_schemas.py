@@ -182,7 +182,7 @@ def test_bare_branch_classes_match_empty_calls_and_preset_defaults(preset):
 
     assert bare.schema.model_dump() == called.schema.model_dump()
     assert bare.schema.branches["/transactions"].length is None
-    assert bare.schema.branches["/transactions"].overflow is None
+    assert bare.schema.branches["/transactions"].overflow is rf.Overflow.tail
     assert rf.presets.SMALL.defaults(Transaction) == rf.presets.SMALL.defaults(Transaction())
 
 

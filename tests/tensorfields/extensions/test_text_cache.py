@@ -23,7 +23,7 @@ def encoder(monkeypatch):
 
 def build(cache=True, **options):
     return rf.Model(
-        preset="small", attention=None, mixer=None, body=rf.Text(model=MODEL, max_length=4, cache=cache, **options)
+        preset="small", attention=False, mixer=None, body=rf.Text(model=MODEL, max_length=4, cache=cache, **options)
     )
 
 
@@ -191,7 +191,7 @@ def test_real_local_encoder_training_and_weight_invalidation(tmp_path, device):
     ).save_pretrained(assets)
     model = rf.Model(
         preset="small",
-        attention=None,
+        attention=False,
         mixer=None,
         dropout=0.0,
         body=rf.Text(model=str(assets), max_length=8, resident=1, embed=True),

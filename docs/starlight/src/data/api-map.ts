@@ -421,12 +421,6 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Reconstruction"
       },
       {
-        "name": "rf.AttentionMode"
-      },
-      {
-        "name": "rf.AttentionInput"
-      },
-      {
         "name": "rf.ReductionConfig"
       },
       {

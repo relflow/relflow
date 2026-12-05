@@ -15,7 +15,7 @@ def build() -> rf.Model:
         preset="small",
         d_model=8,
         batch_size=2,
-        attention=None,
+        attention=False,
         mixer=None,
         tags=rf.Set(p_unavailable=0.0),
     )

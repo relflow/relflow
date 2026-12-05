@@ -20,7 +20,7 @@ def model(*, predict=False, task=None, p_unavailable=0.0):
     return rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         tags=rf.Set(predict=predict, task=task, p_unavailable=p_unavailable),
     )
@@ -125,7 +125,7 @@ def test_nested_member_axis_survives_clone_device_transfer_and_coordinate_select
     module = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         events=rf.Branch(
             length=3,

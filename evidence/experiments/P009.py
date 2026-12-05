@@ -93,7 +93,7 @@
 # ### How it works
 #
 # The generator computes `(value - mean(value)) ** 2` before encoding. The
-# item branch uses `attention=None` and `rf.Mean()`; the root uses learned
+# item branch uses `attention=False` and `rf.Mean()`; the root uses learned
 # attention to predict the average of eight supplied squared deviations.
 #
 # Mean averages encoded tokens, so the decoder still has to learn their numerical
@@ -191,7 +191,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="head", mixer=None, attention=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", mixer=None, attention=False, reduction=rf.Mean())
     variance = rf.Number(predict=True, objective="mse")
 
 

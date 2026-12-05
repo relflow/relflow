@@ -95,7 +95,7 @@
 #
 # ### How it works
 #
-# The item branch uses `attention=None` and `rf.Mean()`. It averages encoded
+# The item branch uses `attention=False` and `rf.Mean()`. It averages encoded
 # Number tokens rather than directly averaging raw amounts, and adds a learned
 # direction scaled by the number of present items over the branch capacity. A
 # learned downstream path must still map that representation to the
@@ -226,7 +226,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
 
 

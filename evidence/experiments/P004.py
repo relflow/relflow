@@ -92,7 +92,7 @@
 # ### How it works
 #
 # Every item in a record repeats one random amount. The branch uses
-# `attention=None` and `rf.Mean()`. Its averaged content stays the same under
+# `attention=False` and `rf.Mean()`. Its averaged content stays the same under
 # repetition, while the current Mean also carries a structural count signal.
 # The root additionally receives visible `item_count`; this test does not ablate
 # either count route to establish which is necessary for the learned product.
@@ -209,7 +209,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     item_count = rf.Number
     total = rf.Number(predict=True, objective="mse")
 

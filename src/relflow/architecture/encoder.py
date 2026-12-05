@@ -262,21 +262,20 @@ class BranchEncoder(torch.nn.Module):
         # Schema binding attaches every branch to a node, including the schema root.
         self.destination: Address = cast(Node, branch.parent).address
 
-        attention = branch.attention
         self.causal = branch.causal
         self.encoder: TransformerMixer | ConvMixer
         match branch.mixer:
             case Conv(n_blocks=n_blocks):
                 # Branch validation resolves an unset depth from the branch capacity.
                 self.encoder = ConvMixer(width=schema.d_model, n_blocks=cast(int, n_blocks), causal=self.causal)
-            case Transformer(n_layers=n_layers, n_heads=n_heads, attention=mode):
+            case Transformer(n_layers=n_layers, n_heads=n_heads, kv_heads=kv_heads):
                 heads = n_heads or branch.n_heads
                 self.encoder = TransformerMixer(
                     [
                         RotaryTransformerEncoderLayer(
                             d_model=schema.d_model,
                             nhead=heads,
-                            n_kv_heads=mode.kv_heads(heads),
+                            n_kv_heads=kv_heads or heads,
                             dropout=dropout,
                             ffnx=branch.ffnx,
                         )
@@ -343,7 +342,7 @@ class BranchEncoder(torch.nn.Module):
                 )
             )
             self.coordinate_encoder = Cross(slots, schema.d_model, dropout)
-        elif attention is not None and coordinate_tokens > 1:
+        elif branch.attention and coordinate_tokens > 1:
             coordinate_heads = branch.n_heads
             while coordinate_heads > 0 and (
                 schema.d_model % coordinate_heads != 0 or schema.d_model // coordinate_heads < 2
@@ -356,7 +355,7 @@ class BranchEncoder(torch.nn.Module):
             self.coordinate_encoder = RotaryTransformerEncoderLayer(
                 d_model=schema.d_model,
                 nhead=coordinate_heads,
-                n_kv_heads=attention.kv_heads(coordinate_heads),
+                n_kv_heads=coordinate_heads,
                 dropout=dropout,
                 ffnx=branch.ffnx,
             )

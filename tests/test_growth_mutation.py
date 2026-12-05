@@ -28,7 +28,7 @@ def build(kind):
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         reduction=rf.Mean(),
         value=field,

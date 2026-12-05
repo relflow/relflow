@@ -76,7 +76,7 @@ def test_branch_defaults_to_unbounded_collections():
     branch = Branch(value=rf.Number)
 
     assert branch.length is None
-    assert branch.overflow is None
+    assert branch.overflow is Overflow.tail
     assert Branch.model_validate_json(branch.model_dump_json()).model_dump() == branch.model_dump()
 
 
@@ -87,16 +87,14 @@ def test_branch_limits_require_positive_integers(length):
 
 
 @pytest.mark.parametrize("overflow", ["head", "tail", "random", "error"])
-def test_unbounded_branches_cannot_select_overflow(overflow):
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        Branch(overflow=overflow, value=rf.Number)
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        Branch.model_validate({"name": "items", "overflow": overflow, "fields": []})
+def test_unbounded_branches_keep_an_overflow_they_do_not_apply(overflow):
+    assert Branch(overflow=overflow, value=rf.Number).overflow == overflow
 
 
-def test_bounded_branches_default_to_tail_with_an_explicit_null_policy():
+def test_branches_default_to_tail_and_reject_a_null_policy():
     assert Branch(length=3, value=rf.Number).overflow == Overflow.tail
-    assert Branch(length=3, overflow=None, value=rf.Number).overflow == Overflow.tail
+    with pytest.raises(ValueError, match="overflow"):
+        Branch(length=3, overflow=None, value=rf.Number)
 
 
 def test_schema_keeps_dynamic_shapes_and_normalizes_the_root_before_validation():
@@ -123,7 +121,7 @@ def test_schema_keeps_dynamic_shapes_and_normalizes_the_root_before_validation()
     assert schema.branch_outputs["/events"] is None
     restored = Schema.model_validate_json(schema.model_dump_json())
     assert restored.shapes == schema.shapes
-    assert restored.branches["/events"].overflow is None
+    assert restored.branches["/events"].overflow is Overflow.tail
 
 
 @pytest.mark.parametrize(
@@ -135,7 +133,7 @@ def test_raw_root_normalization_does_not_hide_invalid_configuration(options):
         Schema.model_validate({"d_model": 8, "fields": {**options, "fields": [{"name": "value", "type": "number"}]}})
 
 
-@pytest.mark.parametrize("options", [{"length": None, "overflow": None}, {"length": 2, "overflow": "tail"}])
+@pytest.mark.parametrize("options", [{"length": None}, {"length": 2, "overflow": "tail"}])
 def test_valid_raw_root_options_normalize_to_the_singleton(options):
     schema = Schema.model_validate(
         {"d_model": 8, "fields": {**options, "fields": [{"name": "value", "type": "number"}]}}
@@ -145,31 +143,22 @@ def test_valid_raw_root_options_normalize_to_the_singleton(options):
     assert schema.fields.overflow == Overflow.error
 
 
-def test_collection_bound_mutations_preserve_the_pair_and_roll_back_failures():
-    schema = Schema.from_tree(d_model=8, n_heads=2, events=Branch(length=3, value=rf.Number))
+def test_collection_bound_mutations_keep_overflow_and_roll_back_failures():
+    schema = Schema.from_tree(d_model=8, n_heads=2, events=Branch(length=3, overflow="head", value=rf.Number))
     selected = rf.where("address") == "/events"
-    before = schema.model_dump()
 
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        schema.update(selected, length=None)
-    assert schema.model_dump() == before
-
-    schema.update(selected, length=None, overflow=None)
-    assert schema.branches["/events"].length is None
-    assert schema.branches["/events"].overflow is None
-
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        schema.update(selected, overflow="tail")
-    assert schema.branches["/events"].length is None
-    assert schema.branches["/events"].overflow is None
+    schema.update(selected, length=None)
+    assert (schema.branches["/events"].length, schema.branches["/events"].overflow) == (None, Overflow.head)
 
     schema.update(selected, length=5)
-    assert schema.branches["/events"].length == 5
-    assert schema.branches["/events"].overflow == Overflow.tail
+    assert (schema.branches["/events"].length, schema.branches["/events"].overflow) == (5, Overflow.head)
 
     before = schema.model_dump()
+    with pytest.raises(ValueError, match="length"):
+        schema.update(selected, length=0)
+    assert schema.model_dump() == before
     with pytest.raises(ValueError, match="root must remain a singleton"):
-        schema.update(rf.where("address") == "/", length=None, overflow=None)
+        schema.update(rf.where("address") == "/", length=None)
     assert schema.model_dump() == before
 
 

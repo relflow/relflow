@@ -13,13 +13,13 @@ def model() -> rf.Model:
         d_model=8,
         mixer=None,
         n_heads=4,
-        attention=None,
+        attention=False,
         reduction=rf.Attention(n_layers=2),
         nested=rf.Branch(
             length=2,
             mixer=None,
             n_heads=4,
-            attention=None,
+            attention=False,
             reduction=rf.Attention(n_layers=2),
             value=rf.Number,
         ),
@@ -78,11 +78,11 @@ def test_saved_checkpoint_preserves_disabled_attention(tmp_path) -> None:
     saved = torch.load(pathname, weights_only=False, map_location="cpu")
     restored = rf.Model.load(pathname)
 
-    assert saved["schema"]["fields"]["attention"] is None
-    assert saved["schema"]["fields"]["fields"][0]["attention"] is None
+    assert saved["schema"]["fields"]["attention"] is False
+    assert saved["schema"]["fields"]["fields"][0]["attention"] is False
     assert restored.schema.model_dump(mode="python") == source.schema.model_dump(mode="python")
     for address, branch in restored.schema.branches.items():
-        assert branch.attention is None
+        assert branch.attention is False
         encoder = restored.nodes[address].encoder
         assert encoder.coordinate_encoder is None
         assert len(encoder.encoder) == 0

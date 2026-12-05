@@ -234,7 +234,6 @@ class PredictionModel(rf.Model):
     items = Item(
         length=CAPACITY,
         overflow="head",
-        attention="mha",
         mixer=rf.Transformer(n_layers=2),
         reduction=rf.Attention(n_layers=2),
     )

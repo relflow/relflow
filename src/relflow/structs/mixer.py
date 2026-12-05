@@ -7,7 +7,6 @@ from typing import Annotated, Literal, TypeAlias
 
 import pydantic
 
-from relflow.structs.enums import AttentionMode
 from relflow.structs.reduction import StrictPositiveInt
 
 __all__ = ["Conv", "MixerConfig", "Transformer", "merge"]
@@ -18,9 +17,8 @@ class Transformer(pydantic.BaseModel):
 
     ``n_heads`` sets the query heads of every layer and, left unset, takes the
     ``n_heads`` of the branch, as ``rf.Attention`` does for the reduction.
-    ``attention`` shares key and value heads across query heads: ``"mha"``
-    keeps one per query head, ``"gqa"`` one per pair and ``"mqa"`` a single
-    one. This is the standard mixer and the default of ``Branch(mixer=...)``.
+    ``kv_heads`` shares key and value heads across query heads and must divide
+    them; left unset, every query head keeps its own. This is the standard mixer and the default of ``Branch(mixer=...)``.
     """
 
     model_config = pydantic.ConfigDict(extra="forbid", frozen=True)
@@ -28,7 +26,7 @@ class Transformer(pydantic.BaseModel):
     type: Literal["transformer"] = "transformer"
     n_layers: StrictPositiveInt = 1
     n_heads: StrictPositiveInt | None = None
-    attention: AttentionMode = AttentionMode.mha
+    kv_heads: StrictPositiveInt | None = None
 
     @pydantic.field_validator("n_heads")
     @classmethod
@@ -69,8 +67,8 @@ MixerConfig: TypeAlias = Annotated[Transformer | Conv, pydantic.Field(discrimina
 def merge(explicit: MixerConfig | None, default: MixerConfig | None) -> MixerConfig | None:
     """Fill the options an explicit mixer leaves unset from a default mixer of the same kind.
 
-    A preset mixer of ``Transformer(n_layers=2)`` and an explicit ``Transformer(attention="gqa")`` give
-    ``Transformer(n_layers=2, attention="gqa")``. A mixer of another kind, or ``None``, replaces the default.
+    A preset mixer of ``Transformer(n_layers=2)`` and an explicit ``Transformer(kv_heads=2)`` give
+    ``Transformer(n_layers=2, kv_heads=2)``. A mixer of another kind, or ``None``, replaces the default.
     """
     if explicit is None or default is None or type(explicit) is not type(default):
         return explicit

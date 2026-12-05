@@ -17,18 +17,16 @@ def test_plain_branch_builds_todays_transformer_stack():
 
 
 def test_attention_none_disables_only_the_attention_between_fields():
-    schema = rf.Schema.from_tree(d_model=16, n_heads=4, attention=None, a=rf.Number, b=rf.Number)
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, attention=False, a=rf.Number, b=rf.Number)
     encoder = BranchEncoder(schema=schema, address="/")
     assert len(encoder.encoder) == 1 and encoder.coordinate_encoder is None
 
 
 def test_field_attention_and_the_transformer_mixer_share_heads_independently():
-    schema = rf.Schema.from_tree(
-        d_model=16, n_heads=4, attention="mqa", mixer=rf.Transformer(attention="gqa"), a=rf.Number, b=rf.Number
-    )
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=2), a=rf.Number, b=rf.Number)
     encoder = BranchEncoder(schema=schema, address="/")
     coordinate = encoder.coordinate_encoder
-    assert isinstance(coordinate, RotaryTransformerEncoderLayer) and coordinate.attention.n_kv_heads == 1
+    assert isinstance(coordinate, RotaryTransformerEncoderLayer) and coordinate.attention.n_kv_heads == 4
     assert encoder.encoder[0].attention.n_kv_heads == 2
 
 
@@ -112,7 +110,7 @@ def test_causal_stack_matches_between_fast_padded_and_packed_layouts():
 
 def test_transformer_heads_default_to_the_branch_and_override_only_the_mixer():
     schema = rf.Schema.from_tree(
-        d_model=16, n_heads=4, mixer=rf.Transformer(n_heads=8, attention="gqa"), a=rf.Number, b=rf.Number
+        d_model=16, n_heads=4, mixer=rf.Transformer(n_heads=8, kv_heads=4), a=rf.Number, b=rf.Number
     )
     encoder = BranchEncoder(schema=schema, address="/")
     coordinate = encoder.coordinate_encoder

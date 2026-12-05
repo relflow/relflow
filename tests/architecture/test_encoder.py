@@ -13,7 +13,7 @@ from relflow.structs.packages import Parcel
 
 
 def configuration(
-    *, attention: str | None = "mha", mixer: rf.Transformer | None = rf.Transformer(), pooling: str = "query"
+    *, attention: bool = True, mixer: rf.Transformer | None = rf.Transformer(), pooling: str = "query"
 ) -> rf.Schema:
     return rf.Schema.from_tree(
         d_model=16,
@@ -26,7 +26,7 @@ def configuration(
 
 
 def test_branch_encoder_uses_gqa_kv_head_count():
-    schema = configuration(mixer=rf.Transformer(attention="gqa"))
+    schema = configuration(mixer=rf.Transformer(kv_heads=2))
     encoder = BranchEncoder(schema=schema, address="/")
 
     assert len(encoder.encoder) == 1
@@ -34,7 +34,7 @@ def test_branch_encoder_uses_gqa_kv_head_count():
 
 
 def test_branch_encoder_uses_mqa_kv_head_count():
-    schema = configuration(mixer=rf.Transformer(attention="mqa"))
+    schema = configuration(mixer=rf.Transformer(kv_heads=1))
     encoder = BranchEncoder(schema=schema, address="/")
 
     assert len(encoder.encoder) == 1
@@ -42,7 +42,7 @@ def test_branch_encoder_uses_mqa_kv_head_count():
 
 
 def test_branch_encoder_none_skips_transformer_layers():
-    schema = configuration(attention=None, mixer=None)
+    schema = configuration(attention=False, mixer=None)
     encoder = BranchEncoder(schema=schema, address="/")
 
     assert len(encoder.encoder) == 0
@@ -51,7 +51,7 @@ def test_branch_encoder_none_skips_transformer_layers():
 
 def test_branch_encoder_skips_coordinate_head_resolution_when_attention_is_disabled():
     schema = rf.Schema.from_tree(
-        first=rf.Number, second=rf.Number, d_model=1, mixer=None, n_heads=2, attention=None, reduction=rf.Mean()
+        first=rf.Number, second=rf.Number, d_model=1, mixer=None, n_heads=2, attention=False, reduction=rf.Mean()
     )
 
     encoder = BranchEncoder(schema=schema, address="/")
@@ -59,21 +59,16 @@ def test_branch_encoder_skips_coordinate_head_resolution_when_attention_is_disab
     assert encoder.coordinate_encoder is None
 
 
-def test_coordinate_encoder_uses_configured_attention_mode():
-    for attention, expected_kv_heads in (("gqa", 2), ("mqa", 1)):
-        schema = rf.Schema.from_tree(
-            first=rf.Number,
-            second=rf.Number,
-            d_model=16,
-            n_heads=4,
-            attention=attention,
-            reduction=None,
-        )
+def test_coordinate_attention_keeps_a_key_value_head_per_query_head():
+    schema = rf.Schema.from_tree(
+        first=rf.Number, second=rf.Number, d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=1), reduction=None
+    )
 
-        encoder = BranchEncoder(schema=schema, address="/")
+    encoder = BranchEncoder(schema=schema, address="/")
 
-        assert encoder.coordinate_encoder is not None
-        assert encoder.coordinate_encoder.attention.n_kv_heads == expected_kv_heads
+    assert encoder.coordinate_encoder is not None
+    assert encoder.coordinate_encoder.attention.n_kv_heads == 4
+    assert encoder.encoder[0].attention.n_kv_heads == 1
 
 
 def test_decoder_mean_pooling_repeats_heritage_mean_for_each_target_slot():
@@ -174,11 +169,11 @@ def test_branch_encoder_routes_multiple_attention_outputs_to_its_parent():
 
 def test_branch_encoder_none_reduction_routes_every_encoded_token_and_presence():
     schema = rf.Schema.from_tree(
-        items=rf.Branch(first=rf.Number, second=rf.Number, length=2, attention=None, mixer=None, reduction=None),
+        items=rf.Branch(first=rf.Number, second=rf.Number, length=2, attention=False, mixer=None, reduction=None),
         d_model=4,
         mixer=None,
         n_heads=2,
-        attention=None,
+        attention=False,
     )
     encoder = BranchEncoder(schema=schema, address="/items")
     first = Parcel(
@@ -210,12 +205,12 @@ def test_branch_encoder_none_reduction_routes_every_encoded_token_and_presence()
 
 def test_branch_encoder_orders_nested_and_leaf_parcels_by_schema() -> None:
     schema = rf.Schema.from_tree(
-        nested=rf.Branch(length=2, attention=None, mixer=None, reduction=None, value=rf.Number),
+        nested=rf.Branch(length=2, attention=False, mixer=None, reduction=None, value=rf.Number),
         direct=rf.Number,
         d_model=4,
         mixer=None,
         n_heads=2,
-        attention=None,
+        attention=False,
         reduction=None,
     )
     encoder = BranchEncoder(schema=schema, address="/")
@@ -288,11 +283,11 @@ def test_branch_encoder_contextualizes_only_jointly_aligned_field_coordinates():
 
 def test_branch_encoder_mean_reduction_uses_one_output_and_ignores_padding():
     schema = rf.Schema.from_tree(
-        items=rf.Branch(value=rf.Number, length=3, attention=None, mixer=None, reduction=rf.Mean()),
+        items=rf.Branch(value=rf.Number, length=3, attention=False, mixer=None, reduction=rf.Mean()),
         d_model=4,
         mixer=None,
         n_heads=2,
-        attention=None,
+        attention=False,
     )
     encoder = BranchEncoder(schema=schema, address="/items")
     parcel = Parcel(
@@ -312,7 +307,7 @@ def test_branch_encoder_mean_reduction_uses_one_output_and_ignores_padding():
 
 def test_attention_reduction_can_disable_only_its_rotary_position() -> None:
     schema = rf.Schema.from_tree(
-        items=rf.Branch(length=3, attention=None, mixer=None, reduction=rf.Attention(position=False), value=rf.Number),
+        items=rf.Branch(length=3, attention=False, mixer=None, reduction=rf.Attention(position=False), value=rf.Number),
         d_model=8,
         n_heads=2,
     )
@@ -521,7 +516,7 @@ def test_admit_orders_parcels_by_field_order_and_rejects_strangers():
 
 
 def test_mix_without_sequence_layers_returns_its_inputs():
-    encoder = BranchEncoder(schema=configuration(attention=None, mixer=None), address="/")
+    encoder = BranchEncoder(schema=configuration(attention=False, mixer=None), address="/")
     inputs = torch.randn(2, 3, 16, generator=torch.Generator().manual_seed(0))
     present = torch.tensor([[True, True, False], [True, True, True]])
     torch.testing.assert_close(encoder.mix(inputs, present=present, positions=None), inputs)

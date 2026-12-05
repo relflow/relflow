@@ -358,8 +358,8 @@ class Leaf(Field):
         return tuple(out)
 
     @functools.cached_property
-    def overflows(self) -> tuple[Overflow | None, ...]:
-        out: list[Overflow | None] = []
+    def overflows(self) -> tuple[Overflow, ...]:
+        out: list[Overflow] = []
 
         for node in self.path:
             if node.type == "branch":

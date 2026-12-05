@@ -71,7 +71,7 @@ def test_placement_rejects_a_leaf_and_the_model_root():
         rf.Model(preset="small", task=task, y=rf.Number)
 
 
-@pytest.mark.parametrize("options", [{"overflow": "head"}, {"overflow": "error"}, {"length": None, "overflow": None}])
+@pytest.mark.parametrize("options", [{"overflow": "head"}, {"overflow": "error"}, {"length": None}])
 def test_branch_needs_a_finite_length_and_recent_rows(options):
     with pytest.raises(ValueError, match="most recent rows.*finite length"):
         model(task=rf.forecast(horizon=2, targets="y"), **options)

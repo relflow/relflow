@@ -1,4 +1,4 @@
-from relflow.structs.enums import AttentionMode, Strata
+from relflow.structs.enums import Strata
 
 
 def test_strata_normalizes_strings():
@@ -12,9 +12,3 @@ def test_strata_expands_scalar_and_mapping_values():
     expanded = Strata.expand({"TRAIN": 1}, default=0)
     assert expanded[Strata.train] == 1
     assert expanded[Strata.validate] == 0
-
-
-def test_attention_mode_kv_heads():
-    assert AttentionMode.mha.kv_heads(8) == 8
-    assert AttentionMode.gqa.kv_heads(8) == 4
-    assert AttentionMode.mqa.kv_heads(8) == 1

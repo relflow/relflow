@@ -26,7 +26,7 @@ def build(kind, *, train_signal=False):
     return rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         reduction=rf.Mean(),
         batch_size=2,

@@ -107,7 +107,7 @@
 #
 # ### How it works
 #
-# The item branch uses `attention=None` and `rf.Mean()`. Every item in a
+# The item branch uses `attention=False` and `rf.Mean()`. Every item in a
 # record repeats the same randomly drawn contribution, so averaging its
 # identical encoded tokens gives the same content for one repetition or six.
 # Mean adds a learned direction scaled by the number of present items over the
@@ -210,7 +210,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     mean_contribution = rf.Number(predict=True, objective="mse")
     weighted_sum = rf.Number(predict=True, objective="mse")
 

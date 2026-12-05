@@ -48,12 +48,12 @@ def test_nested_target_roles_follow_reconstruction_owner(field_type, values, opt
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         **(policy if owner == "root" else {}),
         events=rf.Branch(
             length=3,
-            attention=None,
+            attention=False,
             mixer=None,
             **(policy if owner == "branch" else {}),
             value=field_type(**(policy if owner == "leaf" else {}), **options),
@@ -83,7 +83,7 @@ def test_target_omission_preserves_prefetched_vocabulary_bindings(field_type, ob
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         embed=True,
         value=field_type(
@@ -138,10 +138,10 @@ def test_input_only_targets_remain_empty_after_checkpoint_reload(tmp_path, field
     model = rf.Model(
         preset="small",
         d_model=8,
-        attention=None,
+        attention=False,
         mixer=None,
         embed=True,
-        events=rf.Branch(length=3, attention=None, mixer=None, value=field_type(**options)),
+        events=rf.Branch(length=3, attention=False, mixer=None, value=field_type(**options)),
     )
     source = nested(values)
     model.encode(source, strata=Strata.train)

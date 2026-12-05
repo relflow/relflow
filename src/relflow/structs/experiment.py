@@ -12,7 +12,7 @@ import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Overflow, Strata
+from relflow.structs.enums import Component, Overflow, Strata
 from relflow.structs.mixer import MixerConfig, Transformer, merge
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
@@ -24,7 +24,7 @@ from relflow.structs.selectors import (
     predicate,
     where,
 )
-from relflow.structs.structure import Branch, RequestTypes
+from relflow.structs.structure import OMITTED, Branch, RequestTypes
 from relflow.structs.tasks import SUPERVISED, BoundTask, Selection, TaskInput, selection, validate
 from relflow.structs.tree import Address, HideInput, Leaf, Node, Rate, check_policy_options
 from relflow.structs.twigs import Twig
@@ -184,7 +184,7 @@ class Schema(Node):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = AttentionMode.mha,
+        attention: bool = cast(bool, OMITTED),
         cross: bool = False,
         mixer: MixerConfig | None = Transformer(),
         reduction: ReductionConfig | None = Attention(),
@@ -200,21 +200,25 @@ class Schema(Node):
             d_model=d_model,
             fields=fields,
             children=field_kwargs,
-            options=dict(
-                query=query,
-                description=description,
-                embed=embed,
-                attention=attention,
-                cross=cross,
-                mixer=mixer,
-                n_heads=n_heads,
-                ffnx=ffnx,
-                reduction=reduction,
-                dropout=dropout,
-                hide=hide,
-                ignore=ignore,
-                task=task,
-            ),
+            options={
+                name: value
+                for name, value in dict(
+                    query=query,
+                    description=description,
+                    embed=embed,
+                    attention=attention,
+                    cross=cross,
+                    mixer=mixer,
+                    n_heads=n_heads,
+                    ffnx=ffnx,
+                    reduction=reduction,
+                    dropout=dropout,
+                    hide=hide,
+                    ignore=ignore,
+                    task=task,
+                ).items()
+                if value is not OMITTED
+            },
         )
 
     def model_post_init(self, __context):
@@ -403,7 +407,7 @@ class Schema(Node):
             widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 
-    def overflows(self, address: Address) -> tuple[Overflow | None, ...]:
+    def overflows(self, address: Address) -> tuple[Overflow, ...]:
         return (Overflow.error, *self.requests[Address(str(address))].overflows)
 
     def forward_for(self, strata: Strata | str) -> list[Address]:
@@ -453,13 +457,19 @@ class Schema(Node):
             branch.post_bind_validate()
             mixer_heads = branch.mixer.n_heads if isinstance(branch.mixer, Transformer) else None
             inherited = isinstance(branch.mixer, Transformer) and mixer_heads is None
-            if (branch.attention is not None or inherited) and (
+            if (branch.attention or inherited) and (
                 self.d_model % branch.n_heads != 0 or self.d_model // branch.n_heads < 2
             ):
                 raise ValueError(
                     f"branch '{branch.address}' encoder: d_model must be divisible by nhead "
                     f"with at least two dimensions per head; got d_model={self.d_model}, "
                     f"n_heads={branch.n_heads}; override d_model or this branch's n_heads"
+                )
+            kv_heads = branch.mixer.kv_heads if isinstance(branch.mixer, Transformer) else None
+            if kv_heads is not None and (mixer_heads or branch.n_heads) % kv_heads:
+                raise ValueError(
+                    f"branch '{branch.address}' Transformer kv_heads={kv_heads} must divide its "
+                    f"n_heads={mixer_heads or branch.n_heads}; choose a divisor or leave kv_heads unset"
                 )
             if mixer_heads is not None and (self.d_model % mixer_heads != 0 or self.d_model // mixer_heads < 2):
                 raise ValueError(
@@ -615,8 +625,6 @@ class Schema(Node):
                     payload.update(applicable_values)
                     validated = type(node).model_validate(payload)
                     applicable_values = {name: getattr(validated, name) for name in applicable_values}
-                    if isinstance(node, Branch) and "length" in applicable_values:
-                        applicable_values["overflow"] = cast(Branch, validated).overflow
 
                 for name, value in applicable_values.items():
                     snapshots.append(
@@ -795,7 +803,7 @@ class Schema(Node):
                 name in getattr(node, "model_fields_set", set()),
             )
             for node in nodes
-            for name in ([*values, "overflow"] if isinstance(node, Branch) and "length" in values else values)
+            for name in values
             if has_model_attribute(node, name)
         ]
 

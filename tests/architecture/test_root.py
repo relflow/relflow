@@ -96,7 +96,7 @@ def prediction_schema() -> Schema:
         mixer=None,
         n_heads=4,
         embed=True,
-        attention=None,
+        attention=False,
         color=rf.Category(p_unavailable=0.0),
         label=rf.Category(predict=True, p_unavailable=0.0, topk=[2]),
     )
@@ -545,7 +545,7 @@ def test_inactive_leaf_nodes_are_ignored_by_encoding_and_forward() -> None:
         mixer=None,
         n_heads=4,
         embed=True,
-        attention=None,
+        attention=False,
         color=rf.Category,
         ignored=rf.Category(active=False, embed=True, predict=True),
         batch_size=2,

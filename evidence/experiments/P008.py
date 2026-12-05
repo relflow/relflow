@@ -94,7 +94,7 @@
 #
 # The generator supplies `(x - mean(x)) * (y - mean(y))` for every item.
 # The model sees these eight centered products, not raw `x` and `y` values. The
-# item branch has `attention=None` and `rf.Mean()`, followed by learned root
+# item branch has `attention=False` and `rf.Mean()`, followed by learned root
 # attention and a covariance decoder.
 #
 # This tests whether an encoded average can be decoded into the population
@@ -217,7 +217,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="head", mixer=None, attention=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", mixer=None, attention=False, reduction=rf.Mean())
     covariance = rf.Number(predict=True, objective="mse")
 
 

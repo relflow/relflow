@@ -172,15 +172,15 @@ class Transaction(rf.Branch):
 
 
 class Session(rf.Branch):
-    transactions = Transaction(length=None, overflow=None, reduction=rf.Attention())
+    transactions = Transaction(length=None, reduction=rf.Attention())
 
 
 class Day(rf.Branch):
-    sessions = Session(length=None, overflow=None, reduction=rf.Attention())
+    sessions = Session(length=None, reduction=rf.Attention())
 
 
 class Model(rf.Model):
-    days = Day(length=None, overflow=None, reduction=rf.Attention())
+    days = Day(length=None, reduction=rf.Attention())
     answer = rf.Number(predict=True, objective="mse")
 
 

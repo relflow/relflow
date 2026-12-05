@@ -10,8 +10,6 @@ import pydantic
 
 from relflow.structs import declaration
 from relflow.structs.enums import (
-    AttentionInput,
-    AttentionMode,
     Overflow,
     OverflowInput,
 )
@@ -36,25 +34,6 @@ def where(branch: Branch) -> str:
     return f" '{label}'" if label else ""
 
 
-def bounds(branch: Branch) -> None:
-    """Keep a collection cap and its overflow policy as one configuration."""
-
-    if branch.length is not None and (
-        not isinstance(branch.length, int) or isinstance(branch.length, bool) or branch.length < 1
-    ):
-        raise ValueError(
-            f"branch '{branch.address or branch.name}' length must be a positive integer or None, got {branch.length!r}"
-        )
-    if branch.length is None:
-        if branch.overflow is not None:
-            raise ValueError(
-                f"unbounded branch{where(branch)} cannot configure overflow={branch.overflow!r}; "
-                "set a finite length or remove the overflow policy"
-            )
-    elif branch.overflow is None:
-        branch.overflow = Overflow.tail
-
-
 class BranchMeta(declaration.Declarations, type(Node)):
     """Collect branch children before Pydantic processes configuration fields."""
 
@@ -65,8 +44,10 @@ class Branch(Field, metaclass=BranchMeta):
     Parent keywords supply child names, such as ``amount=rf.Number``. Use a
     ``fields`` mapping for names that collide with configuration options.
     ``length=None`` retains every collection slot and resolves its width per
-    batch. A positive integer caps the collection and enables ``overflow`` to
-    choose which excess slots to retain. ``overflow="random"`` draws a full,
+    batch. A positive integer caps the collection, and ``overflow`` chooses
+    which excess slots to retain: the latest by default (``"tail"``), the first
+    (``"head"``), or none (``"error"``); an unbounded branch ignores it.
+    ``overflow="random"`` draws a full,
     contiguous window during training and keeps the tail during validation,
     testing, and prediction. Crops replay from the data seed, epoch, batch
     ordinal, branch address, and parent position within the batch; changing
@@ -88,10 +69,10 @@ class Branch(Field, metaclass=BranchMeta):
     only. Use ``Branch.chronological(...)`` for ordered rows. Children named
     ``fieldwise``, ``mixer`` or ``causal`` go in ``fields``.
 
-    ``attention`` sets the attention between the fields of one row, and
-    ``attention=None`` disables it; the sequence mixer and the reduction keep
-    their own settings. ``cross=True`` mixes this branch's fields with a rank-eight
-    multiplicative cross. ``ffnx`` multiplies this node's feed-forward hidden width
+    ``attention`` turns on the attention between the fields of one row; the
+    sequence mixer and the reduction keep their own settings. ``cross=True``
+    mixes those fields with a rank-eight multiplicative cross instead, so it
+    implies ``attention=False``. ``ffnx`` multiplies this node's feed-forward hidden width
     and defaults to 8 independently of its parent.
     ``hide`` hides selected rows across descendants, except direct children named by ``ignore``.
     ``ablate`` samples an entire child collection per parent during training.
@@ -106,10 +87,10 @@ class Branch(Field, metaclass=BranchMeta):
 
     type: Annotated[Literal["branch"], pydantic.Field(default="branch")] = "branch"
     query: str | None = None
-    attention: AttentionMode | None = AttentionMode.mha
+    attention: pydantic.StrictBool = True
     cross: pydantic.StrictBool = False
     length: Annotated[pydantic.StrictInt | None, pydantic.Field(gt=0)] = None
-    overflow: Overflow | None = None
+    overflow: Overflow = Overflow.tail
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
     fieldwise: pydantic.StrictBool = True
     mixer: MixerConfig | None = pydantic.Field(default_factory=Transformer)
@@ -128,8 +109,8 @@ class Branch(Field, metaclass=BranchMeta):
         description: str | None = None,
         embed: bool = False,
         length: int | None = None,
-        overflow: OverflowInput | None = None,
-        attention: AttentionInput = cast(AttentionInput, OMITTED),
+        overflow: OverflowInput = cast(OverflowInput, OMITTED),
+        attention: bool = cast(bool, OMITTED),
         cross: bool = cast(bool, OMITTED),
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
@@ -235,22 +216,19 @@ class Branch(Field, metaclass=BranchMeta):
         return fields
 
     @pydantic.model_validator(mode="after")
-    def check_overflow(self) -> Self:
-        bounds(self)
-        return self
-
-    @pydantic.model_validator(mode="after")
     def check_implied(self) -> Self:
         """Fill the options that other options imply when they are left unset.
 
         A Conv mixer, causal rows and a contrast task each need one token per row, so they imply
-        ``fieldwise=False``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
+        ``fieldwise=False``. A cross replaces the attention between fields, so it implies ``attention=False``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
         contrast without ``width`` takes the widest two crops that fit in it.
 
         Returns:
             The branch.
         """
         contrast = self.contrast
+        if self.cross and "attention" not in self.model_fields_set:
+            self.attention = False
         if "fieldwise" not in self.model_fields_set and (
             isinstance(self.mixer, Conv) or self.causal or contrast is not None
         ):
@@ -263,6 +241,24 @@ class Branch(Field, metaclass=BranchMeta):
                 self.task = tuple(resolved if task is contrast else task for task in self.task)
             else:
                 self.task = resolved
+        return self
+
+    @pydantic.model_validator(mode="after")
+    def check_cross(self) -> Self:
+        """Reject a cross together with the attention between fields, which it replaces.
+
+        Returns:
+            The branch.
+
+        Raises:
+            ValueError: If ``cross`` and ``attention`` are both set.
+        """
+        if self.cross and self.attention:
+            message = (
+                f"branch{where(self)} sets cross=True and attention=True, but the cross replaces the attention "
+                "between fields; drop attention=True or set cross=False"
+            )
+            raise ValueError(message)
         return self
 
     @pydantic.model_validator(mode="after")
@@ -374,7 +370,6 @@ class Branch(Field, metaclass=BranchMeta):
             )
 
     def post_bind_validate(self) -> None:
-        bounds(self)
         self.validate_exemptions()
         for task in self.declared_tasks:
             task.validate_placement(site="root" if self.address == "/" else "branch", address=self.address)

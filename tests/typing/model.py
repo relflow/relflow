@@ -40,7 +40,7 @@ def model_api(table: pa.Table, batch: TensorDict, loss: torch.Tensor) -> None:
     assert_type(Classifier(preset="small", amount=rf.Number, label=rf.Category(predict=True)), Classifier)
     assert_type(Classifier(preset="small", amount=rf.Number, n_heads=2), Classifier)
     assert_type(Classifier(preset="medium", amount=rf.Number, reduction=None), Classifier)
-    assert_type(Classifier(preset="medium", amount=rf.Number, attention=None, mixer=None), Classifier)
+    assert_type(Classifier(preset="medium", amount=rf.Number, attention=False, mixer=None), Classifier)
     assert_type(Classifier(preset="medium", amount=rf.Number, dropout=None, optimizer=rf.adamw(1e-3)), Classifier)
     assert_type(rf.Model(preset="medium", fields={"size": rf.Number}, scheduler=schedule), rf.Model)
     assert_type(Classifier(preset="application-preset", amount=rf.Number, mixer=rf.Transformer(n_layers=2)), Classifier)
@@ -112,9 +112,7 @@ def schedulers(schema: rf.Schema, optimizer: torch.optim.Optimizer) -> None:
     )
 
 
-def wrapper(
-    field: rf.TreeFieldInput, hide: rf.HideInput, attention: rf.AttentionInput, task: rf.Task | None
-) -> rf.Model:
+def wrapper(field: rf.TreeFieldInput, hide: rf.HideInput, attention: bool, task: rf.Task | None) -> rf.Model:
     return rf.Model(d_model=32, n_heads=4, field=field, hide=hide, attention=attention, task=task)
 
 

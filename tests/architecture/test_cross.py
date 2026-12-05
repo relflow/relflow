@@ -85,7 +85,7 @@ def test_cross_mixes_fixed_field_and_child_slots_per_record_and_masks_gradients(
         n_heads=2,
         items=rf.Branch(
             cross=True,
-            attention=None,
+            attention=False,
             mixer=None,
             n_heads=2,
             length=3,

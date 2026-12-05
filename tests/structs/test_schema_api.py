@@ -134,7 +134,7 @@ def test_model_constructor_accepts_root_branch_options():
         n_heads=4,
         description="event records",
         embed=True,
-        attention=None,
+        attention=False,
         reduction=rf.Attention(n_outputs=3, n_layers=2),
         dropout=0.2,
     )
@@ -143,7 +143,7 @@ def test_model_constructor_accepts_root_branch_options():
     assert params.fields.name is None
     assert params.fields.description == "event records"
     assert params.fields.embed is True
-    assert params.fields.attention is None
+    assert params.fields.attention is False
     assert params.fields.length == 1
     assert params.fields.reduction == rf.Attention(n_outputs=3, n_layers=2)
     assert params.fields.dropout == 0.2
@@ -151,24 +151,24 @@ def test_model_constructor_accepts_root_branch_options():
     assert params.shapes["/amount"] == (1,)
 
 
-def test_disabled_attention_round_trips_as_null() -> None:
+def test_disabled_attention_round_trips_as_false() -> None:
     model = rf.Model(
         d_model=8,
         mixer=None,
         n_heads=2,
-        attention=None,
-        items=rf.Branch(length=2, attention=None, mixer=None, value=rf.Number),
+        attention=False,
+        items=rf.Branch(length=2, attention=False, mixer=None, value=rf.Number),
     )
     schema = model.schema
 
     serialized = schema.model_dump_json(round_trip=True)
     payload = json.loads(serialized)
 
-    assert payload["fields"]["attention"] is None
-    assert payload["fields"]["fields"][0]["attention"] is None
+    assert payload["fields"]["attention"] is False
+    assert payload["fields"]["fields"][0]["attention"] is False
     restored = rf.Schema.model_validate_json(serialized)
     assert restored.model_dump(mode="python") == schema.model_dump(mode="python")
-    assert all(branch.attention is None for branch in restored.branches.values())
+    assert all(branch.attention is False for branch in restored.branches.values())
 
 
 @pytest.mark.parametrize("nested", [False, True])
@@ -483,10 +483,10 @@ def test_model_update_disables_attention_without_removing_reduction() -> None:
     assert before.coordinate_encoder is not None
     assert len(before.encoder) == 1
 
-    model.update(rf.where("address") == address, attention=None, mixer=None)
+    model.update(rf.where("address") == address, attention=False, mixer=None)
 
     encoder = model.nodes[address].encoder
-    assert model.schema.branches[address].attention is None
+    assert model.schema.branches[address].attention is False
     assert encoder.coordinate_encoder is None
     assert len(encoder.encoder) == 0
     assert model.schema.branches[address].reduction == rf.Attention(n_outputs=2)
@@ -602,14 +602,14 @@ def test_model_override_mask_restores_original_policy():
     assert request.hide == 0.25
 
 
-def test_model_override_length_restores_unbounded_branch_overflow():
+def test_model_override_length_restores_an_unbounded_branch():
     model = rf.Model(d_model=8, n_heads=2, items=rf.Branch(sku=rf.Category), label=rf.Category(predict=True))
     branch = model.schema.branches["/items"]
 
     with model.override(rf.where("name") == "items", length=4):
         assert (branch.length, branch.overflow) == (4, rf.Overflow.tail)
 
-    assert (branch.length, branch.overflow) == (None, None)
+    assert (branch.length, branch.overflow) == (None, rf.Overflow.tail)
     model.schema.post_bind_validate()
 
 

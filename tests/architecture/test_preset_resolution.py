@@ -33,7 +33,7 @@ def test_profiles_resolve_each_scope_at_every_depth(
         root = address == rf.Address()
         assert branch.mixer.n_layers == (root_layers if root else branch_layers)
         assert branch.n_heads == (heads if root else 4)
-        assert branch.attention == "mha"
+        assert branch.attention is True
         assert branch.dropout == 0.0
         assert branch.reduction == rf.Attention(n_outputs=root_outputs if root else branch_outputs)
     for leaf in schema.requests.values():
@@ -57,13 +57,13 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
         d_model=64,
         mixer=rf.Transformer(n_layers=1),
         n_heads=2,
-        attention=None,
+        attention=False,
         dropout=None,
         reduction=reduction,
         items=rf.Branch(
             mixer=rf.Transformer(n_layers=1),
             n_heads=4,
-            attention=None,
+            attention=False,
             dropout=None,
             reduction=reduction,
             target=rf.Number(predict=True, n_heads=4, n_linear=1, dropout=None, decoder_position=None),
@@ -75,7 +75,7 @@ def test_explicit_defaults_and_none_remain_local_atomic_overrides(reduction):
     for address in (rf.Address(), rf.Address("items")):
         branch = schema.branches[address]
         assert branch.mixer.n_layers == 1
-        assert branch.attention is None
+        assert branch.attention is False
         assert branch.dropout is None
         assert branch.reduction == reduction
     assert schema.fields.n_heads == 2
@@ -236,7 +236,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
     schema = resolve(
         SMALL,
         d_model=1,
-        attention=None,
+        attention=False,
         mixer=None,
         reduction=rf.Mean(),
         input=rf.Number,
@@ -248,7 +248,7 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         SMALL,
         d_model=2,
         n_heads=2,
-        attention=None,
+        attention=False,
         mixer=None,
         reduction=rf.Attention(position=False),
         target=rf.Number(predict=True, n_heads=2),
@@ -258,8 +258,8 @@ def test_head_geometry_only_applies_to_actual_attention_modules():
         resolve(
             SMALL,
             d_model=2,
-            attention=None,
+            attention=False,
             mixer=None,
             reduction=rf.Mean(),
-            items=rf.Branch(length=2, attention=None, mixer=None, reduction=None, target=rf.Number(predict=True)),
+            items=rf.Branch(length=2, attention=False, mixer=None, reduction=None, target=rf.Number(predict=True)),
         )

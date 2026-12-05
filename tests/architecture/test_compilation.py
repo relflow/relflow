@@ -18,7 +18,7 @@ def model():
     return rf.Model(
         preset="small",
         value=rf.Number,
-        history=rf.Branch(length=2, attention=None, mixer=None, value=rf.Number),
+        history=rf.Branch(length=2, attention=False, mixer=None, value=rf.Number),
         label=rf.Boolean(predict=True),
         d_model=8,
         dropout=0.0,

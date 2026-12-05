@@ -18,7 +18,7 @@ def test_every_option_is_dumped_like_any_other():
         "type": "transformer",
         "n_layers": 1,
         "n_heads": None,
-        "attention": "mha",
+        "kv_heads": None,
     }
     assert dumped["causal"] is False
 
@@ -117,8 +117,8 @@ def test_chronological_fills_defaults():
     assert branch.causal is True
 
 
-def test_chronological_unbounded_keeps_overflow_none():
-    assert rf.Branch.chronological(value=rf.Number).overflow is None
+def test_chronological_unbounded_keeps_every_row():
+    assert rf.Branch.chronological(value=rf.Number).length is None
 
 
 def test_chronological_explicit_options_win():
@@ -157,3 +157,17 @@ def test_chronological_on_a_declared_branch_class_keeps_children_and_defaults():
 
 def test_chronological_on_a_declared_branch_class_lets_explicit_options_win():
     assert declared(causal=False).causal is False
+
+
+def test_cross_implies_no_attention_between_fields_and_rejects_both():
+    assert rf.Branch(length=4, cross=True, value=rf.Number).attention is False
+    assert rf.Branch(length=4, value=rf.Number).attention is True
+    with pytest.raises(ValueError, match="cross=True and attention=True"):
+        rf.Branch(length=4, cross=True, attention=True, value=rf.Number)
+
+
+def test_transformer_kv_heads_must_divide_the_query_heads():
+    with pytest.raises(ValueError, match=r"kv_heads=3 must divide its n_heads=4"):
+        rf.Schema.from_tree(d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=3), value=rf.Number)
+    schema = rf.Schema.from_tree(d_model=16, n_heads=4, mixer=rf.Transformer(kv_heads=2), value=rf.Number)
+    assert schema.fields.mixer == rf.Transformer(kv_heads=2)

@@ -66,7 +66,7 @@ def test_index_without_a_transformer_mixer_needs_a_positional_reduction(mixer, r
 
 
 def test_index_ignores_the_attention_between_fields():
-    model = rf.Model(d_model=16, n_heads=2, events=events(attention=None, reduction=rf.Mean()))
+    model = rf.Model(d_model=16, n_heads=2, events=events(attention=False, reduction=rf.Mean()))
     assert model.schema.twigs["/events/at"].address == "/events/at"
 
 

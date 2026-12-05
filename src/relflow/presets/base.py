@@ -7,7 +7,6 @@ from typing import Annotated, Any, Literal, cast
 
 import pydantic
 
-from relflow.structs.enums import AttentionInput, AttentionMode
 from relflow.structs.experiment import Schema, TreeFieldInput, build
 from relflow.structs.mixer import MixerConfig, merge
 from relflow.structs.reduction import ReductionConfig
@@ -27,7 +26,6 @@ class BranchDefaults(pydantic.BaseModel):
     mixer: MixerConfig | None
     n_heads: Annotated[int, pydantic.Field(gt=0, multiple_of=2)]
     ffnx: Annotated[pydantic.StrictInt, pydantic.Field(gt=0)] = 8
-    attention: AttentionMode | None = AttentionMode.mha
     cross: pydantic.StrictBool = False
     dropout: Rate | None = 0.0
     reduction: ReductionConfig | None
@@ -94,7 +92,7 @@ def resolve(
     query: str | None = None,
     description: str | None = None,
     embed: bool = False,
-    attention: AttentionInput = cast(AttentionInput, OMITTED),
+    attention: bool = cast(bool, OMITTED),
     cross: bool = cast(bool, OMITTED),
     mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
     reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),

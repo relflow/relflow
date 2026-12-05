@@ -15,13 +15,12 @@ CUDA = pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
 DEVICES = ["cpu", pytest.param("cuda", marks=[pytest.mark.integration, CUDA])]
 
 
-def branch(*fields, attention="mha", dropout=0.0, device="cpu", dtype=torch.float32):
+def branch(*fields, kv_heads=None, dropout=0.0, device="cpu", dtype=torch.float32):
     schema = rf.Schema.from_tree(
         fields={name: rf.Number for name in fields or ("value",)},
         d_model=32,
-        mixer=rf.Transformer(n_layers=2),
+        mixer=rf.Transformer(n_layers=2, kv_heads=kv_heads),
         n_heads=4,
-        attention=attention,
         dropout=dropout,
         reduction=None,
     )
@@ -74,14 +73,14 @@ def relative_error(actual, expected):
 @pytest.mark.integration
 @CUDA
 @pytest.mark.parametrize("scope", ["stack", "coordinate"])
-@pytest.mark.parametrize("attention", ["mha", "gqa", "mqa"])
+@pytest.mark.parametrize("kv_heads", [None, 2, 1])
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
-def test_full_presence_removes_sdpa_mask_and_preserves_training(monkeypatch, scope, attention, dtype):
+def test_full_presence_removes_sdpa_mask_and_preserves_training(monkeypatch, scope, kv_heads, dtype):
     if dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
         pytest.skip("requires CUDA BF16 support")
     torch.manual_seed(101)
     fields = ("left", "middle", "right") if scope == "coordinate" else ("value",)
-    encoder = branch(*fields, attention=attention, device="cuda", dtype=dtype)
+    encoder = branch(*fields, kv_heads=kv_heads, device="cuda", dtype=dtype)
     reference = deepcopy(encoder)
     masked(reference, scope)
     oracle = deepcopy(encoder).float() if dtype == torch.bfloat16 else None
@@ -160,14 +159,14 @@ def test_full_presence_removes_sdpa_mask_and_preserves_training(monkeypatch, sco
 @pytest.mark.integration
 @CUDA
 @pytest.mark.parametrize("scope", ["stack", "coordinate"])
-@pytest.mark.parametrize("attention", ["mha", "gqa", "mqa"])
+@pytest.mark.parametrize("kv_heads", [None, 2, 1])
 @pytest.mark.parametrize("dtype", [torch.float32, torch.bfloat16])
-def test_full_presence_mask_preserves_exact_math_training(scope, attention, dtype):
+def test_full_presence_mask_preserves_exact_math_training(scope, kv_heads, dtype):
     if dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
         pytest.skip("requires CUDA BF16 support")
     torch.manual_seed(101)
     fields = ("left", "middle", "right") if scope == "coordinate" else ("value",)
-    encoder = branch(*fields, attention=attention, device="cuda", dtype=dtype)
+    encoder = branch(*fields, kv_heads=kv_heads, device="cuda", dtype=dtype)
     reference = deepcopy(encoder)
     masked(reference, scope)
     values = [torch.randn(3, 5, 32, device="cuda", dtype=dtype, requires_grad=True) for _ in fields]
@@ -238,12 +237,12 @@ def test_full_presence_observers_keep_dense_masks_and_rng(monkeypatch, scope, dr
 
 @pytest.mark.parametrize("device", DEVICES)
 @pytest.mark.parametrize("scope", ["stack", "coordinate"])
-@pytest.mark.parametrize("attention", ["mha", "gqa", "mqa"])
+@pytest.mark.parametrize("kv_heads", [None, 2, 1])
 @pytest.mark.parametrize("training", [True, False])
-def test_full_presence_dropout_keeps_fastpath_eligibility(monkeypatch, device, scope, attention, training):
+def test_full_presence_dropout_keeps_fastpath_eligibility(monkeypatch, device, scope, kv_heads, training):
     torch.manual_seed(109)
     fields = ("left", "middle", "right") if scope == "coordinate" else ("value",)
-    encoder = branch(*fields, attention=attention, dropout=0.2, device=device).train(training)
+    encoder = branch(*fields, kv_heads=kv_heads, dropout=0.2, device=device).train(training)
     values = [torch.randn(3, 5, 32, device=device, requires_grad=True) for _ in fields]
     present = torch.ones(3, 5, dtype=torch.bool, device=device)
     calls = []

@@ -472,7 +472,7 @@ def test_none_reduction_root_embedding_exposes_every_input_token():
         second=rf.Number,
         d_model=8,
         embed=True,
-        attention=None,
+        attention=False,
         mixer=None,
         reduction=None,
     )

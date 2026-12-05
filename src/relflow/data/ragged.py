@@ -556,7 +556,7 @@ def descend(
     source = compact(selected.values)
     chunks = source.chunks if isinstance(source, pa.ChunkedArray) else [source]
     retained: list[tuple[np.ndarray, np.ndarray, pa.Array, np.ndarray, np.ndarray]] = []
-    randomized = branch.overflow == Overflow.random and strata == Strata.train
+    randomized = branch.length is not None and branch.overflow == Overflow.random and strata == Strata.train
     ranges = np.zeros(parent_size, dtype=np.int64) if randomized else None
     tail = branch.overflow == Overflow.tail or (branch.overflow == Overflow.random and not randomized)
     offset = 0

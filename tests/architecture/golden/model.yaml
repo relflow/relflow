@@ -10,8 +10,6 @@ fields:
     length: 4
     overflow: tail
     n_heads: 4
-    attention: gqa
-    mixer: {type: transformer, attention: gqa}
     embed: true
     fields:
       kind: {type: category, n_heads: 4}
@@ -36,7 +34,7 @@ fields:
     length: 2
     overflow: head
     n_heads: 4
-    attention: null
+    attention: false
     mixer: null
     fields:
       score: {type: number, n_heads: 4}

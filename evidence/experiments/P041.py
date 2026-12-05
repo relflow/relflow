@@ -92,7 +92,7 @@
 #
 # ### How it works
 #
-# The transaction branch uses `attention=None, reduction=rf.Mean()`. Its
+# The transaction branch uses `attention=False, reduction=rf.Mean()`. Its
 # identical encoded amounts are averaged without preceding branch attention
 # introducing position information, and Mean adds a learned direction scaled
 # by the number of present items over the branch capacity. The parent sees the
@@ -187,7 +187,7 @@ class Transaction(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    transactions = Transaction(length=6, overflow="head", attention=None, mixer=None, reduction=rf.Mean())
+    transactions = Transaction(length=6, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     mean_amount = rf.Number(predict=True, objective="mse")
     global_total = rf.Number(predict=True, objective="mse")
 

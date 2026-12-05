@@ -132,7 +132,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
         d_model=16,
         mixer=rf.Transformer(n_layers=1),
         batch_size=7,
-        attention=None,
+        attention=False,
         reduction=rf.Attention(n_outputs=1),
         optimizer=optimizer,
         scheduler=scheduler,
@@ -140,7 +140,7 @@ def test_python_overrides_replace_root_options_and_forward_runtime_configuration
 
     assert loaded.schema.d_model == 16
     assert loaded.schema.fields.mixer.n_layers == 1
-    assert loaded.schema.fields.attention is None
+    assert loaded.schema.fields.attention is False
     assert loaded.schema.fields.reduction == rf.Attention(n_outputs=1)
     assert loaded.schema.branches["/events"].mixer.n_layers == rf.presets.MEDIUM.branch.mixer.n_layers
     assert loaded.schema.branches["/events"].reduction == rf.presets.MEDIUM.branch.reduction
@@ -156,7 +156,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         preset: small
         d_model: 16
         batch_size: 3
-        attention: null
+        attention: false
         reduction: null
         dropout: null
         hide: [redacted, 0.2]
@@ -177,7 +177,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
             predict: true
           events:
             type: branch
-            attention: null
+            attention: false
             reduction: null
             dropout: null
             task:
@@ -194,7 +194,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
         preset="small",
         d_model=16,
         batch_size=3,
-        attention=None,
+        attention=False,
         reduction=None,
         dropout=None,
         hide=("redacted", 0.2),
@@ -207,7 +207,7 @@ def test_yaml_preserves_explicit_nulls_and_parses_policy_keywords(tmp_path):
             predict=True,
         ),
         events=rf.Branch(
-            attention=None,
+            attention=False,
             reduction=None,
             dropout=None,
             task=rf.reconstruct(rate=0.3),

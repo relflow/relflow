@@ -9,13 +9,12 @@ from relflow.architecture.encoder import BranchEncoder, TransformerMixer
 from relflow.structs.packages import Parcel
 
 
-def branch(*fields, attention="mha", dropout=0.0):
+def branch(*fields, kv_heads=None, dropout=0.0):
     schema = rf.Schema.from_tree(
         fields={name: rf.Number for name in fields or ("value",)},
         d_model=20,
-        mixer=rf.Transformer(n_layers=2),
+        mixer=rf.Transformer(n_layers=2, kv_heads=kv_heads),
         n_heads=4,
-        attention=attention,
         dropout=dropout,
         reduction=None,
     )
@@ -192,10 +191,10 @@ def test_custom_layer_needs_only_original_forward_protocol(scope):
         torch.testing.assert_close(result.payload, (values * 2).masked_fill(~present[..., None], 0))
 
 
-@pytest.mark.parametrize("attention", ["mha", "gqa", "mqa"])
-def test_packed_training_preserves_original_rotary_holes_and_independent_rows(attention):
+@pytest.mark.parametrize("kv_heads", [None, 2, 1])
+def test_packed_training_preserves_original_rotary_holes_and_independent_rows(kv_heads):
     torch.manual_seed(37)
-    encoder = branch(attention=attention)
+    encoder = branch(kv_heads=kv_heads)
     reference = deepcopy(encoder)
     present = presence()
     values = torch.randn(4, 7, 20, dtype=torch.float64).masked_fill(~present[..., None], torch.nan)
@@ -306,12 +305,12 @@ def test_original_dense_compute_remains_fullgraph_with_changing_presence(dropout
 
 
 @pytest.mark.parametrize("scope", ["stack", "coordinate"])
-@pytest.mark.parametrize("attention", ["mha", "gqa", "mqa"])
+@pytest.mark.parametrize("kv_heads", [None, 2, 1])
 @pytest.mark.parametrize("training", [True, False])
-def test_packed_dropout_repeats_seeded_outputs_gradients_and_rng(scope, attention, training):
+def test_packed_dropout_repeats_seeded_outputs_gradients_and_rng(scope, kv_heads, training):
     torch.manual_seed(47)
     fields = ("left", "middle", "right") if scope == "coordinate" else ("value",)
-    encoder = branch(*fields, attention=attention, dropout=0.2).train(training)
+    encoder = branch(*fields, kv_heads=kv_heads, dropout=0.2).train(training)
     target = encoder.coordinate_encoder if scope == "coordinate" else encoder.encoder
     masks = [presence().roll(offset, dims=1) for offset in range(len(fields))]
     values = [torch.randn(4, 7, 20, dtype=torch.float64).masked_fill(~mask[..., None], torch.nan) for mask in masks]

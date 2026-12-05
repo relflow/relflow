@@ -125,8 +125,8 @@ model = rf.Model(
   leaves read keys such as `amount` from each child mapping.
 - `Branch.length` defaults to `None`: collection width follows the largest
   retained collection in each batch, without changing the schema or parameters.
-  A positive integer sets a hard limit; omitted overflow then defaults to
-  `"tail"`, which keeps the most recent rows. Use `overflow="head"` to keep the
+  A positive integer sets a hard limit, and `overflow` defaults to `"tail"`,
+  which keeps the most recent rows; an unbounded branch ignores it. Use `overflow="head"` to keep the
   first rows or `overflow="error"` to reject excess rows. With a finite cap,
   `overflow="random"` draws a uniformly selected contiguous window during
   training and retains the tail during validation, test, and prediction.
@@ -135,8 +135,7 @@ model = rf.Model(
   a separate resource bound to that candidate pool. Crops repeat for a fixed
   data seed, epoch, batch ordinal, branch address, and parent position;
   changing batching, worker assignment, or row order can change them.
-  Unbounded branches require
-  `overflow=None` and log one resource-exhaustion warning per model generation.
+  Unbounded branches log one resource-exhaustion warning per model generation.
   The anonymous root remains `length=1, overflow="error"`.
 - Bounded axes also compact execution to the observed batch width, up to their
   cap. Prediction writes every record collection as a variable Arrow list,
@@ -202,7 +201,7 @@ model = rf.Model(
   on aware versus naive semantics.
 - `Branch(fieldwise=, mixer=, causal=)` choose the sequence of a child
   branch: `fieldwise=True` (default) keeps a token per row-field cell and
-  `False` one per row; `mixer=rf.Transformer(n_layers=1, attention="mha")`
+  `False` one per row; `mixer=rf.Transformer(n_layers=1, kv_heads=None)`
   (default), `rf.Conv()`, which needs `fieldwise=False` and reads row order,
   not `Index`, or `None`, which leaves the tokens unmixed; `causal=True` lets a
   row see only the rows at or before it, needs `fieldwise=False`, and rejects
@@ -212,11 +211,12 @@ model = rf.Model(
   takes the fewest blocks whose receptive field `1 + 4 * (2**n_blocks - 1)`
   covers the branch capacity (six when unbounded). Under a preset, an explicit
   `rf.Transformer(...)` takes the preset mixer's options it leaves unset.
-  `attention=` on a `Branch` or `Model` sets only the attention between the
-  fields of one row, and `None` disables it; sequence depth and head sharing
-  belong to `rf.Transformer`. `n_heads` on a branch sets the heads of all its
-  attention; `rf.Transformer(n_heads=...)` and `rf.Attention(n_heads=...)`
-  override it for the mixer and the reduction. `Model(mixer=...)` sets the root
+  `attention=` on a `Branch` or `Model` turns the attention between the
+  fields of one row on or off; `cross=True` replaces it with a multiplicative
+  cross and implies `attention=False`. Sequence depth and head sharing belong
+  to `rf.Transformer`, whose `kv_heads` must divide its query heads. `n_heads`
+  on a branch sets the heads of all its attention; `rf.Transformer(n_heads=...)`
+  and `rf.Attention(n_heads=...)` override it for the mixer and the reduction. `Model(mixer=...)` sets the root
   mixer. `Branch.chronological(length=...)` is a plain `Branch` with
   `fieldwise=False`, Conv and `causal=True`; whole-series targets need
   `causal=False`. A row-wise branch with `reduction=None` and `embed=True`

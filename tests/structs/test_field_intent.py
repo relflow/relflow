@@ -20,7 +20,7 @@ def test_branch_omissions_retain_ordinary_defaults_without_becoming_explicit():
 
     for branch in (definition, bound):
         assert branch.model_fields_set.isdisjoint(BRANCH_OPTIONS)
-        assert branch.attention == rf.AttentionMode.mha
+        assert branch.attention is True
         assert branch.mixer.n_layers == 1
         assert branch.n_heads == 4
         assert branch.reduction == rf.Attention()
@@ -31,8 +31,8 @@ def test_branch_omissions_retain_ordinary_defaults_without_becoming_explicit():
 @pytest.mark.parametrize(
     "option, value",
     [
-        ("attention", "mha"),
-        ("attention", None),
+        ("attention", True),
+        ("attention", False),
         ("mixer", rf.Transformer()),
         ("mixer", None),
         ("n_heads", 4),

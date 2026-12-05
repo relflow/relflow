@@ -70,21 +70,6 @@ class Metric(enum.StrEnum):
     rmse = "rmse"
 
 
-class AttentionMode(enum.StrEnum):
-    mha = "mha"
-    gqa = "gqa"
-    mqa = "mqa"
-
-    def kv_heads(self, n_heads: int) -> int:
-        match self:
-            case AttentionMode.mha:
-                return n_heads
-            case AttentionMode.gqa:
-                return max(1, n_heads // 2)
-            case AttentionMode.mqa:
-                return 1
-
-
 class Overflow(enum.StrEnum):
     head = "head"
     tail = "tail"
@@ -92,7 +77,6 @@ class Overflow(enum.StrEnum):
     error = "error"
 
 
-AttentionInput: TypeAlias = AttentionMode | Literal["mha", "gqa", "mqa"] | None
 OverflowInput: TypeAlias = Overflow | Literal["head", "tail", "random", "error"]
 StrataInput: TypeAlias = Strata | Literal["train", "validate", "test", "predict"]
 

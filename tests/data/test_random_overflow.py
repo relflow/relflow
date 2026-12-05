@@ -13,15 +13,14 @@ from relflow.data.ragged import coalesce
 from relflow.structs.experiment import Schema
 
 
-def test_random_overflow_serializes_and_requires_a_finite_cap():
+def test_random_overflow_serializes_and_needs_a_finite_cap_to_apply():
     assert rf.Overflow.random == "random"
     branch = rf.Branch(length=3, overflow="random", value=rf.Number)
     assert rf.Branch.model_validate_json(branch.model_dump_json()).overflow == rf.Overflow.random
     configured = Schema.from_tree(d_model=8, n_heads=2, events=branch)
     restored = Schema.model_validate_json(configured.model_dump_json())
     assert restored.branches["/events"].overflow == rf.Overflow.random
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        rf.Branch(overflow="random", value=rf.Number)
+    assert rf.Branch(overflow="random", value=rf.Number).length is None
 
 
 @pytest.mark.parametrize("strata", list(rf.Strata))

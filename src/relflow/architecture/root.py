@@ -50,7 +50,7 @@ from relflow.logging import logger
 from relflow.logging.throughput import ThroughputLogger
 from relflow.presets.base import resolve
 from relflow.structs import declaration
-from relflow.structs.enums import AttentionInput, AttentionMode, Strata, StrataInput
+from relflow.structs.enums import Strata, StrataInput
 from relflow.structs.experiment import (
     NodeSelector,
     Schema,
@@ -150,7 +150,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = cast(AttentionInput, OMITTED),
+        attention: bool = cast(bool, OMITTED),
         cross: bool = cast(bool, OMITTED),
         mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
@@ -177,7 +177,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = AttentionMode.mha,
+        attention: bool = True,
         cross: bool = False,
         mixer: MixerConfig | None = Transformer(),
         reduction: ReductionConfig | None = _DEFAULT_REDUCTION,
@@ -217,7 +217,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         query: str | None = None,
         description: str | None = None,
         embed: bool = False,
-        attention: AttentionInput = cast(AttentionInput, OMITTED),
+        attention: bool = cast(bool, OMITTED),
         cross: bool = cast(bool, OMITTED),
         mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
@@ -243,8 +243,8 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         at ``/``, with child addresses such as ``/amount`` and ``/items/sku``.
 
         ``predict=True`` makes a field a supervised target. ``embed=True`` emits
-        its embedding during prediction. ``attention`` selects the attention
-        between root fields; ``None`` disables it. ``mixer`` selects the root
+        its embedding during prediction. ``attention=False`` turns off the
+        attention between root fields. ``mixer`` selects the root
         sequence mixer: ``rf.Transformer(n_layers=1)`` by default, or ``None``.
         ``cross=True`` selects a rank-eight multiplicative field cross at the root.
         ``reduction`` independently selects its output representation.

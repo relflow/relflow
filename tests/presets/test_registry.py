@@ -36,7 +36,7 @@ def test_custom_registration_preserves_subclass_and_node_overrides():
     model = MerchantModel(
         preset=selected.name,
         mixer=rf.Transformer(n_layers=1),
-        attention=None,
+        attention=False,
         reduction=None,
         batch_size=3,
         events=rf.Branch(length=3, amount=rf.Number),
@@ -52,7 +52,7 @@ def test_custom_registration_preserves_subclass_and_node_overrides():
     assert model.batch_size == 3
     assert model.schema.fields.name is None
     assert model.schema.fields.mixer.n_layers == 1
-    assert model.schema.fields.attention is None
+    assert model.schema.fields.attention is False
     assert model.schema.fields.reduction is None
     events = model.schema.branches["/events"]
     assert (events.mixer.n_layers, events.n_heads, events.reduction.n_outputs) == (1, 4, 2)

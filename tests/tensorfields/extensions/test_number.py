@@ -123,7 +123,7 @@ def test_number_embedding_retains_standardized_value_in_monotone_lane():
 
 def test_number_monotone_lanes_retain_autograd_at_model_width_two():
     schema = rf.Schema.from_tree(
-        amount=rf.Number, d_model=2, mixer=None, n_heads=2, attention=None, reduction=rf.Mean()
+        amount=rf.Number, d_model=2, mixer=None, n_heads=2, attention=False, reduction=rf.Mean()
     )
     embedder = Embedder(schema=schema, address="/amount")
     inputs = TensorInput(
@@ -682,7 +682,7 @@ def test_number_log_lane_embeds_standardized_compressed_values():
 
 def test_number_rejects_more_lanes_than_model_width():
     schema = rf.Schema.from_tree(
-        amount=rf.Number, d_model=1, mixer=None, n_heads=2, attention=None, reduction=rf.Mean()
+        amount=rf.Number, d_model=1, mixer=None, n_heads=2, attention=False, reduction=rf.Mean()
     )
     with pytest.raises(ValueError, match="one payload channel per lane"):
         Embedder(schema=schema, address="/amount")
