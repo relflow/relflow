@@ -1,6 +1,6 @@
 """Shared configuration and tensor operation for affine jitter."""
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 import pydantic
 import torch
@@ -28,6 +28,16 @@ class Jitter(pydantic.BaseModel):
         pydantic.StrictBool,
         pydantic.Field(description="Prefer the consumer's normalized representation when available."),
     ] = True
+    method: Annotated[
+        Literal["affine", "copula"],
+        pydantic.Field(
+            description=(
+                "How a number field applies the noise: 'affine' adds it in standardized units; 'copula' adds it "
+                "in standard-normal space through the field's training distribution, so it has the same effect "
+                "on skewed or outlier-ridden fields as on a normal one. Other fields use 'affine'."
+            )
+        ),
+    ] = "affine"
 
     @pydantic.field_validator("add", "multiply", mode="before")
     @classmethod
