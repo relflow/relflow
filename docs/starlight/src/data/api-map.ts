@@ -55,10 +55,6 @@ export const apiCatalog: ApiSection[] = [
         "guide": "/advanced/chronological-branches/"
       },
       {
-        "name": "rf.Direction",
-        "guide": "/advanced/chronological-branches/"
-      },
-      {
         "name": "rf.forecast",
         "guide": "/advanced/chronological-branches/"
       },

@@ -45,11 +45,11 @@ def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(fieldwise)
     assert encoder.coordinate_encoder is not None
 
 
-def test_conv_setting_builds_a_conv_mixer_with_the_branch_direction():
+def test_conv_setting_builds_a_conv_mixer_with_the_branch_causality():
     schema = rf.Schema.from_tree(
         d_model=8,
         n_heads=2,
-        events=rf.Branch(length=4, fieldwise=False, mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(length=4, fieldwise=False, mixer=Conv(n_blocks=2), causal=True, a=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is ConvMixer and len(encoder.encoder.blocks) == 2
@@ -75,9 +75,7 @@ def causal_stack() -> TransformerMixer:
         d_model=8,
         mixer=rf.Transformer(n_layers=3),
         n_heads=2,
-        events=rf.Branch(
-            length=4, mixer=rf.Transformer(n_layers=3), fieldwise=False, direction=rf.Direction.causal, a=rf.Number
-        ),
+        events=rf.Branch(length=4, mixer=rf.Transformer(n_layers=3), fieldwise=False, causal=True, a=rf.Number),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder
     assert isinstance(stack, TransformerMixer) and len(stack) == 3

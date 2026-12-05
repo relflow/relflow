@@ -200,15 +200,14 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
-- `Branch(fieldwise=, mixer=, direction=)` choose the sequence of a child
+- `Branch(fieldwise=, mixer=, causal=)` choose the sequence of a child
   branch: `fieldwise=True` (default) keeps a token per row-field cell and
   `False` one per row; `mixer=rf.Transformer(n_layers=1, attention="mha")`
   (default), `rf.Conv()`, which needs `fieldwise=False` and reads row order,
-  not `Index`, or `None`, which leaves the tokens unmixed;
-  `direction="bidirectional"` (default) or `"causal"`, which needs
-  `fieldwise=False` and rejects a target in a child branch below it; the root
-  rejects `direction`. `rf.Direction` names the direction values. Conv, a
-  causal direction and `rf.contrast` imply `fieldwise=False` when it is left
+  not `Index`, or `None`, which leaves the tokens unmixed; `causal=True` lets a
+  row see only the rows at or before it, needs `fieldwise=False`, and rejects
+  a target in a child branch below it; the root rejects `causal`. Conv,
+  `causal=True` and `rf.contrast` imply `fieldwise=False` when it is left
   unset; an explicit `fieldwise=True` raises. An unset `rf.Conv(n_blocks=...)`
   takes the fewest blocks whose receptive field `1 + 4 * (2**n_blocks - 1)`
   covers the branch capacity (six when unbounded). Under a preset, an explicit
@@ -219,8 +218,8 @@ model = rf.Model(
   attention; `rf.Transformer(n_heads=...)` and `rf.Attention(n_heads=...)`
   override it for the mixer and the reduction. `Model(mixer=...)` sets the root
   mixer. `Branch.chronological(length=...)` is a plain `Branch` with
-  `fieldwise=False`, Conv and causal rows; whole-series targets need
-  bidirectional. A row-wise branch with `reduction=None` and `embed=True`
+  `fieldwise=False`, Conv and `causal=True`; whole-series targets need
+  `causal=False`. A row-wise branch with `reduction=None` and `embed=True`
   writes one representation per row.
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
   `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,

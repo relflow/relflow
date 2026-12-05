@@ -16,7 +16,6 @@ from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customize
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool, Pool
 from relflow.architecture.rows import RowStage, extents
 from relflow.architecture.views import crops, pairs
-from relflow.structs.enums import Direction
 from relflow.structs.experiment import row_width
 from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.packages import Parcel
@@ -264,7 +263,7 @@ class BranchEncoder(torch.nn.Module):
         self.destination: Address = cast(Node, branch.parent).address
 
         attention = branch.attention
-        self.causal = branch.direction is Direction.causal
+        self.causal = branch.causal
         self.encoder: TransformerMixer | ConvMixer
         match branch.mixer:
             case Conv(n_blocks=n_blocks):
@@ -503,7 +502,7 @@ class BranchEncoder(torch.nn.Module):
     ) -> torch.Tensor | None:
         """Encode two crops of every record with the branch mixer and contrast them.
 
-        The crops share the parameters and the direction rule of the full record, which alone continues to the
+        The crops share the parameters and the causal rule of the full record, which alone continues to the
         parent and the decoders.
 
         Args:

@@ -45,7 +45,7 @@ class Conv(pydantic.BaseModel):
     The dilation doubles with depth, so ``n_blocks`` blocks see
     ``1 + 4 * (2**n_blocks - 1)`` rows. Left unset, the branch takes the fewest
     blocks that see its whole capacity, or six when it is unbounded. Blocks pad
-    only the past when the branch ``direction`` is causal. The mixer requires ``fieldwise=False``, so
+    only the past when the branch is causal. The mixer requires ``fieldwise=False``, so
     every token stands for one row, and it reads row order, not ``Index``
     positions.
     """

@@ -1,4 +1,4 @@
-"""Row tokens, Conv mixer and causal direction on a branch of ordered rows."""
+"""Row tokens, Conv mixer and causal rows on a branch of ordered rows."""
 
 import datetime as dt
 import hashlib
@@ -40,7 +40,7 @@ def readout(model: rf.Model, values: list[list[float]]) -> np.ndarray:
 
 @pytest.mark.parametrize("mixer", [rf.Transformer(), rf.Conv(n_blocks=2)], ids=["transformer", "conv"])
 def test_causal_rows_ignore_later_rows(mixer):
-    model = build(mixer=mixer, direction=rf.Direction.causal)
+    model = build(mixer=mixer, causal=True)
     first, second = readout(model, BASE), readout(model, CHANGED)
     assert np.array_equal(first[:, :4], second[:, :4])
     assert not np.array_equal(first[:, 4:], second[:, 4:])
@@ -48,7 +48,7 @@ def test_causal_rows_ignore_later_rows(mixer):
 
 @pytest.mark.parametrize("mixer", [rf.Transformer(), rf.Conv(n_blocks=2)], ids=["transformer", "conv"])
 def test_bidirectional_rows_see_later_rows(mixer):
-    model = build(mixer=mixer, direction=rf.Direction.bidirectional)
+    model = build(mixer=mixer, causal=False)
     assert not np.array_equal(readout(model, BASE)[:, 0], readout(model, CHANGED)[:, 0])
 
 
@@ -109,9 +109,7 @@ def test_conv_ignores_index_positions_but_the_pool_reads_them():
         model = rf.Model(
             d_model=16,
             n_heads=2,
-            events=rf.Branch.chronological(
-                length=4, direction=rf.Direction.bidirectional, at=rf.Index(granularity="hours"), amount=rf.Number
-            ),
+            events=rf.Branch.chronological(length=4, causal=False, at=rf.Index(granularity="hours"), amount=rf.Number),
             score=rf.Number(predict=True),
         ).eval()
         rows = [{"at": START + dt.timedelta(hours=hour), "amount": float(i)} for i, hour in enumerate(hours)]
@@ -209,7 +207,7 @@ def test_chronological_model_trains_and_predicts(tmp_path):
 
 @pytest.mark.parametrize("mixer", [rf.Transformer(), rf.Conv(n_blocks=2)], ids=["transformer", "conv"])
 def test_causal_rows_stay_causal_when_records_have_different_lengths(mixer):
-    model = build(mixer=mixer, direction=rf.Direction.causal)
+    model = build(mixer=mixer, causal=True)
     short = [0.3, -0.2, 0.7]
 
     def rows(values: list[list[float]]) -> list[list[float]]:
@@ -227,7 +225,7 @@ def test_row_readout_keeps_each_row_token_when_the_batch_is_narrower_than_the_ca
         length=8,
         reduction=None,
         fieldwise=False,
-        direction=rf.Direction.causal,
+        causal=True,
         a=rf.Number,
         y=rf.Number(predict=True),
     )

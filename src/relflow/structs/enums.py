@@ -92,20 +92,8 @@ class Overflow(enum.StrEnum):
     error = "error"
 
 
-class Direction(enum.StrEnum):
-    """Which rows of a branch sequence one token may see.
-
-    ``bidirectional`` sees every row. ``causal`` sees the rows at or before its
-    own, so tokens of one row see each other and no token sees a later row.
-    """
-
-    bidirectional = "bidirectional"
-    causal = "causal"
-
-
 AttentionInput: TypeAlias = AttentionMode | Literal["mha", "gqa", "mqa"] | None
 OverflowInput: TypeAlias = Overflow | Literal["head", "tail", "random", "error"]
-DirectionInput: TypeAlias = Direction | Literal["bidirectional", "causal"]
 StrataInput: TypeAlias = Strata | Literal["train", "validate", "test", "predict"]
 
 

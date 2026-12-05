@@ -20,7 +20,7 @@
 #     - {label: Causal Conv, previous row, path: [causal_conv_previous_error], format: number}
 #     definition: Root mean squared error of every scored row of 512 held-out records, divided by the standard deviation of the training targets, averaged over seeds. A model that predicts the mean scores about 1.
 #     direction: Lower error means the model recovered the stored value; about 1 means it had no access to it.
-#   note: Every arm uses the same branch class, budget and held-out records; only the direction, the mixer and the stored offset change.
+#   note: Every arm uses the same branch class, budget and held-out records; only causality, the mixer and the stored offset change.
 # evidence-plot:
 #   renderer: plot
 #   focus: Which arms recover a value stored one row later or one row earlier?
@@ -97,10 +97,10 @@ class Offset(StrEnum):
 
 
 ARMS = {
-    "bidirectional_next": (Offset.next, rf.Direction.bidirectional, rf.Conv),
-    "causal_conv_next": (Offset.next, rf.Direction.causal, rf.Conv),
-    "causal_transformer_next": (Offset.next, rf.Direction.causal, rf.Transformer),
-    "causal_conv_previous": (Offset.previous, rf.Direction.causal, rf.Conv),
+    "bidirectional_next": (Offset.next, False, rf.Conv),
+    "causal_conv_next": (Offset.next, True, rf.Conv),
+    "causal_transformer_next": (Offset.next, True, rf.Transformer),
+    "causal_conv_previous": (Offset.previous, True, rf.Conv),
 }
 
 
@@ -145,11 +145,11 @@ def trial(seed: int, steps: int | None, accelerator: str) -> dict:
         for index, offset in enumerate(Offset)
     }
     errors = {}
-    for name, (offset, direction, mixer) in ARMS.items():
+    for name, (offset, causal, mixer) in ARMS.items():
         lit.seed_everything(seed, workers=True)
 
         class Model(rf.Model):
-            series = Rows.chronological(length=LENGTH, direction=direction, mixer=mixer())
+            series = Rows.chronological(length=LENGTH, causal=causal, mixer=mixer())
 
         model = Model(preset=CONTROL.name, d_model=32)
         splits = data[offset]

@@ -113,12 +113,13 @@ class Series(rf.Branch):
 
 
 def build(*, task: rf.Task | None) -> rf.Model:
-    """Declare the shared encoder: a bidirectional chronological branch, so a whole record can be classified."""
+    """Declare the shared encoder: a bidirectional Conv branch of ordered rows, so a whole record can be classified.
+
+    A plain branch is bidirectional and keeps its latest rows, and the Conv mixer reads one token per row.
+    """
 
     class Encoder(rf.Model):
-        series = Series.chronological(
-            length=LENGTH, direction=rf.Direction.bidirectional, mixer=rf.Conv(n_blocks=4), task=task
-        )
+        series = Series(length=LENGTH, mixer=rf.Conv(n_blocks=4), task=task)
 
     return Encoder(preset=CONTROL.name, d_model=32)
 

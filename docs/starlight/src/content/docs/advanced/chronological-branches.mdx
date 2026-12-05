@@ -1,6 +1,6 @@
 ---
 title: Chronological branches
-description: Model ordered rows as time series with one token per row, convolution or attention mixing, causal direction, irregular time, per-row representations, forecasting, and contrastive pretraining.
+description: Model ordered rows as time series with one token per row, convolution or attention mixing, causal rows, irregular time, per-row representations, forecasting, and contrastive pretraining.
 ---
 
 A time series is a [Branch](/concepts/branches/) whose rows have an order.
@@ -37,17 +37,17 @@ configures the branch only; the children come from the class.
 | --- | --- | --- |
 | `fieldwise` | `True` | `False` |
 | `mixer` | `rf.Transformer()` | `rf.Conv()` |
-| `direction` | `"bidirectional"` | `"causal"` |
+| `causal` | `False` | `True` |
 
 An explicit argument replaces its default. `length` caps rows, not parameters;
 like every bounded branch, it keeps the most recent rows unless `overflow` says
 otherwise. With `length=None` the branch keeps every row; bound untrusted input
 separately.
 
-## Fieldwise, mixer, and direction
+## Fieldwise, mixer, and causal
 
 `fieldwise` decides what one token of the branch sequence stands for. `mixer`
-decides how the tokens mix. `direction` decides which rows a token may see.
+decides how the tokens mix. `causal` decides which rows a token may see.
 
 | Option | Value | Effect |
 | --- | --- | --- |
@@ -56,10 +56,8 @@ decides how the tokens mix. `direction` decides which rows a token may see.
 | `mixer` | `rf.Transformer(n_layers=1, attention="mha")` | `n_layers` rotary self-attention layers. `n_heads` defaults to the branch's. `attention="gqa"` or `"mqa"` shares key and value heads. |
 | `mixer` | `rf.Conv()` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows. Unset, `n_blocks` is the fewest blocks that see the whole branch: 7 for 336 rows, 6 when unbounded. |
 | `mixer` | `None` | No mixing: each token keeps only its own row. |
-| `direction` | `"bidirectional"` | Every token sees every row. |
-| `direction` | `"causal"` | A row token sees the rows at or before its own. Needs `fieldwise=False`. |
-
-`rf.Direction` names the same values, such as `rf.Direction.causal`.
+| `causal` | `False` | Every token sees every row. |
+| `causal` | `True` | A row token sees the rows at or before its own. Needs `fieldwise=False`. |
 
 ```python
 class Station(rf.Model):
@@ -70,31 +68,30 @@ class Station(rf.Model):
         overflow="tail",
         fieldwise=False,
         mixer=rf.Conv(n_blocks=4),
-        direction="causal",
+        causal=True,
     )
 ```
 
 For 336 rows and 7 channels, a fieldwise branch gives the sequence mixer 2352
 tokens and a row-wise branch gives 336. Attention cost grows with the square of that width.
 
-- `rf.Conv()`, `direction="causal"` and `rf.contrast()` imply `fieldwise=False`
+- `rf.Conv()`, `causal=True` and `rf.contrast()` imply `fieldwise=False`
   when `fieldwise` is unset, and reject an explicit `fieldwise=True`.
-- `Conv` pads only the past when the direction is causal.
-- With `direction="causal"`, a target in a
-  child branch below a causal branch is rejected, because its decoder reads
-  every row; put the target on the causal branch or use the bidirectional
-  direction.
+- `Conv` pads only the past when the branch is causal.
+- With `causal=True`, a target in a child branch below the causal branch is
+  rejected, because its decoder reads every row; put the target on the causal
+  branch or set `causal=False`.
 - `fieldwise=False` rejects a child branch with `reduction=None`.
 - A leaf decoder under a row-wise branch reads only the token of its own row.
-- `direction` applies to child branches; the generated root rejects it.
+- `causal` applies to child branches; the generated root rejects it.
 - `attention=` sets only the attention between the fields of one row;
   `attention=None` disables it and keeps the mixer.
-- Children named `fieldwise`, `mixer`, or `direction` go in `fields`.
+- Children named `fieldwise`, `mixer`, or `causal` go in `fields`.
 
-:::caution[Whole-series targets need `direction="bidirectional"`]
+:::caution[Whole-series targets need `causal=False`]
 A causal branch lets no row token see a later row. That suits forecasting and
 per-row representations. A classifier that reads the whole series should use
-`Load.chronological(..., direction="bidirectional")`.
+`Load.chronological(..., causal=False)`.
 :::
 
 ## Irregular time
@@ -131,8 +128,8 @@ class Station(rf.Model):
 ```
 
 Prediction then writes one representation per row: `path` names the branch,
-`parents` ends with the row ordinal, and `output_index` is `0`. With the causal
-direction, the vector of row `t` depends on rows up to `t` only. A bidirectional
+`parents` ends with the row ordinal, and `output_index` is `0`. When the branch is
+causal, the vector of row `t` depends on rows up to `t` only. A bidirectional
 cell-token branch keeps one representation per token. See
 [Embeddings](/advanced/embeddings/).
 

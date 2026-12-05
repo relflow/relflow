@@ -12,8 +12,6 @@ from relflow.structs import declaration
 from relflow.structs.enums import (
     AttentionInput,
     AttentionMode,
-    Direction,
-    DirectionInput,
     Overflow,
     OverflowInput,
 )
@@ -85,10 +83,10 @@ class Branch(Field, metaclass=BranchMeta):
     token per field of every row and ``False`` pools each row to one token.
     ``mixer`` chooses how the sequence mixes: ``rf.Transformer(n_layers=1)``,
     ``rf.Conv()``, which needs ``fieldwise=False``, or ``None``, which leaves
-    the tokens unmixed. ``direction`` sets which rows a token may see, needs
-    ``fieldwise=False`` when causal, and applies to child branches only. Use
-    ``Branch.chronological(...)`` for ordered rows. Children named
-    ``fieldwise``, ``mixer`` or ``direction`` go in ``fields``.
+    the tokens unmixed. ``causal=True`` lets each row see only the rows at or
+    before its own, needs ``fieldwise=False``, and applies to child branches
+    only. Use ``Branch.chronological(...)`` for ordered rows. Children named
+    ``fieldwise``, ``mixer`` or ``causal`` go in ``fields``.
 
     ``attention`` sets the attention between the fields of one row, and
     ``attention=None`` disables it; the sequence mixer and the reduction keep
@@ -115,7 +113,7 @@ class Branch(Field, metaclass=BranchMeta):
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
     fieldwise: pydantic.StrictBool = True
     mixer: MixerConfig | None = pydantic.Field(default_factory=Transformer)
-    direction: Direction = Direction.bidirectional
+    causal: pydantic.StrictBool = False
     ignore: Names = ()
     fields: list[
         Branch | pydantic.SerializeAsAny[pydantic.InstanceOf[Leaf]] | pydantic.SerializeAsAny[pydantic.InstanceOf[Twig]]
@@ -138,7 +136,7 @@ class Branch(Field, metaclass=BranchMeta):
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
         fieldwise: bool = cast(bool, OMITTED),
         mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
-        direction: DirectionInput = cast(DirectionInput, OMITTED),
+        causal: bool = cast(bool, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
         hide: HideInput = (),
         ignore: str | tuple[str, ...] = (),
@@ -165,7 +163,7 @@ class Branch(Field, metaclass=BranchMeta):
             reduction=reduction,
             fieldwise=fieldwise,
             mixer=mixer,
-            direction=direction,
+            causal=causal,
             dropout=dropout,
             hide=hide,
             ignore=ignore,
@@ -184,12 +182,12 @@ class Branch(Field, metaclass=BranchMeta):
 
         The result is a plain ``Branch`` with one token per row
         (``fieldwise=False``), a dilated convolution mixer (``mixer=Conv()``),
-        and causal rows (``direction=Direction.causal``). Like every bounded
+        and causal rows (``causal=True``). Like every bounded
         branch, it keeps the most recent rows when ``length`` is set. Every
         explicit option replaces its default.
 
         The causal default suits per-row targets. Classification and other
-        whole-series targets need ``direction=rf.Direction.bidirectional``,
+        whole-series targets need ``causal=False``,
         because a causal branch lets no row see the rows after it.
 
         Args:
@@ -199,7 +197,7 @@ class Branch(Field, metaclass=BranchMeta):
         Returns:
             A plain ``Branch``.
         """
-        defaults: dict[str, Any] = {"fieldwise": False, "mixer": Conv(), "direction": Direction.causal}
+        defaults: dict[str, Any] = {"fieldwise": False, "mixer": Conv(), "causal": True}
         return cls(length=length, **{**defaults, **options})
 
     @pydantic.field_validator("fields", mode="before")
@@ -245,7 +243,7 @@ class Branch(Field, metaclass=BranchMeta):
     def check_implied(self) -> Self:
         """Fill the options that other options imply when they are left unset.
 
-        A Conv mixer, a causal direction and a contrast task each need one token per row, so they imply
+        A Conv mixer, causal rows and a contrast task each need one token per row, so they imply
         ``fieldwise=False``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
         contrast without ``width`` takes the widest two crops that fit in it.
 
@@ -254,7 +252,7 @@ class Branch(Field, metaclass=BranchMeta):
         """
         contrast = self.contrast
         if "fieldwise" not in self.model_fields_set and (
-            isinstance(self.mixer, Conv) or self.direction is Direction.causal or contrast is not None
+            isinstance(self.mixer, Conv) or self.causal or contrast is not None
         ):
             self.fieldwise = False
         if isinstance(self.mixer, Conv) and self.mixer.n_blocks is None:
@@ -318,18 +316,18 @@ class Branch(Field, metaclass=BranchMeta):
 
     @pydantic.model_validator(mode="after")
     def check_causal(self) -> Self:
-        """Require row tokens for a causal direction, which orders one token per row.
+        """Require row tokens for causal rows, which order one token per row.
 
         Returns:
             The branch.
 
         Raises:
-            ValueError: If the direction is causal and the branch is fieldwise.
+            ValueError: If the branch is causal and fieldwise.
         """
-        if self.direction is Direction.causal and self.fieldwise:
+        if self.causal and self.fieldwise:
             message = (
-                f"branch{where(self)} sets fieldwise=True and direction='causal', which orders one token per row; "
-                "set fieldwise=False or direction='bidirectional'"
+                f"branch{where(self)} sets fieldwise=True and causal=True, which orders one token per row; "
+                "set fieldwise=False or causal=False"
             )
             raise ValueError(message)
         return self
@@ -383,8 +381,8 @@ class Branch(Field, metaclass=BranchMeta):
             task.validate_branch(branch=self)
         if self.ablate and self.address == "/":
             raise ValueError("ablate applies to a leaf or child branch; the model root is always present")
-        if self.direction != Direction.bidirectional and self.address == "/":
-            message = "direction applies to child branches; the model root holds one record"
+        if self.causal and self.address == "/":
+            message = "causal applies to child branches; the model root holds one record"
             raise ValueError(message)
         if self.predict and self.address == "/":
             raise ValueError("predict=True requires a leaf or child branch; select the targets below the model root")

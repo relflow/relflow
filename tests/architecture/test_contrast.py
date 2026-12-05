@@ -36,9 +36,9 @@ def shares(model: rf.Model, strata: Strata, *, ordinal: int = 0) -> torch.Tensor
     return found[0].payload[TensorKey.objective] if found else None
 
 
-@pytest.mark.parametrize("direction", [rf.Direction.causal, rf.Direction.bidirectional])
-def test_training_shares_are_finite_per_record_and_carry_gradients(direction):
-    model = build(direction=direction).train()
+@pytest.mark.parametrize("causal", [True, False])
+def test_training_shares_are_finite_per_record_and_carry_gradients(causal):
+    model = build(causal=causal).train()
     value = shares(model, Strata.train)
     assert value is not None and value.shape == (4, 1) and torch.isfinite(value).all() and value.requires_grad
     value.sum().backward()
