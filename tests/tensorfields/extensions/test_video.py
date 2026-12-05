@@ -99,7 +99,9 @@ def visual(monkeypatch, tmp_path):
 
 
 def build(base, **options):
-    return rf.Model(d_model=8, n_heads=2, n_layers=1, clip=rf.Video(model="tiny", base=str(base), **options))
+    return rf.Model(
+        d_model=8, n_heads=2, mixer=rf.Transformer(n_layers=1), clip=rf.Video(model="tiny", base=str(base), **options)
+    )
 
 
 def vectors(model, paths):
@@ -509,10 +511,10 @@ def test_nested_fields_share_pristine_vectors_and_preserve_holes(visual, tmp_pat
 
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         reels=rf.Branch(clip=recording(embed=True)),
-        answer=recording(mask=True),
+        answer=recording(predict=True),
     )
     data = pl.DataFrame(
         {
@@ -801,14 +803,14 @@ def test_jitter_and_l1_reconstruction_loss(visual, tmp_path):
     torch.manual_seed(0)
     model = rf.Model(
         d_model=8,
-        n_layers=1,
+        mixer=rf.Transformer(n_layers=1),
         n_heads=2,
         clip=rf.Video(
             model="tiny",
             base=str(tmp_path),
             objective="l1",
             jitter=rf.Jitter(add=0.25, multiply=0.1),
-            mask=rf.Mask(rate=0.5, reconstruct=True),
+            task=rf.reconstruct(rate=0.5),
         ),
     )
     data = pl.DataFrame({"clip": ["bright.mp4", "glöcke.mp4", "bright.mp4", None]})
@@ -900,7 +902,12 @@ def test_xclip_videomae_vjepa2_vivit_and_timesformer_encoder_contracts(tmp_path)
         )
     assert bf16.dtype == torch.float32 and torch.isfinite(bf16).all()
     with pytest.raises(ValueError, match=r"/clip.*num_frames=6.*exactly 4"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(xclip_dir), num_frames=6, cache=False))
+        rf.Model(
+            d_model=8,
+            mixer=rf.Transformer(n_layers=1),
+            n_heads=2,
+            clip=rf.Video(model=str(xclip_dir), num_frames=6, cache=False),
+        )
 
     # 2. VideoMAE uses mean pooling in auto mode and rejects wrong num_frames.
     vmae_dir = tmp_path / "videomae"
@@ -919,12 +926,19 @@ def test_xclip_videomae_vjepa2_vivit_and_timesformer_encoder_contracts(tmp_path)
             intermediate_size=32,
         )
     ).save_pretrained(vmae_dir)
-    vmae_model = rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(vmae_dir), cache=False))
+    vmae_model = rf.Model(
+        d_model=8, mixer=rf.Transformer(n_layers=1), n_heads=2, clip=rf.Video(model=str(vmae_dir), cache=False)
+    )
     vmae_field = vmae_model.encode(pl.DataFrame({"clip": [str(clip_path)]}))["/clip"]
     vmae_vec = vmae_model.nodes["/clip"].embedder.encode(vmae_field.content, vmae_field.state)
     assert vmae_vec.shape == (1, 1, 16) and torch.isfinite(vmae_vec).all()
     with pytest.raises(ValueError, match=r"num_frames=6.*exactly 4"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(vmae_dir), num_frames=6, cache=False))
+        rf.Model(
+            d_model=8,
+            mixer=rf.Transformer(n_layers=1),
+            n_heads=2,
+            clip=rf.Video(model=str(vmae_dir), num_frames=6, cache=False),
+        )
 
     # 3. V-JEPA 2 unwraps .encoder, loads video_preprocessor_config.json without torchvision, and validates tubelet_size.
     vjepa_dir = tmp_path / "vjepa2"
@@ -965,13 +979,21 @@ def test_xclip_videomae_vjepa2_vivit_and_timesformer_encoder_contracts(tmp_path)
     assert vjepa_backbone.hidden_size == 16 and not hasattr(vjepa_backbone.model, "predictor")
     # Variable frame count divisible by tubelet_size=2 succeeds.
     vjepa_model = rf.Model(
-        d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(vjepa_dir), num_frames=6, cache=False)
+        d_model=8,
+        mixer=rf.Transformer(n_layers=1),
+        n_heads=2,
+        clip=rf.Video(model=str(vjepa_dir), num_frames=6, cache=False),
     )
     vjepa_field = vjepa_model.encode(pl.DataFrame({"clip": [str(clip_path)]}))["/clip"]
     vjepa_vec = vjepa_model.nodes["/clip"].embedder.encode(vjepa_field.content, vjepa_field.state)
     assert vjepa_vec.shape == (1, 1, 16) and torch.isfinite(vjepa_vec).all()
     with pytest.raises(ValueError, match="multiple of tubelet_size=2"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(vjepa_dir), num_frames=5, cache=False))
+        rf.Model(
+            d_model=8,
+            mixer=rf.Transformer(n_layers=1),
+            n_heads=2,
+            clip=rf.Video(model=str(vjepa_dir), num_frames=5, cache=False),
+        )
 
     # 4. ViViT supports auto/pooler/cls/mean pooling and rejects wrong num_frames.
     vivit_dir = tmp_path / "vivit"
@@ -996,7 +1018,12 @@ def test_xclip_videomae_vjepa2_vivit_and_timesformer_encoder_contracts(tmp_path)
         )
         assert out.shape == (1, 16) and torch.isfinite(out).all()
     with pytest.raises(ValueError, match=r"num_frames=6.*exactly 4"):
-        rf.Model(d_model=8, n_layers=1, n_heads=2, clip=rf.Video(model=str(vivit_dir), num_frames=6, cache=False))
+        rf.Model(
+            d_model=8,
+            mixer=rf.Transformer(n_layers=1),
+            n_heads=2,
+            clip=rf.Video(model=str(vivit_dir), num_frames=6, cache=False),
+        )
 
     # 5. TimeSformer uses CLS pooling in auto mode and supports variable frame counts.
     ts_dir = tmp_path / "timesformer"
@@ -1069,7 +1096,13 @@ def test_offline_xclip_training_prediction_and_checkpoint_with_loader_worker(tmp
     def recording(**options):
         return rf.Video(model=str(assets), store=str(tmp_path / "store"), **options)
 
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, clip=recording(embed=True), target=recording(mask=True))
+    model = rf.Model(
+        d_model=8,
+        mixer=rf.Transformer(n_layers=1),
+        n_heads=2,
+        clip=recording(embed=True),
+        target=recording(predict=True),
+    )
     data = pl.DataFrame({"clip": paths, "target": list(reversed(paths))})
     embedder = model.nodes["/clip"].embedder
     before = embedder.linear[0].weight.detach().clone()
@@ -1248,10 +1281,10 @@ def test_end_to_end_multiformat_relational_video_pipeline(tmp_path, monkeypatch)
             embed=True,
         )
         cameras = Camera(length=3, overflow="tail")
-        alert = rf.Boolean(mask=True)
-        severity = rf.Enum("normal", "high", mask=True)
+        alert = rf.Boolean(predict=True)
+        severity = rf.Enum("normal", "high", predict=True)
 
-    model = IncidentModel(d_model=32, n_layers=2, n_heads=4)
+    model = IncidentModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4)
     backbone = video.CachedModel.get_model(str(encoder_dir)).model
     initial_backbone = {name: param.detach().clone() for name, param in backbone.named_parameters()}
 
@@ -1361,7 +1394,7 @@ def test_end_to_end_multiformat_relational_video_pipeline(tmp_path, monkeypatch)
         yaml.safe_dump(
             {
                 "d_model": 16,
-                "n_layers": 1,
+                "mixer": {"type": "transformer", "n_layers": 1},
                 "n_heads": 2,
                 "fields": {
                     "footage": {
@@ -1372,7 +1405,7 @@ def test_end_to_end_multiformat_relational_video_pipeline(tmp_path, monkeypatch)
                         "window": 0.2,
                         "clip": "tail",
                     },
-                    "alert": {"type": "boolean", "mask": True},
+                    "alert": {"type": "boolean", "predict": True},
                 },
             }
         )

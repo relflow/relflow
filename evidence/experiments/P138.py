@@ -156,8 +156,8 @@ def cache_model(directory, width):
 
     class Inspection(rf.Model):
         clips = Clip(length=2)
-        pattern = rf.Enum(*LABELS["pattern"], mask=True)
-        motion = rf.Enum(*LABELS["motion"], mask=True)
+        pattern = rf.Enum(*LABELS["pattern"], predict=True)
+        motion = rf.Enum(*LABELS["motion"], predict=True)
 
     model = Inspection(preset=CONTROL.name)
 

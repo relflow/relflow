@@ -57,7 +57,7 @@ footage = rf.Video(model="./models/xclip-base-patch32-a2e27a7")
 
 ## How is this leaf trained?
 
-Downstream targets train a field-specific projection into the model's representation space while the pretrained video encoder remains frozen. A reconstructing mask adds state classification and an L1 or L2 objective against the pristine video vector. Jitter applies only to eligible training inputs.
+Downstream targets train a field-specific projection into the model's representation space while the pretrained video encoder remains frozen. A reconstruction objective adds state classification and an L1 or L2 objective against the pristine video vector. Jitter applies only to eligible training inputs.
 
 ### Predictions
 
@@ -78,7 +78,7 @@ import relflow as rf
 
 class Inspection(rf.Model):
     footage = rf.Video(base="s3://footage/by-digest/", immutable=True, window=4.0, max_windows=6)
-    defect = rf.Boolean(mask=True)
+    defect = rf.Boolean(predict=True)
 
 model = Inspection(preset="small")
 ```
