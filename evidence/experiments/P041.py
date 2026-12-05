@@ -113,7 +113,7 @@
 #
 # Use [preprocessing](/advanced/data-modules/) for exact business
 # arithmetic. For learned hierarchy compression, the
-# [nested Attention case](attention-preserves-nested-cardinality.html) tests a
+# [nested Attention case](P040.py) tests a
 # route that retains cardinality information through attention instead.
 #
 

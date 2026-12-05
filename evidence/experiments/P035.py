@@ -96,8 +96,8 @@
 #
 # Repeat three core seeds and ten calibration seeds. Test varying cardinality,
 # empty collections, and missing values, and tighten the equivariance contract.
-# The [grouped case](grouped-peer-deviation.html) adds membership selection;
-# the [supplied-mean control](supplied-peer-mean-control.html) removes aggregation.
+# The [grouped case](P032.py) adds membership selection;
+# the [supplied-mean control](P034.py) removes aggregation.
 #
 
 # %%

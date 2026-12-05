@@ -108,7 +108,7 @@
 # both fields but breaking their alignment. Labels stay unchanged, so error must
 # increase when the model responds to the changed pairs. The target is population
 # covariance, the mean centered product; Pearson correlation is not tested here.
-# [Supplied cross-deviations](supplied-cross-deviations.html) isolate its reduction.
+# [Supplied cross-deviations](P008.py) isolate its reduction.
 #
 # ### Remaining work
 #

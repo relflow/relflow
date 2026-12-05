@@ -122,7 +122,7 @@
 # at each query coordinate condition its decoder query over retained memory.
 # Source and query orders are independently shuffled. Rotating only query keys
 # while retaining target values should destroy the original association.
-# The [aligned control](aligned-position-control.html) shows what happens when
+# The [aligned control](P024.py) shows what happens when
 # position alone supplies an alternative answer path.
 #
 # Each seed of the panel draws its own records and initialization. The gates

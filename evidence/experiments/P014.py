@@ -106,7 +106,7 @@
 # breaking their pairing. Scoring these changed inputs against the original labels
 # must worsen error. Reordering complete items should leave the answer stable;
 # scaling every weight by 0.75 should scale the prediction by the same factor.
-# The [supplied-contribution control](supplied-contribution-sum.html) isolates the
+# The [supplied-contribution control](P015.py) isolates the
 # summation part of this task.
 #
 # ### Remaining work

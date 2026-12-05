@@ -97,7 +97,7 @@
 #
 # ### How it works
 #
-# The schema matches the [in-range count control](visible-count-sum.html).
+# The schema matches the [in-range count control](P004.py).
 # A Mean item branch has no item attention. Its averaged content is unchanged
 # by repeating equal values; its current structural count lane retains multiplicity.
 # The root additionally receives `item_count` as an ordinary Number. This is not
@@ -113,7 +113,7 @@
 #
 # Repeat across seeds and broaden the input distributions beyond repeated
 # values. This evidence establishes a route with an explicitly supplied count;
-# [Attention without a count field](attention-sum-unseen-lengths.html) covers the
+# [Attention without a count field](P002.py) covers the
 # separate structural-cardinality claim.
 #
 # The family’s promotion target is at least three core seeds and ten lightweight

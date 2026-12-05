@@ -99,7 +99,7 @@
 # `largest_session_average` target, broader value patterns, multiple Attention
 # output counts, and nested capacity ranges, followed by repeated-seed gates.
 #
-# The [nested-cardinality evidence](attention-preserves-nested-cardinality.html)
+# The [nested-cardinality evidence](P040.py)
 # tests a statistic whose answer changes when those same amounts are regrouped.
 # Use [preprocessing](/advanced/data-modules/) when a sum must be exact.
 #

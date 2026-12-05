@@ -107,8 +107,8 @@
 # the count lane, so the summary differs; the mean readout learns to ignore that
 # lane, and the test bounds the remaining drift at five percent of the target
 # spread. The same lane is what lets a total be recovered from this route, which
-# the [contribution count](mean-keeps-contribution-count.html) and
-# [cardinality](../structure/mean-keeps-cardinality.html) evidences measure.
+# the [contribution count](P013.py) and
+# [cardinality](P041.py) evidences measure.
 #
 # ### Remaining work
 #

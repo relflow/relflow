@@ -160,7 +160,7 @@
 # Add label, selected-group, and operation corruptions to this composed case.
 # Repeat three core seeds and ten calibration seeds, vary collection length, and
 # test absent groups and missing values. Sweep reduction width independently of
-# the number of requested cells. See the [filtered-mean control](filtered-mean.html).
+# the number of requested cells. See the [filtered-mean control](P026.py).
 #
 
 # %%

@@ -99,7 +99,7 @@
 # Mean averages encoded tokens, so the decoder still has to learn their numerical
 # interpretation. Passing this diagnostic supports reduction and decoding of
 # sufficient statistics. It does not prove learned centering or squaring; the
-# [raw-value variance evidence](raw-value-variance.html) checks those requirements.
+# [raw-value variance evidence](P007.py) checks those requirements.
 #
 # ### Remaining work
 #

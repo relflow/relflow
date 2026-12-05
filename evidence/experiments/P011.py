@@ -106,7 +106,7 @@
 # while retaining all label counts and numerical values. The control keeps the
 # original answer, so a group-sensitive model should score worse. Permuting
 # complete items should leave predictions stable. The
-# [raw-pair evidence](selected-group-raw-weighted-sum.html) adds the multiplication
+# [raw-pair evidence](P010.py) adds the multiplication
 # requirement that this diagnostic deliberately supplies.
 #
 # ### Remaining work

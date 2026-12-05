@@ -95,7 +95,7 @@
 # well as its normalized learned summary. These representations offer a route to
 # predicting sums with changing length. Independent values prevent count alone
 # from solving the task; a complete-item permutation checks approximate order
-# stability. [Unseen-length tests](attention-sum-unseen-lengths.html) separately
+# stability. [Unseen-length tests](P002.py) separately
 # check whether the learned behavior extends beyond interpolation.
 #
 # ### Remaining work

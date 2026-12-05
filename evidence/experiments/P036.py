@@ -102,7 +102,7 @@
 # Repeat three core seeds and ten calibration seeds, then increase identities
 # and test missing, duplicate, padded, or absent matches. This small persistent
 # vocabulary result does not establish compressed retrieval for fresh IDs; the
-# [Hash case](hash-identity.html) tests that distinction. Use an exact join in
+# [Hash case](P037.py) tests that distinction. Use an exact join in
 # preprocessing when exact value transfer is required.
 #
 

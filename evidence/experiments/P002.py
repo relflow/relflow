@@ -104,7 +104,7 @@
 #
 # ### How it works
 #
-# The schema matches the [in-range sum](attention-sum-in-range.html):
+# The schema matches the [in-range sum](P001.py):
 # learned `rf.Attention` reductions receive raw amounts without a supplied count.
 # Training lengths are one through six, while the unseen test set uses seven
 # through ten. Branch capacity is twelve, allowing these inputs without overflow.

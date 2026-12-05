@@ -99,7 +99,7 @@
 # Repeat three core seeds and ten calibration seeds. Vary group cardinalities,
 # test missing membership and singleton groups, and extend targets to ranks or
 # leave-one-out means. Current permutation gates allow approximate behavior.
-# The [one-summary variant](single-query-preserves-group-membership.html) tests
+# The [one-summary variant](P033.py) tests
 # whether a narrower collection route retains enough context.
 #
 

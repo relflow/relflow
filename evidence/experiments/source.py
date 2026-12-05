@@ -331,7 +331,6 @@ def registry(
             raise ValueError(f"{identifier}: evidence-requires must be a list of nonempty resource descriptions")
         entries[identifier] = {
             "script": script.relative_to(root).as_posix(),
-            "page": f"docs/evidence/{identifier}.py",
             "header": header,
             "run": recorded["results"].get(identifier),
             "report": recorded["report"],

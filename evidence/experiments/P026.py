@@ -106,7 +106,7 @@
 #
 # Repeat across three core seeds and ten calibration seeds. Add missing values,
 # absent groups, and variable group sizes. The next rung
-# [combines group selection with four operations](group-operation-composition.html).
+# [combines group selection with four operations](P027.py).
 # For an exact business calculation, compute the filtered mean in preprocessing.
 #
 

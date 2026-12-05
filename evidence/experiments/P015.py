@@ -96,7 +96,7 @@
 # and root combine six contributions into the masked sum target.
 #
 # This is a diagnostic control for the
-# [raw-pair evidence](raw-value-weight-sum.html). Success establishes fixed-length
+# [raw-pair evidence](P014.py). Success establishes fixed-length
 # summation of supplied products. It does not establish that the model learned
 # multiplication or same-item value–weight binding.
 #

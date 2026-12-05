@@ -99,7 +99,7 @@
 #
 # This tests whether an encoded average can be decoded into the population
 # cross-moment. It bypasses centering and pairwise multiplication. Compare it with
-# [aligned-pair covariance](aligned-pair-covariance.html) to localize a failure in
+# [aligned-pair covariance](P006.py) to localize a failure in
 # sibling interaction rather than in the final reduction.
 #
 # ### Remaining work

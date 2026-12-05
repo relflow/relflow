@@ -100,7 +100,7 @@
 # Repeat across three core seeds and ten calibration seeds, then vary candidate
 # count, selection rule, and payload type. This establishes a three-candidate
 # learning behavior; exact application retrieval belongs in preprocessing.
-# Compare the [attention route](attention-number-payload.html).
+# Compare the [attention route](P022.py).
 #
 
 # %%

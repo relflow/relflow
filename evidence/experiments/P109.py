@@ -95,7 +95,7 @@
 # shuffled-identity accuracy at most 0.35. These criteria are hypotheses, not
 # reused measurements from the old P019 proof.
 #
-# The paired [reconstructing-label experiment](reconstructing-category-labels.html)
+# The paired [reconstructing-label experiment](P110.py)
 # adds a mask to the Group field. That mask trains the state head; assignment
 # learning still depends on the downstream label objective.
 #

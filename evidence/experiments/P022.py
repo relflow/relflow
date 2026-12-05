@@ -103,7 +103,7 @@
 # Calibrate across three core seeds and ten calibration seeds. Sweep reduction
 # width and candidate count before treating summary capacity as established;
 # argmin, category payloads, and group-filtered retrieval remain unimplemented.
-# The [pass-through evidence](pass-through-number-payload.html) provides the simpler
+# The [pass-through evidence](P023.py) provides the simpler
 # route comparison. Use exact preprocessing when retrieval must be exact.
 #
 

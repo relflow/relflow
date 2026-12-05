@@ -91,7 +91,7 @@
 # ### Remaining work
 #
 # Repeat three core seeds and ten calibration seeds, then test missing operands
-# and variable lengths. The [raw ungrouped case](ungrouped-peer-deviation.html)
+# and variable lengths. The [raw ungrouped case](P035.py)
 # removes the supplied mean to test learned aggregation.
 #
 

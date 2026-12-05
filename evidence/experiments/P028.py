@@ -102,7 +102,7 @@
 # the label. Renaming identities consistently and permuting each side preserves
 # the relation; removing the shared right member destroys it.
 #
-# The [flat equality control](flat-unseen-hash-equality-control.html) succeeds,
+# The [flat equality control](P029.py) succeeds,
 # localizing the observed gap beyond the primitive unseen-identity comparison.
 #
 # ### Remaining work

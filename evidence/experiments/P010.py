@@ -111,7 +111,7 @@
 # group independently tests value–weight binding while preserving per-group
 # marginals. Both corruptions keep original labels and must worsen error.
 # Reordering complete items should preserve predictions. The
-# [supplied-product control](selected-group-supplied-contribution-sum.html)
+# [supplied-product control](P011.py)
 # separates multiplication from selection and reduction.
 #
 # ### Remaining work

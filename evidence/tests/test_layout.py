@@ -82,14 +82,10 @@ def test_registered_proofs_have_unique_standalone_scripts() -> None:
     actual -= {PROOFS / name for name in ("policies.py", "reporting.py", "run.py", "source.py")}
     assert actual == expected, f"proof scripts and results registry disagree: {actual ^ expected}"
     assert not list(PROOFS.rglob("test_*.py")), "learning experiments belong in standalone scripts"
-    pages = Counter(entry["page"] for entry in entries.values())
-    assert all(count == 1 for count in pages.values()), "each proof ID must own one published page"
 
     for identifier, entry in entries.items():
         path = ROOT / entry["script"]
         assert path.parent == PROOFS and path.name == f"{identifier}.py" and path.is_file(), path
-        page = Path(entry["page"])
-        assert page == Path(f"docs/evidence/{identifier}.py"), page
         module = ast.parse(path.read_text(), filename=str(path))
         declared = [
             ast.literal_eval(decorator.args[0])

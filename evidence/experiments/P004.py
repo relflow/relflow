@@ -100,13 +100,13 @@
 # Train and test lengths are one through six. Matched probes repeat 0.7 once or
 # six times, requiring totals 0.7 and 4.2. Their predictions must separate by more
 # than 2.5 and stay close to those targets. This isolates learning from a supplied
-# count; [the count-free Attention evidence](attention-sum-in-range.html) tests
+# count; [the count-free Attention evidence](P001.py) tests
 # structural recovery of multiplicity.
 #
 # ### Remaining work
 #
 # Repeat across seeds and test nonidentical bags, missing items, and nested
-# collections. [Unseen visible counts](visible-count-unseen-lengths.html) have a
+# collections. [Unseen visible counts](P005.py) have a
 # separate evidence; this case checks only the trained count range.
 #
 # The family’s promotion target is at least three core seeds and ten lightweight

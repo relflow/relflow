@@ -101,7 +101,7 @@
 #
 # Repeat three core seeds and ten calibration seeds, then sweep 2, 4, 8, and 16
 # entities. Add explicit permutation/equivariance tests, absent sources, duplicate
-# keys, padding, and Hash collisions. The [Category control](category-identity.html)
+# keys, padding, and Hash collisions. The [Category control](P036.py)
 # uses recurring identities and succeeds under the tested compression. Exact
 # production retrieval can use a preprocessing join.
 #

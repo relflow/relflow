@@ -94,7 +94,7 @@
 # shuffled-identity accuracy at most 0.35. These criteria are hypotheses, not
 # reused measurements from the old P019 proof.
 #
-# The [plain-input experiment](plain-input-is-dormant.html) leaves the Group
+# The [plain-input experiment](P109.py) leaves the Group
 # state unmasked. Both experiments use independent nuisance contexts and assess
 # known identities with an identity-shuffle control.
 #

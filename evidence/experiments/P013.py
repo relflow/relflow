@@ -123,8 +123,8 @@
 #
 # Check the count lane across seeds and at lengths the training data never
 # showed. Count-preserving routes without the lane are covered separately by
-# [Attention sums](attention-sum-unseen-lengths.html) and
-# [visible count with Mean](visible-count-sum.html).
+# [Attention sums](P002.py) and
+# [visible count with Mean](P004.py).
 #
 # The family’s promotion target is at least three core seeds and ten lightweight
 # calibration seeds.
