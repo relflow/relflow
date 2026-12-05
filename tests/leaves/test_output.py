@@ -188,12 +188,11 @@ def test_builtin_candidate_lists_declare_canonical_element_names(name):
 
 def test_vocabulary_labels_are_large_strings_cached_by_revision():
     vocabulary = OnlineVocabularyModel(size=4)
-    stateful = vocabulary.state
-    stateful.reserve([1, b"two"], learn=True)
+    vocabulary.extend([1, b"two"])
 
     first = vocabulary.labels()
     second = vocabulary.labels()
-    stateful.reserve("three", learn=True)
+    vocabulary.extend(["three"])
     third = vocabulary.labels()
 
     assert first is second

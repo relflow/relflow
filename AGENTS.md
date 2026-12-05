@@ -398,6 +398,12 @@ pickles at its own size rather than its shuffle window's. In-process batches
 are untouched. Keep `pin_memory` off with workers; pinning is a main-process
 cost, not an overlap.
 
+Workers encode vocabulary fields against each batch's own labels, and the
+model's `bind` maps them to rows, so loaders share a live vocabulary only when
+a preprocessor requests `encoding_context`. Contexts that workers read live,
+such as Quantile digests, share one process-wide manager
+(`leaves/shared/interprocess.py`) rather than one per field.
+
 `model.predict(...)` and `model.write(...)` return eager `polars.DataFrame`
 objects. Prediction accepts eager Polars DataFrames and Arrow inputs directly
 and retains a nonempty sequence of mappings as a small interactive convenience;

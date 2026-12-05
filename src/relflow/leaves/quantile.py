@@ -6,7 +6,6 @@ import math
 from collections.abc import Mapping
 from dataclasses import InitVar, dataclass
 from functools import partial
-from multiprocessing import Manager
 from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, Unpack, cast
 
 import numpy as np
@@ -32,6 +31,7 @@ from relflow.leaves.base import (
 )
 from relflow.leaves.number import precise
 from relflow.leaves.output import array, struct
+from relflow.leaves.shared import interprocess
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
 from relflow.leaves.shared.digest import Digest
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
@@ -87,15 +87,14 @@ class Snapshot:
     def share(self) -> None:
         if self.manager is None:
             payload = self.master[0]
-            self.manager = Manager()
+            self.manager = interprocess.acquire()
             self.master = self.manager.list([payload])
 
     def freeze(self) -> None:
         if self.manager is not None:
-            manager = self.manager
             self.master = [self.master[0]]
             self.manager = None
-            manager.shutdown()
+            interprocess.release()
 
 
 class Distribution(torch.nn.Module):

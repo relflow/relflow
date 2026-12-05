@@ -1,11 +1,8 @@
 from __future__ import annotations
 
 import hashlib
-import math
-from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import partial, partialmethod
-from multiprocessing import Manager
 from multiprocessing.managers import ListProxy, SyncManager
 from threading import RLock
 from typing import TYPE_CHECKING, Any, Callable, cast
@@ -24,6 +21,7 @@ from relflow.distributed import (
     is_rank_zero,
     synchronize_epoch_metrics,
 )
+from relflow.leaves.shared import interprocess
 from relflow.leaves.shared.counter import Counter
 from relflow.logging import logger
 from relflow.schema.enums import State, Strata, TensorKey
@@ -69,24 +67,6 @@ def canonical(values: pa.Array | pa.ChunkedArray) -> pa.Array | pa.ChunkedArray:
     return values
 
 
-def atoms(labels: list[Any]) -> pa.Array:
-    """One canonical Arrow array for Python vocabulary labels.
-
-    Labels come from one Arrow column family, so they share one scalar type;
-    ``index_in`` then matches batch columns of any width in that family.
-    """
-    try:
-        array = pa.array(labels)
-    except OverflowError:
-        array = pa.array(labels, type=pa.uint64())
-    except (pa.ArrowInvalid, pa.ArrowTypeError) as error:
-        raise ValueError(
-            "vocabulary labels must share one scalar type (bool, int, float, str, or bytes); "
-            "normalize the source column in a preprocessor"
-        ) from error
-    return cast(pa.Array, canonical(array))
-
-
 def positions(values: pa.Array, vocabulary: pa.Array) -> np.ndarray:
     """Vocabulary positions of labels, or -1 for absent labels and float NaN."""
     if not len(values) or not len(vocabulary):
@@ -127,10 +107,27 @@ def capacity(initial: int, required: int) -> int:
 
 @dataclass(frozen=True)
 class VocabularyBatch:
-    """An immutable Arrow dictionary for the IDs in one prefetched batch."""
+    """One prefetched batch's labels as an immutable Arrow dictionary.
+
+    Workers encode each label as its position in ``labels``, independent of
+    rank, prefetch order, and the model's live vocabulary; ``resolve`` maps
+    those positions to model rows before forward.
+    """
 
     labels: pa.Array
-    size: int
+    strip: bool = False
+    cased: bool = True
+
+    @property
+    def size(self) -> int:
+        return max(1, len(self.labels))
+
+    def indices(self, values: pa.Array | pa.ChunkedArray) -> np.ndarray:
+        """Batch positions of a non-null token column; float NaN and absent labels encode as -1."""
+        array = values.combine_chunks() if isinstance(values, pa.ChunkedArray) else values
+        if array.null_count:
+            raise ValueError("vocabulary token arrays cannot contain nulls")
+        return positions(cast(pa.Array, fold(array, strip=self.strip, cased=self.cased)), self.labels)
 
     def resolve(
         self, vocabulary: OnlineVocabularyModel, *, learn: bool, device: torch.device, resize: Resize
@@ -209,36 +206,39 @@ class VocabularyStorage:
 
 
 class VocabularyState:
+    """A field's live vocabulary as an encoding context.
+
+    Workers encode each batch against its own labels, so this context only
+    batches them and lets preprocessors read the live labels.
+    """
+
+    # Worker encoding reads only the batch's own labels, so loaders share this
+    # state only when a preprocessor reads the encoding context.
+    isolated = True
+
     def __init__(
         self,
         storage: VocabularyStorage,
-        size: int,
         share: Callable[[], VocabularyStorage] | None = None,
         *,
         strip: bool = False,
         cased: bool = True,
     ):
         self.storage = storage
-        self.size: int = size
         self._share = share
         self.strip: bool = strip
         self.cased: bool = cased
-        self.vocab: list[Any] = []
-        self.index: dict[Any, int] = {}
-        self._atoms: pa.Array | None = None
-        self.refresh(force=True)
 
     def __getstate__(self) -> dict[str, Any]:
         state = self.__dict__.copy()
         state["_share"] = None
-        state["_atoms"] = None
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         self.__dict__.update(state)
 
     def batch(self, values: pa.Array | pa.ChunkedArray) -> tuple[object, object]:
-        """Keep worker IDs independent of rank, prefetch order, and live capacity."""
+        """Encode against the batch's own labels, which also bind the batch to model rows."""
         array = values.combine_chunks() if isinstance(values, pa.ChunkedArray) else values
         while (
             pa.types.is_list(array.type)
@@ -246,47 +246,18 @@ class VocabularyState:
             or pa.types.is_fixed_size_list(array.type)
         ):
             array = pc.list_flatten(array)
-        labels = pc.unique(pc.drop_null(cast(pa.Array, fold(array, strip=self.strip, cased=self.cased))))
+        folded = cast(pa.Array, fold(pc.drop_null(array), strip=self.strip, cased=self.cased))
+        labels = cast(pa.Array, pc.unique(canonical(folded)))
         if len(labels) and pa.types.is_floating(labels.type):
             # NaN is never equal to itself, so it cannot key a vocabulary; extensions give it a state instead.
             labels = pc.filter(labels, pc.invert(pc.is_nan(labels)))
-        size = max(1, len(labels))
-        local = OnlineVocabularyModel(size=size, strip=self.strip, cased=self.cased)
-        local.load_snapshot(labels.to_pylist())
-        return local.state, VocabularyBatch(labels=labels, size=size)
+        batch = VocabularyBatch(labels=labels, strip=self.strip, cased=self.cased)
+        return batch, batch
 
     def share(self) -> None:
-        if self._share is None:
-            return
-
-        self.storage = self._share()
-        self.refresh(force=True)
-
-    def refresh(self, force: bool = False) -> None:
-        master_size = len(self.master)
-        vocab_size = len(self.vocab)
-
-        if not force and master_size == vocab_size:
-            return
-
-        self._atoms = None
-        if force or master_size < vocab_size:
-            self.vocab = list(self.master)
-            self.index = {word: index for index, word in enumerate(self.vocab)}
-            return
-
-        for word in self.master[vocab_size:]:
-            if word in self.index:
-                continue
-
-            self.index[word] = len(self.vocab)
-            self.vocab.append(word)
-
-    def atoms(self) -> pa.Array:
-        """Return the cached vocabulary as one canonical Arrow array."""
-        if self._atoms is None or len(self._atoms) != len(self.vocab):
-            self._atoms = atoms(self.vocab)
-        return self._atoms
+        """Move the model's vocabulary into multiprocessing-safe storage for preprocessors to read."""
+        if self._share is not None:
+            self.storage = self._share()
 
     @property
     def master(self) -> list[Any] | ListProxy[Any]:
@@ -295,89 +266,6 @@ class VocabularyState:
     @property
     def lock(self) -> Any:
         return self.storage.lock
-
-    @property
-    def unavailable_index(self) -> int:
-        return -1
-
-    def reserve(self, values: Any, *, learn: bool) -> None:
-        """Reserve every scalar token found in a JSON-like nested value."""
-        # A checkpoint restore can shrink the master while an existing loader
-        # still holds this state. Refresh before consulting its cached index.
-        self.refresh()
-        if not learn:
-            return
-
-        candidates: list[Any] = []
-        seen: set[Any] = set()
-        for word in self.tokens(values):
-            # NaN never equals itself, so it can neither key nor be found in a
-            # vocabulary; admitting it would grow this state past its batch.
-            if word is None or word in self.index or word in seen or (isinstance(word, float) and math.isnan(word)):
-                continue
-
-            seen.add(word)
-            candidates.append(word)
-
-        if not candidates:
-            return
-
-        with self.lock:
-            self.refresh()
-            for word in candidates:
-                if word in self.index:
-                    continue
-
-                self.index[word] = len(self.vocab)
-                self.vocab.append(word)
-                self.master.append(word)
-            self._atoms = None
-            self.size = capacity(self.size, len(self.vocab))
-
-    def encode(self, word: Any) -> int | None:
-        if word is None:
-            return None
-
-        if word not in self.index:
-            self.refresh()
-
-        return self.index.get(word, self.unavailable_index)
-
-    def indices(self, values: pa.Array | pa.ChunkedArray, *, learn: bool) -> np.ndarray:
-        """Encode one whole non-null Arrow token column; float NaN encodes as unavailable."""
-
-        array = values.combine_chunks() if isinstance(values, pa.ChunkedArray) else values
-        if array.null_count:
-            raise ValueError("vocabulary token arrays cannot contain nulls")
-        if not len(array):
-            self.reserve((), learn=learn)
-            return np.empty(0, dtype=np.int64)
-        array = cast(pa.Array, fold(array, strip=self.strip, cased=self.cased))
-
-        if learn:
-            self.reserve(pc.unique(array).to_pylist(), learn=True)
-        else:
-            self.refresh()
-        return positions(array, self.atoms())
-
-    def tokens(self, values: Any) -> Iterable[Any]:
-        if values is None:
-            return
-
-        if isinstance(values, str | bytes):
-            yield values
-            return
-
-        if isinstance(values, Iterable):
-            for value in values:
-                yield from self.tokens(value)
-            return
-
-        yield values
-
-    def __len__(self) -> int:
-        self.refresh()
-        return len(self.vocab)
 
 
 class OnlineVocabularyModel(torch.nn.Module):
@@ -427,12 +315,12 @@ class OnlineVocabularyModel(torch.nn.Module):
         return self.manager is not None
 
     def share(self) -> None:
-        """Move vocabulary state into multiprocessing-safe storage."""
+        """Move vocabulary state into the process's multiprocessing-safe storage."""
         if self.manager is not None:
             return
 
         master = list(self.master)
-        self.manager = Manager()
+        self.manager = interprocess.acquire()
         self.master = self.manager.list(master)
         self.lock = self.manager.Lock()
         self._snapshot_cache = None
@@ -443,13 +331,12 @@ class OnlineVocabularyModel(torch.nn.Module):
         if self.manager is None:
             return
 
-        manager = self.manager
         self.master = list(self.master)
         self.lock = LocalLock()
         self.manager = None
         self._snapshot_cache = None
         self._snapshot_size = -1
-        manager.shutdown()
+        interprocess.release()
 
     def shared_state(self) -> VocabularyStorage:
         self.share()
@@ -496,13 +383,7 @@ class OnlineVocabularyModel(torch.nn.Module):
 
     @property
     def state(self) -> VocabularyState:
-        return VocabularyState(
-            storage=self.storage,
-            size=self.size,
-            share=self.shared_state,
-            strip=self.strip,
-            cased=self.cased,
-        )
+        return VocabularyState(storage=self.storage, share=self.shared_state, strip=self.strip, cased=self.cased)
 
     def snapshot(self) -> list[Any]:
         size = len(self.master)
@@ -699,7 +580,6 @@ __all__ = [
     "VocabularyState",
     "VocabularySyncCallback",
     "admissible",
-    "atoms",
     "canonical",
     "capacity",
     "fold",

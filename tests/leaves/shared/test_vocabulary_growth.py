@@ -104,7 +104,7 @@ def assert_encoding(model, kind, field, labels, *, inputs=True, address=ADDRESS)
                 assert rows[row][rows[row].ge(0)].tolist() == expected
             torch.testing.assert_close(content["unavailable"].reshape(-1)[valued], unavailable[valued])
     else:
-        unavailable = model.interprocess_encoding_context[address].unavailable_index
+        unavailable = -1
         expected = [vocabulary.index(label) if label in vocabulary else unavailable for label in labels]
         for content, valued in contents:
             assert content.reshape(-1)[valued].tolist() == torch.tensor(expected)[valued].tolist()

@@ -314,9 +314,8 @@ def test_online_vocabulary_model_uses_local_storage_until_shared():
 
     local_state = vocab.state
     assert isinstance(local_state.master, list)
-    local_state.reserve("ALPHA", learn=True)
-    assert local_state.encode("ALPHA") == 0
-    assert vocab.snapshot() == ["ALPHA"]
+    vocab.extend(["ALPHA"])
+    assert list(local_state.master) == ["ALPHA"]
 
     vocab.share()
 
@@ -324,9 +323,8 @@ def test_online_vocabulary_model_uses_local_storage_until_shared():
     assert vocab.is_shared is True
     assert not isinstance(vocab.state.master, list)
 
-    shared_state = vocab.state
-    shared_state.reserve("BETA", learn=True)
-    assert shared_state.encode("BETA") == 1
+    vocab.extend(["BETA"])
+    assert list(vocab.state.master) == ["ALPHA", "BETA"]
     assert vocab.snapshot() == ["ALPHA", "BETA"]
 
     vocab.freeze()
@@ -337,19 +335,18 @@ def test_online_vocabulary_model_uses_local_storage_until_shared():
     assert vocab.snapshot() == ["ALPHA", "BETA"]
 
 
-def test_vocabulary_reservations_refresh_after_checkpoint_restore():
+def test_encoding_context_reads_the_restored_vocabulary():
     vocabulary = OnlineVocabularyModel(size=8)
     vocabulary.load_snapshot(["ALPHA"])
     checkpoint = vocabulary.state_dict()
     context = vocabulary.state
-    context.reserve("BETA", learn=True)
-    assert vocabulary.snapshot() == ["ALPHA", "BETA"]
+    vocabulary.extend(["BETA"])
+    assert list(context.master) == ["ALPHA", "BETA"]
 
     vocabulary.load_state_dict(checkpoint)
-    assert vocabulary.snapshot() == ["ALPHA"]
-    context.reserve("BETA", learn=True)
-    assert context.encode("BETA") == 1
-    assert vocabulary.snapshot() == ["ALPHA", "BETA"]
+    assert list(context.master) == ["ALPHA"]
+    vocabulary.extend(["BETA"])
+    assert list(context.master) == ["ALPHA", "BETA"]
 
 
 @pytest.mark.integration

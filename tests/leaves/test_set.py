@@ -40,7 +40,10 @@ def build_schema(
     )
 
 
-def vocabulary_state(size: int = 8):
+CAPACITY = 8
+
+
+def vocabulary_state(size: int = CAPACITY):
     return OnlineVocabularyModel(size=size).state
 
 
@@ -114,7 +117,7 @@ def test_set_nested_mask_string_is_an_ordinary_label():
         state=state,
     )
 
-    assert state.vocab == ["<MASK>", "ALPHA"]
+    assert list(state.master) == ["<MASK>", "ALPHA"]
     assert field.state.tolist() == [[[State.valued.value]]]
     assert field.content["indices"][0, 0, 0].tolist() == [0, 1]
 
@@ -284,7 +287,7 @@ def test_set_loss_does_not_mutate_counter():
         payload=TensorDict(
             {
                 TensorKey.state: torch.zeros(*field.state.shape, len(State)),
-                TensorKey.content: torch.zeros(*field.state.shape, state.size),
+                TensorKey.content: torch.zeros(*field.state.shape, CAPACITY),
             },
             batch_size=field.batch_size,
         ),

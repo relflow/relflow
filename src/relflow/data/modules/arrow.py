@@ -23,7 +23,7 @@ import relflow
 from relflow.data.geometry import Encoded, Retain, retention
 from relflow.data.iterables import encode
 from relflow.data.modules.base import InterprocessEncodingContext, StratumConfig
-from relflow.data.processors import Preprocessor, PreprocessorInput, arrow, polars
+from relflow.data.processors import Preprocessor, PreprocessorInput, PreprocessorProvider, arrow, polars
 from relflow.data.sources import Source
 from relflow.data.sources import source as file_source
 from relflow.distributed import broadcast_object, rank, world_size
@@ -1036,9 +1036,13 @@ class ArrowDataModule(lit.LightningDataModule):
         options = self.options[normalized]
         encoding_context = self.encoding_context
         if options.num_workers:
+            # Isolated contexts encode each batch from its own labels; workers need them live only to read.
+            readers = any(
+                PreprocessorProvider.encoding_context.value in processor.runtime for processor in options.preprocessors
+            )
             for context in encoding_context.values():
                 share = getattr(context, "share", None)
-                if callable(share):
+                if callable(share) and (readers or not getattr(context, "isolated", False)):
                     share()
 
         return loader(

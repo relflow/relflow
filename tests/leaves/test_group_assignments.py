@@ -190,10 +190,10 @@ def test_override_rolls_back_when_prediction_scope_raises():
 
     with pytest.raises(RuntimeError, match="prediction failed"):
         with rf.Group.override(model, ADDRESS, {"overridden": 3}):
-            assert embedder.vocab.state.index["overridden"] == 0
+            assert embedder.vocab.index()["overridden"] == 0
             raise RuntimeError("prediction failed")
 
-    assert "overridden" not in embedder.vocab.state.index
+    assert "overridden" not in embedder.vocab.index()
     assert torch.equal(embedder.embeddings["group"].weight[0], original)
 
 
@@ -220,7 +220,7 @@ def test_override_restores_an_existing_assignment():
         assert assignment(model, "existing") == 3
 
     assert list(embedder.vocab.master) == ["existing"]
-    assert embedder.vocab.state.index["existing"] == index
+    assert embedder.vocab.index()["existing"] == index
     assert torch.equal(embedder.embeddings["group"].weight[index], original)
     assert assignment(model, "existing") == 1
 
@@ -234,7 +234,7 @@ def test_override_blocks_checkpointing_and_model_mutation(tmp_path: Path):
         with pytest.raises(RuntimeError, match="active loop"):
             model.reset(ADDRESS)
 
-    assert "temporary" not in group_embedder(model).vocab.state.index
+    assert "temporary" not in group_embedder(model).vocab.index()
 
 
 def test_runtime_assignments_reject_active_models_and_shared_vocabulary(
@@ -271,7 +271,7 @@ def test_override_replaces_encoder_row_for_oov_token():
 
     with rf.Group.override(model, ADDRESS, {"overridden-oov": 2}):
         # During the override, this token is encoded as valued/index 0.
-        overridden_index = embedder.vocab.state.index["overridden-oov"]
+        overridden_index = embedder.vocab.index()["overridden-oov"]
         overridden_output = embedder.embed(valued_token(overridden_index)).payload.clone()
 
     with torch.no_grad():
@@ -299,7 +299,7 @@ def test_persistent_assignment_survives_predict_calls():
     embedder.eval()
 
     rf.Group.assign(model, ADDRESS, "returning-token", 3)
-    assigned_index = embedder.vocab.state.index["returning-token"]
+    assigned_index = embedder.vocab.index()["returning-token"]
     first_row = embedder.embeddings["group"].weight[assigned_index].detach().clone()
 
     # Simulate a subsequent predict call by running the embedder again.
@@ -319,7 +319,7 @@ def test_persistent_assignment_round_trips_through_checkpoint(tmp_path: Path):
     restored = rf.Model.load(pathname)
     embedder = group_embedder(restored)
 
-    assert embedder.vocab.state.index["persistent"] == index
+    assert embedder.vocab.index()["persistent"] == index
     assert assignment(restored, "persistent") == 2
 
 

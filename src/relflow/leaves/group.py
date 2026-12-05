@@ -255,11 +255,11 @@ def observe(
 
     if not learn:
         return None
-    if not isinstance(state, VocabularyState):
+    if not isinstance(state, VocabularyBatch):
         raise RuntimeError(f"group field at '{address}' requires a vocabulary encoding context")
 
     values, nan = admissible(field)
-    content = torch.from_numpy(state.indices(values, learn=True))
+    content = torch.from_numpy(state.indices(values))
     return TensorDict(
         {
             TensorKey.state: tally(torch.from_numpy(states(field, nan)), len(State)),
@@ -299,8 +299,10 @@ class TensorField(TensorFieldBase[torch.Tensor]):
         present, trainable, inferred = masks(projection)
         strata = sources.strata
         state = context.state
-        if state is not None and not isinstance(state, VocabularyState):
-            raise TypeError(f"group field at '{address}' requires VocabularyState context, got {type(state).__name__}")
+        if state is not None and not isinstance(state, VocabularyBatch):
+            raise TypeError(
+                f"group field at '{address}' requires a vocabulary batch context, got {type(state).__name__}"
+            )
 
         def encode(field: RaggedField) -> tuple[torch.Tensor, torch.Tensor]:
             if not len(field.values):
@@ -309,7 +311,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
                 raise RuntimeError(f"group field at '{address}' requires a vocabulary encoding context")
             values, nan = admissible(field)
             tokens = np.full(len(nan), -1, dtype=np.int64)
-            tokens[~nan] = state.indices(values, learn=False)
+            tokens[~nan] = state.indices(values)
             return torch.from_numpy(field.place(tokens, fill=0)), torch.from_numpy(states(field, nan))
 
         content, state_tensor = encode(input)
@@ -443,7 +445,7 @@ class Embedder(EmbedderBase):
     def assign_token(self, token: Any, assignment: Assignment) -> int:
         values = self.assignment(assignment)
         weight = cast(torch.Tensor, self.embeddings[TensorKey.group.name].weight)
-        index = self.vocab.state.index.get(token)
+        index = self.vocab.index().get(token)
         if index is None:
             if len(self.vocab.master) >= self.capacity:
                 raise ValueError(f"group field {self.origin} at capacity ({self.capacity}); cannot assign {token!r}")
@@ -465,7 +467,7 @@ class Embedder(EmbedderBase):
         saved: list[tuple[int, torch.Tensor, bool]] = []
         try:
             for token, assignment in assignments.items():
-                existing = self.vocab.state.index.get(token)
+                existing = self.vocab.index().get(token)
                 if existing is not None:
                     original = weight[existing].detach().clone()
                     self.assign_token(token, assignment)
@@ -599,7 +601,7 @@ class GroupRuntime:
         with embedder.vocab.lock:
             self.assert_writable(model, embedder)
             embedder.assignment(assignment)
-            required = len(embedder.vocab.master) + int(token not in embedder.vocab.state.index)
+            required = len(embedder.vocab.master) + int(token not in embedder.vocab.index())
             resize = Resize(optimizers(model))
             embedder.resize(capacity(embedder.capacity, required), resize)
             resize.commit()
@@ -612,7 +614,7 @@ class GroupRuntime:
         model, embedder = self.resolve()
         with embedder.vocab.lock:
             self.assert_writable(model, embedder)
-            index = embedder.vocab.state.index
+            index = embedder.vocab.index()
             for assignment in assignments.values():
                 embedder.assignment(assignment)
             required = len(index) + sum(token not in index for token in assignments)

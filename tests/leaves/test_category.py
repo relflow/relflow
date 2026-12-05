@@ -49,7 +49,10 @@ def build_schema(
     )
 
 
-def vocabulary_state(size: int = 8):
+CAPACITY = 8
+
+
+def vocabulary_state(size: int = CAPACITY):
     return OnlineVocabularyModel(size=size).state
 
 
@@ -70,46 +73,21 @@ def tensorfield(
     )
 
 
-def test_category_vocabulary_refreshes_stale_validation_snapshot():
-    vocabulary = OnlineVocabularyModel(size=8)
-    validation_state = vocabulary.state
-    training_state = vocabulary.state
-
-    training_state.reserve("ALPHA", learn=True)
-    validation_state.reserve("ALPHA", learn=False)
-
-    assert training_state.encode("ALPHA") == 0
-    assert validation_state.encode("ALPHA") == 0
-    assert len(validation_state) == 1
-
-
 def test_category_vocabulary_batch_dictionary_does_not_publish_unseen_tokens():
     vocabulary = OnlineVocabularyModel(size=1)
     state, binding = vocabulary.state.batch(pa.array(["ALPHA", "BETA"]))
 
-    assert state.encode("ALPHA") == 0
-    assert state.encode("BETA") == 1
+    assert state is binding
+    assert state.indices(pa.array(["BETA", "ALPHA", "OMEGA"])).tolist() == [1, 0, -1]
     assert binding.labels.to_pylist() == ["ALPHA", "BETA"]
     assert vocabulary.snapshot() == []
-
-
-def test_category_vocabulary_reserves_nested_tokens_in_batch():
-    vocabulary = OnlineVocabularyModel(size=8)
-    state = vocabulary.state
-
-    state.reserve([[["ALPHA", None, "BETA"], ["ALPHA"]]], learn=True)
-
-    assert vocabulary.snapshot() == ["ALPHA", "BETA"]
-    assert state.encode("ALPHA") == 0
-    assert state.encode("BETA") == 1
 
 
 def test_category_vocabulary_batch_dictionary_is_unique_per_call():
     vocabulary = OnlineVocabularyModel(size=8)
     state, binding = vocabulary.state.batch(pa.array([["ALPHA", "ALPHA"], ["BETA"]]))
 
-    assert state.encode("ALPHA") == 0
-    assert state.encode("BETA") == 1
+    assert state.indices(pa.array(["ALPHA", "BETA"])).tolist() == [0, 1]
     assert binding.labels.to_pylist() == ["ALPHA", "BETA"]
     assert vocabulary.snapshot() == []
 
@@ -351,7 +329,7 @@ def test_category_loss_does_not_mutate_counters():
         state=state,
     )
     embedder = Embedder(schema=schema, address=ADDRESS)
-    embedder.vocab.load_snapshot(state.vocab)
+    embedder.vocab.load_snapshot(list(state.master))
     decoder = Decoder(schema=schema, address=ADDRESS)
     module = TrackingModule(schema=schema, embedder=embedder, decoder=decoder)
 
@@ -362,7 +340,7 @@ def test_category_loss_does_not_mutate_counters():
                 TensorKey.state: torch.zeros(*field.state.shape, len(State)),
                 TensorKey.content: torch.zeros(
                     *field.content.shape,
-                    state.size,
+                    CAPACITY,
                 ),
             },
             batch_size=field.batch_size,
@@ -402,7 +380,7 @@ def test_category_loss_retains_state_supervision_for_unavailable_content():
         payload=TensorDict(
             {
                 TensorKey.state: torch.zeros(*field.state.shape, len(State)),
-                TensorKey.content: torch.zeros(*field.content.shape, state.size),
+                TensorKey.content: torch.zeros(*field.content.shape, CAPACITY),
             },
             batch_size=field.batch_size,
         ),

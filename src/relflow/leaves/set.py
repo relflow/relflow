@@ -145,7 +145,7 @@ def observe(
 
     if not learn:
         return None
-    if not isinstance(state, VocabularyState):
+    if not isinstance(state, VocabularyBatch):
         raise RuntimeError(f"set field at '{address}' requires a vocabulary encoding context")
 
     values = field.values.combine_chunks() if isinstance(field.values, pa.ChunkedArray) else field.values
@@ -156,7 +156,7 @@ def observe(
     if len(values) and pa.types.is_floating(values.type):
         # NaN is not a member: drop it like a null element.
         values = pc.filter(values, pc.invert(pc.is_nan(values)))
-    indices = state.indices(values, learn=True)
+    indices = state.indices(values)
     return TensorDict(
         {
             TensorKey.state: tally(torch.from_numpy(field.dense.copy()), len(State)),
@@ -197,8 +197,8 @@ class TensorField(TensorFieldBase[TensorDict]):
         strata = sources.strata
         request: Request = cast(Request, schema.requests[address])
         state = context.state
-        if state is not None and not isinstance(state, VocabularyState):
-            raise TypeError(f"set field at '{address}' requires VocabularyState context, got {type(state).__name__}")
+        if state is not None and not isinstance(state, VocabularyBatch):
+            raise TypeError(f"set field at '{address}' requires a vocabulary batch context, got {type(state).__name__}")
 
         def encode(field: RaggedField) -> TensorDict:
             values = field.values.combine_chunks() if isinstance(field.values, pa.ChunkedArray) else field.values
@@ -223,7 +223,7 @@ class TensorField(TensorFieldBase[TensorDict]):
                 finite = pc.invert(pc.is_nan(flattened))
                 flattened = pc.filter(flattened, finite)
                 parents = pc.filter(parents, finite)
-            indices = state.indices(flattened, learn=False) if state is not None else np.empty(0, dtype=np.int64)
+            indices = state.indices(flattened) if state is not None else np.empty(0, dtype=np.int64)
             pairs = np.empty((0, 2), dtype=np.int64)
             if len(indices):
                 rows = parents.to_numpy(zero_copy_only=False)

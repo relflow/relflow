@@ -22,9 +22,11 @@ Rules for adding helpers here:
 3. Use narrow optional protocols for cross-layer behavior.
    `BatchContext.batch(...)` isolates worker encoding from live model resources;
    the extension's registered `bind` component resolves that batch before forward.
-   Contexts may expose `share()` for opt-in multiprocessing-safe storage.
-   Extension-specific operations belong in the helper module or its registered
-   component, not in data/root code.
+   Contexts may expose `share()` for opt-in multiprocessing-safe storage. A
+   context whose worker encoding reads only the batch's own data declares
+   `isolated = True`; loaders then share it only when a preprocessor requests
+   `encoding_context`. Extension-specific operations belong in the helper module
+   or its registered component, not in data/root code.
 
 4. Keep multiprocessing lazy and loop-scoped.
    Helper construction must be cheap and local. Creating a `Model` with a
@@ -32,6 +34,8 @@ Rules for adding helpers here:
    processes, network connections, or other process-global resources. Activate
    multiprocessing for mutable learned state only when a train dataloader needs
    worker sharing, and return that state to local storage when the fit loop ends.
+   Shared state acquires the process's one manager from `interprocess.acquire()`
+   and releases it on return, so a model with many fields starts one server.
    An immutable derived-artifact cache may lazily start its local owner at first
    access and share that owner with loader workers through the context protocol.
 

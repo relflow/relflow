@@ -38,32 +38,45 @@ def test_lookup_cache_follows_admissions_and_snapshots():
     assert vocabulary.lookup(pa.array(["alpha", "beta"])).tolist() == [-1, 0]
 
 
-def test_worker_state_rejects_vocabularies_without_one_scalar_type():
-    vocabulary = OnlineVocabularyModel()
-    vocabulary.load_snapshot([True, 1])
-
-    with pytest.raises(ValueError, match="one scalar type"):
-        vocabulary.state.indices(pa.array([1]), learn=False)
-
-
-def test_worker_state_never_admits_float_nan():
+def test_worker_batch_never_admits_float_nan():
     vocabulary = OnlineVocabularyModel()
     column = pa.array([1.0, float("nan"), 2.0, float("nan")])
 
     state, binding = vocabulary.state.batch(column)
-    indices = state.indices(column, learn=True)
 
-    assert isinstance(binding, VocabularyBatch)
+    assert state is binding and isinstance(binding, VocabularyBatch)
     assert binding.labels.to_pylist() == [1.0, 2.0] and binding.size == 2
-    assert indices.tolist() == [0, -1, 1, -1]
-    assert state.size == binding.size and len(state) == 2
-    assert state.indices(column, learn=False).tolist() == [0, -1, 1, -1]
+    assert binding.indices(column).tolist() == [0, -1, 1, -1]
+    assert vocabulary.snapshot() == []
+
+
+def test_worker_batch_keys_one_signed_zero():
+    state, binding = OnlineVocabularyModel().state.batch(pa.array([-0.0, 1.0, 0.0]))
+
+    assert binding.labels.to_pylist() == [0.0, 1.0]
+    assert binding.indices(pa.array([0.0, -0.0, 1.0, 3.0])).tolist() == [0, 0, 1, -1]
+
+
+def test_worker_batch_folds_labels_before_keying_them():
+    vocabulary = OnlineVocabularyModel(strip=True, cased=False)
+
+    state, binding = vocabulary.state.batch(pa.array([[" Foo", "foo "], ["BAR"], None]))
+
+    assert binding.labels.to_pylist() == ["foo", "bar"]
+    assert binding.indices(pa.array(["FOO", " bar", "baz"])).tolist() == [0, 1, -1]
+
+
+def test_worker_batch_rejects_null_tokens():
+    _, binding = OnlineVocabularyModel().state.batch(pa.array(["alpha"]))
+
+    with pytest.raises(ValueError, match="cannot contain nulls"):
+        binding.indices(pa.array(["alpha", None]))
 
 
 def test_resolve_admits_only_unseen_labels_in_batch_order():
     vocabulary = OnlineVocabularyModel()
     vocabulary.load_snapshot(["alpha"])
-    binding = VocabularyBatch(labels=pa.array(["gamma", "alpha", "beta"]), size=3)
+    binding = VocabularyBatch(labels=pa.array(["gamma", "alpha", "beta"]))
     resize = Resize()
 
     mapping, size = binding.resolve(vocabulary, learn=True, device=torch.device("cpu"), resize=resize)
@@ -75,7 +88,7 @@ def test_resolve_admits_only_unseen_labels_in_batch_order():
 
 
 def test_translate_rejects_worker_ids_the_batch_never_issued():
-    binding = VocabularyBatch(labels=pa.array(["alpha", "beta"]), size=2)
+    binding = VocabularyBatch(labels=pa.array(["alpha", "beta"]))
     mapping = torch.tensor([4, 5, -1])
 
     assert binding.translate(torch.tensor([1, -1, 0]), mapping, address="/label").tolist() == [5, -1, 4]

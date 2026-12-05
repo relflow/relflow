@@ -201,11 +201,11 @@ def observe(
 
     if not learn:
         return None
-    if not isinstance(state, VocabularyState):
+    if not isinstance(state, VocabularyBatch):
         raise RuntimeError(f"category field at '{address}' requires a vocabulary encoding context")
 
     values, nan = admissible(field)
-    indices = state.indices(values, learn=True)
+    indices = state.indices(values)
     return TensorDict(
         {
             TensorKey.state: tally(torch.from_numpy(states(field, nan)), len(State)),
@@ -245,9 +245,9 @@ class TensorField(TensorFieldBase[torch.Tensor]):
         present, trainable, inferred = masks(projection)
         strata = sources.strata
         state = context.state
-        if state is not None and not isinstance(state, VocabularyState):
+        if state is not None and not isinstance(state, VocabularyBatch):
             raise TypeError(
-                f"category field at '{address}' requires VocabularyState context, got {type(state).__name__}"
+                f"category field at '{address}' requires a vocabulary batch context, got {type(state).__name__}"
             )
 
         def encode(field: RaggedField) -> tuple[torch.Tensor, torch.Tensor]:
@@ -257,7 +257,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
                 raise RuntimeError(f"category field at '{address}' requires a vocabulary encoding context")
             values, nan = admissible(field)
             tokens = np.full(len(nan), -1, dtype=np.int64)
-            tokens[~nan] = state.indices(values, learn=False)
+            tokens[~nan] = state.indices(values)
             return torch.from_numpy(field.place(tokens, fill=0)), torch.from_numpy(states(field, nan))
 
         content, state_tensor = encode(input)

@@ -306,7 +306,7 @@ def test_group_bind_rejects_worker_ids_outside_the_batch():
     model = rf.Model(preset="small", d_model=8, batch_size=2, group=rf.Group(n_groups=4, p_unavailable=0.0))
     address = rf.Address("group")
     field = input_field(torch.tensor([State.valued.value]), torch.tensor([9]))
-    binding = VocabularyBatch(labels=pa.array(["ALPHA", "BETA"]), size=2)
+    binding = VocabularyBatch(labels=pa.array(["ALPHA", "BETA"]))
 
     with pytest.raises(ValueError, match=r"outside \[-1, 2\)"):
         bind(model, field, None, binding, address=address, strata=Strata.validate, resize=Resize())
@@ -322,7 +322,7 @@ def test_group_bind_grows_vectors_and_preserves_assignments_and_sentinel():
     before = embedder.embeddings["group"].weight.detach().clone()
     field = input_field(torch.full((3, 1), State.valued.value), torch.tensor([[0], [1], [-1]]))
     field.targets = TensorDict({TensorKey.content: torch.tensor([[1], [2], [-1]])}, batch_size=field.state.shape)
-    binding = VocabularyBatch(labels=pa.array(["B", "A", "C"]), size=3)
+    binding = VocabularyBatch(labels=pa.array(["B", "A", "C"]))
     resize = Resize()
 
     bind(model, field, None, binding, address=address, strata=Strata.train, resize=resize)

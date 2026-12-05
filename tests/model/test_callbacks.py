@@ -27,8 +27,7 @@ def test_prefetching_does_not_admit_labels_at_epoch_end():
     vocabulary = OnlineVocabularyModel(size=1)
     vocabulary.load_snapshot(["ALPHA"])
     local, binding = vocabulary.state.batch(pa.array(["BETA", "GAMMA", "BETA"]))
-    assert local.encode("BETA") == 0
-    assert local.encode("GAMMA") == 1
+    assert local.indices(pa.array(["BETA", "GAMMA"])).tolist() == [0, 1]
     assert binding.labels.to_pylist() == ["BETA", "GAMMA"]
     module = SimpleNamespace(nodes={"/category": SimpleNamespace(embedder=SimpleNamespace(vocab=vocabulary))})
 

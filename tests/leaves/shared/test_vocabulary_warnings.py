@@ -167,7 +167,7 @@ def test_loops_warn_once_per_field_not_per_batch(records, stage):
 def test_validation_during_fit_warns_using_only_training_exposures(records):
     module = model()
     for vocabulary in OnlineVocabularyModel.from_model(module).values():
-        vocabulary.state.reserve(["rare"], learn=True)
+        vocabulary.extend(["rare"])
     data = rf.ArrowDataModule(model=module, train=table(["rare"] * 4), validate=table(["rare"] * 4))
     module.fit(
         data,
