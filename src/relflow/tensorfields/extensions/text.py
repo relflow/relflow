@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import enum
+import hashlib
+import json
 import math
+import threading
 from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import InitVar, dataclass
@@ -26,9 +29,8 @@ from relflow.tensorfields.base import (
     masks,
     resolve,
 )
-from relflow.tensorfields.extensions.text_cache.context import Encoding
-from relflow.tensorfields.extensions.text_cache.tokens import token_rows
-from relflow.tensorfields.shared.cache import Payloads
+from relflow.tensorfields.shared.cache import MAX_FRAME, MAX_ROWS, Endpoint, Payloads
+from relflow.tensorfields.shared.cache.vectors import VectorCache
 from relflow.tensorfields.shared.counter import CounterUpdateCallback
 from relflow.tensorfields.shared.frozen import Backbone, Objective, learn, loss, observe
 from relflow.tensorfields.shared.frozen import Decoder as FrozenDecoder
@@ -171,6 +173,190 @@ class Request(RequestBase):
             type: Literal["text"] = "text",
             **options: Unpack[FieldOptions],
         ) -> None: ...
+
+
+def tokens(rows: np.ndarray, pad: int) -> Payloads:
+    """Store the attended int32 slice. Unusual tokenizer outputs use the original int64 record."""
+    ids, mask = rows[:, 0], rows[:, 1]
+    width = ids.shape[1]
+    active = mask == 1
+    counts = active.sum(axis=1)
+    starts = active.argmax(axis=1)
+    ends = width - active[:, ::-1].argmax(axis=1)
+    bounds = np.iinfo(np.int32)
+    compact = (
+        ((counts == 0) | (ends - starts == counts))
+        & (mask == active).all(axis=1)
+        & ((ids == pad) | active).all(axis=1)
+        & ((ids >= bounds.min) & (ids <= bounds.max)).all(axis=1)
+        & (bounds.min <= pad <= bounds.max)
+    )
+
+    # Negative width identifies the compact header (width, start, pad ID).
+    # Positive width identifies the original header followed by both int64 matrices.
+    offsets = np.zeros(len(rows) + 1, dtype="<u4")
+    np.cumsum(np.where(compact, 3 + counts, 1 + 4 * width), out=offsets[1:])
+    words = np.empty(int(offsets[-1]), dtype="<i4")
+    base = offsets[:-1]
+    words[base] = np.where(compact, -width, width)
+    if compact.any():
+        words[base[compact] + 1] = starts[compact]
+        words[base[compact] + 2] = pad
+        row, pos = np.nonzero(active & compact[:, None])
+        words[base[row] + 3 + pos - starts[row]] = ids[row, pos]
+    if not compact.all():
+        dense = rows[~compact].astype("<i8", copy=False).reshape(-1, 2 * width).view("<i4")
+        words[base[~compact, None] + 1 + np.arange(4 * width)] = dense
+    return Payloads(memoryview(words).cast("B"), offsets * 4)
+
+
+def token_rows(payloads: Payloads, length: int) -> np.ndarray:
+    """Rebuild the exact token and mask matrices, including padding positions and IDs."""
+    sizes = np.diff(payloads.offsets)
+    if np.any(sizes % 4) or np.any(sizes < 4):
+        raise ValueError("cached text preparation has an invalid token record size")
+    base = payloads.offsets[:-1] // 4
+    words = np.frombuffer(payloads.data, dtype="<i4")
+    widths = words[base]
+    compact = widths == -length
+    if np.any(~compact & (widths != length)):
+        raise ValueError("cached text preparation has a different token length")
+    if np.any(sizes[~compact] != 4 + 16 * length) or np.any(sizes[compact] < 12):
+        raise ValueError("cached text preparation has a different token shape")
+
+    rows = np.empty((len(payloads), 2, length), dtype=np.int64)
+    if not compact.all():
+        dense = words[base[~compact, None] + 1 + np.arange(4 * length)]
+        rows[~compact] = dense.view("<i8").reshape(-1, 2, length)
+    if compact.any():
+        headers = base[compact]
+        starts = words[headers + 1].astype(np.int64)
+        ends = starts + sizes[compact] // 4 - 3
+        if np.any(starts < 0) or np.any(ends > length):
+            raise ValueError("cached text preparation has an invalid attended token range")
+        positions = np.arange(length)
+        active = (positions >= starts[:, None]) & (positions < ends[:, None])
+        rows[compact, 0] = words[headers + 2, None]
+        rows[compact, 1] = active
+        row, pos = np.nonzero(active)
+        rows[np.flatnonzero(compact)[row], 0, pos] = words[headers[row] + 3 + pos - starts[row]]
+    return rows
+
+
+def signature(tokenizer: Any) -> tuple:
+    """Mutable tokenizer settings that can change an already loaded tokenizer."""
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    processing = []
+    for name in ("normalizer", "pre_tokenizer", "post_processor"):
+        component = getattr(backend, name, None)
+        processing.append(component.__getstate__() if component is not None else None)
+    return (
+        getattr(tokenizer, "padding_side", "right"),
+        getattr(tokenizer, "truncation_side", "right"),
+        getattr(tokenizer, "pad_token_id", None),
+        repr(getattr(tokenizer, "special_tokens_map", None)),
+        getattr(tokenizer, "vocab_size", None),
+        repr(getattr(tokenizer, "added_tokens_decoder", None)),
+        getattr(tokenizer, "do_lower_case", None),
+        getattr(tokenizer, "split_special_tokens", None),
+        tuple(processing),
+    )
+
+
+def tokenizer_identity(tokenizer: Any) -> str:
+    backend = getattr(tokenizer, "backend_tokenizer", None)
+    if backend is not None:
+        configuration = json.loads(backend.to_str())
+        configuration.pop("padding", None)
+        configuration.pop("truncation", None)
+        payload = json.dumps(configuration, sort_keys=True, separators=(",", ":"))
+    elif callable(getattr(tokenizer, "get_vocab", None)):
+        payload = json.dumps(tokenizer.get_vocab(), sort_keys=True, separators=(",", ":"))
+    else:
+        code = getattr(type(tokenizer).__call__, "__code__", None)
+        payload = repr((type(tokenizer).__module__, type(tokenizer).__qualname__, code.co_code if code else None))
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
+class Encoding(VectorCache):
+    """Only configuration and the local capability travel to spawned workers."""
+
+    vector_namespace = "rf.text.vector.f32/v1"
+
+    def __init__(
+        self,
+        model: str,
+        length: int,
+        batch_size: int,
+        path: str | None,
+        memory: int | None,
+        capacity: int | None,
+        endpoint: Endpoint | None = None,
+    ):
+        self.model, self.length, self.batch_size = model, length, batch_size
+        super().__init__(path, memory, capacity, endpoint)
+        self.input_bytes = length * 16 + 4
+        self.tokenizer = None
+        self.base = ""
+        self.settings = None
+        self.namespace = ""
+        self.lock = threading.RLock()
+
+    def __reduce__(self):
+        return type(self), (
+            self.model,
+            self.length,
+            self.batch_size,
+            self.path,
+            self.memory,
+            self.capacity,
+            self.endpoint,
+        )
+
+    def identify(self, texts: list[str] | pa.Array, tokenizer: Any) -> np.ndarray:
+        if not isinstance(texts, pa.Array):
+            texts = pa.array(texts, type=pa.large_string())
+        with self.lock:
+            settings = signature(tokenizer)
+            if self.tokenizer is not tokenizer:
+                self.base = tokenizer_identity(tokenizer)
+                self.tokenizer = tokenizer
+                self.namespace = ""
+            if self.settings != settings or not self.namespace:
+                self.namespace = hashlib.sha256(
+                    repr(("rf.text.tokens/v2", self.model, self.base, self.length, settings)).encode()
+                ).hexdigest()
+                self.settings = settings
+            output = np.empty(len(texts), dtype=np.int64)
+            chunk = min(MAX_ROWS, self.batch_size, (MAX_FRAME - 65536) // (self.length * 16 + 48))
+            if chunk <= 0:
+                raise ValueError(f"text token length {self.length} exceeds the cache frame budget; reduce max_length")
+            for start in range(0, len(texts), chunk):
+                selected = texts.slice(start, min(chunk, len(texts) - start))
+                references = self.client.lookup_arrow(selected, self.namespace)
+                ids = references.objects
+                missing = np.flatnonzero(~references.ready)
+                if len(missing):
+                    strings = selected.take(missing).to_pylist()
+                    encoded = tokenizer(
+                        strings, padding="max_length", truncation=True, max_length=self.length, return_tensors="np"
+                    )
+                    rows = np.stack(
+                        (
+                            np.asarray(encoded["input_ids"], dtype=np.int64),
+                            np.asarray(encoded["attention_mask"], dtype=np.int64),
+                        ),
+                        axis=1,
+                    )
+                    if rows.shape != (len(missing), 2, self.length):
+                        raise ValueError(
+                            f"text tokenizer '{self.model}' returned {rows.shape}; expected {(len(missing), 2, self.length)}"
+                        )
+                    ids[missing] = self.client.bind(
+                        references.take(missing), tokens(rows, tokenizer.pad_token_id), self.namespace
+                    )
+                output[start : start + len(selected)] = ids
+            return output
 
 
 def encoding(request: Request) -> Encoding:

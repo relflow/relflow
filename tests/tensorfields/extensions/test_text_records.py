@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from relflow.tensorfields.extensions.text_cache.tokens import token_rows, tokens
+from relflow.tensorfields.extensions.text import token_rows, tokens
 from relflow.tensorfields.shared.cache import Payloads
 
 
