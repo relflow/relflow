@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { formatValue, magnitudes, percent, predictionView, tree } from '../src/values/tree.ts';
+import { formatValue, magnitudes, percent, predictionView, tree } from '../src/lib/values/tree.ts';
 
 const types = [
   'boolean',

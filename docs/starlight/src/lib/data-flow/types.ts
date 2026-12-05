@@ -1,5 +1,5 @@
 import type { Value } from '../values/types';
-import type { CaseId } from '../data/concepts/types';
+import type { CaseId } from '../../data/concepts/types';
 import type { Dataset } from '../datasets/types';
 import type { TreeNode } from '../tree/types';
 

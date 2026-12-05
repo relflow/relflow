@@ -1,9 +1,9 @@
 import { scenarios } from './concepts/scenarios.ts';
 import type { CaseId } from './concepts/types';
-import type { Dataset, DatasetColumn } from '../datasets/types';
-import { flatten, parseSchema, projectSchema, type ModelNode } from '../model-explainer/schema.ts';
+import type { Dataset, DatasetColumn } from '../lib/datasets/types';
+import { flatten, parseSchema, projectSchema, type ModelNode } from '../lib/model-explainer/schema.ts';
 
-export type { ModelNode } from '../model-explainer/schema.ts';
+export type { ModelNode } from '../lib/model-explainer/schema.ts';
 
 export interface ModelStage {
   id: 'start' | 'context' | 'targets';

@@ -1,6 +1,6 @@
-import type { ModelNode, ModelStage } from '../data/model-explainer';
+import type { ModelNode, ModelStage } from '../../data/model-explainer';
 import { flatten } from './schema.ts';
-import { reference } from '../reference.mjs';
+import { reference } from '../../data/reference.mjs';
 
 export interface Explanation {
   name: string;

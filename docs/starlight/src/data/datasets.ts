@@ -1,4 +1,4 @@
-import type { Dataset } from '../datasets/types';
+import type { Dataset } from '../lib/datasets/types';
 
 /** Illustrative source tables for the six example datasets. */
 export const datasets: Dataset[] = [

@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { explainerCases, explainerByCase } from '../src/data/model-explainer.ts';
 import { scenarios } from '../src/data/concepts/scenarios.ts';
-import { flatten, parseSchema, projectSchema } from '../src/model-explainer/schema.ts';
-import { layout } from '../src/datasets/types.ts';
+import { flatten, parseSchema, projectSchema } from '../src/lib/model-explainer/schema.ts';
+import { layout } from '../src/lib/datasets/types.ts';
 import { bearingSchema, repeatPurchaseSchema } from '../src/data/schema-examples.ts';
 
 const originals = JSON.parse(

@@ -2,7 +2,7 @@
 
 /** @typedef {{title: string; text: string}} Note */
 
-/** Authored reference explanations. Matching and annotation mechanics live in code/config-notes.mjs. */
+/** Authored reference explanations. Matching and annotation mechanics live in lib/code/config-notes.mjs. */
 export const reference = {
   representations: /** @type {Record<string, string>} */ ({
     Model: 'Typed fields and related-record context are combined to predict the declared targets.',

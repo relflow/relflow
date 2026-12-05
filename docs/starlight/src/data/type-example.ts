@@ -1,5 +1,5 @@
-import type { Value } from '../values/types';
-import type { Dataset } from '../datasets/types';
+import type { Value } from '../lib/values/types';
+import type { Dataset } from '../lib/datasets/types';
 
 export interface TypeExample {
   id: string;

@@ -1,6 +1,6 @@
 import { codeThemes } from './src/styles/code-themes.mjs';
-import { configNotes } from './src/code/config-notes.mjs';
-import { modelCode } from './src/model-explainer/code.mjs';
+import { configNotes } from './src/lib/code/config-notes.mjs';
+import { modelCode } from './src/lib/model-explainer/code.mjs';
 
 export default {
   plugins: [configNotes(), modelCode()],

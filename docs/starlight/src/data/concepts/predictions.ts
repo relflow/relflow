@@ -1,4 +1,4 @@
-import type { Value } from '../../values/types';
+import type { Value } from '../../lib/values/types';
 import { prediction } from '../type-example.ts';
 import type { Concept } from './types';
 import { scenarios } from './scenarios.ts';

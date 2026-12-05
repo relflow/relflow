@@ -27,7 +27,7 @@ uv tool run --from 'fonttools[woff]' pyftsubset \
 
 This is asset preparation, not part of the documentation build. The browser
 downloads only the prepared subset. The wordmark’s typography and theme color
-live in `docs/starlight/src/styles/site.css`; `docs/starlight/src/site/brand.mjs` wraps standalone prose
+live in `docs/starlight/src/styles/site.css`; `docs/starlight/src/lib/site/brand.mjs` wraps standalone prose
 mentions in server-rendered HTML. Authored content stays plain text. Code,
 commands, URLs, exact data, and recorded results retain their original markup.
 

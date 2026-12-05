@@ -27,7 +27,9 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Read the Docs builds unless the user requests publication. Use `npm run preview`
   when checking the production build. Content iteration does not run Evidence CI.
 - Author documentation in `src/content/docs/` as Markdown or MDX. Keep reusable
-  presentation in Astro components. Use ordinary fenced code blocks or the
+  presentation in Astro components under `src/components/`, logic in
+  `src/lib/<area>/`, authored example and catalog data in `src/data/`, and
+  stylesheets in `src/styles/`. `src/evidence/` keeps its path for the Evidence protocol. Use ordinary fenced code blocks or the
   Starlight `Code` component. Do not execute examples during site builds.
 - Prefer positional enum labels: `rf.Enum("low", "normal", "high")`. Unpack
   generated labels with `rf.Enum(*labels)` rather than using `values=` in examples.
@@ -49,7 +51,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Keep both theme variants, accessible home-link text, and mobile sizing intact.
 - Standalone lowercase `relflow` mentions in page prose use an inline serif
   wordmark. Keep authored text plain: `src/middleware.ts` applies the server-only
-  `src/site/brand.mjs` HTML transform in dev and static prerendering. Code,
+  `src/lib/site/brand.mjs` HTML transform in dev and static prerendering. Code,
   commands, URLs, identifiers, exact data viewers, and metadata stay untouched;
   `data-no-brand` opts an element and its descendants out. Preserve original
   text and attributes, heading anchors, selection, and copying. Style the shared
@@ -74,7 +76,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   `src/data/api-map.ts` owns navigation choices only: names, order, guide links,
   and optional-dependency labels. `docs/api.py` uses locked Griffe static analysis
   to read checked-out Python definitions, re-exports, inherited fields, signatures,
-  defaults, annotations, and docstrings. `src/api/reference.ts` runs extraction
+  defaults, annotations, and docstrings. `src/lib/api/reference.ts` runs extraction
   once per build and supplies the map and dedicated `/api/<symbol>/` pages.
   Never copy API prose or signatures into this catalog or import the SDK to
   generate them. Correct API documentation at its Python definition. External
@@ -95,7 +97,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   renderer; do not embed a standalone source diagram in authored pages.
   Explicit custom `leaves` map extension names to their descriptions.
   Supply a page-unique `id` and an authored `Dataset` from
-  `src/datasets/types.ts`; the renderer does not infer a schema from sample values.
+  `src/lib/datasets/types.ts`; the renderer does not infer a schema from sample values.
   Keep column descriptions, source types, nested record boundaries, and historical
   target roles accurate. Collections of records get related entities; scalar
   lists such as Set and Vector remain columns. Query source timestamps are actual
@@ -109,11 +111,12 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   without model configuration or encoding details. Model ERDs use shared
   representation descriptions and declarations. The shared viewer sets
   `view="model"` internally for model-input and prediction-target labels.
-  `src/datasets/` owns shared layout, measured SVG connectors, and column notes.
+  `src/lib/datasets/` and `src/styles/erd.css` own shared layout, measured SVG
+  connectors, and column notes.
   Keep instance IDs unique, tooltips independent, both themes, keyboard/touch use,
   Escape, no-JavaScript descriptions, and shared use-case selection working.
 - Use `Tree.astro` for conceptual hierarchies, with `label`, optional `detail`,
-  and nested `children` on each node. `src/tree/tree.css` owns shared connectors,
+  and nested `children` on each node. `src/styles/tree.css` owns shared connectors,
   spacing, and native disclosure styling for schema and value trees. Keep rich
   prediction interpretation and charts in `ValueTree` and `ValueNode`.
 - Featureless Modeling uses `FeatureEngineeringFlow` for horizontal workflow
@@ -152,7 +155,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   a connected vertical stage rail. The rail selects a stage; Back/Continue move
   through the same path, and arrow keys, Home, and End navigate the rail.
   `src/data/concepts/data-flow.ts` owns the authored views;
-  `src/data-flow/types.ts` owns prediction/training stage order and the shared
+  `src/lib/data-flow/types.ts` owns prediction/training stage order and the shared
   representation handoffs between stages. Keep the four
   common stages, the prediction output path, and the loss/backward/update path
   distinct. Historical answers align with their supplied records and remain
@@ -191,13 +194,13 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   training, serving, accelerator, or learning validation. Do not run those
   workloads while authoring or building the site.
 - Contextual code notes apply automatically to ordinary code fences and `Code`.
-  Edit shared explanations in `src/reference.mjs`; keep matching, lexical
-  context, ranges, and field binding in `src/code/config-notes.mjs`. The central
+  Edit shared explanations in `src/data/reference.mjs`; keep matching, lexical
+  context, ranges, and field binding in `src/lib/code/config-notes.mjs`. The central
   reference also owns fixed model-inspector representation definitions. Keep
   page summaries in frontmatter and dataset-specific meanings with their data.
   Review matched ranges. The lexical context distinguishes model constructors and fit settings;
   unrelated Python calls, comments, and strings must not receive model notes.
-  Shared popup behavior lives in `src/ui/tooltip.ts`, with typed code, sidebar,
+  Shared popup behavior lives in `src/lib/ui/tooltip.ts`, with typed code, sidebar,
   and dataset adapters. Keep one active popup and restore original accessible
   descriptions when it closes. Notes must preserve source copying, syntax highlighting, layout,
   hover-to-popup movement, keyboard focus, tap, and Escape dismissal.
@@ -217,7 +220,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Use `DataTypePage` with the leaf name; keep the six reference sections
   as ordinary Markdown in its body. Predictions retains the authored output
   explanation and adds a standalone `ValueTree` fed by
-  `src/datatypes/predictions.ts`, without datasets, schemas,
+  `src/data/data-types/predictions.ts`, without datasets, schemas,
   or scenario selectors. Keep output values illustrative and field names generic.
   Keep the explanation as prose; use optional display-only tree notes for field
   details. Copied JSON must remain the actual output shape. Hash, Text, and Period
@@ -244,15 +247,15 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   a passing limitation check is not proof that the model overcame it. Keep
   documented API constraints distinct from measured learning results, and never
   present unmeasured declarations or historical implementations as current proof.
-- Leaf reference pages do not embed `TypeExamples.astro`. Its existing scenarios
+- Leaf reference pages do not embed type-example showcases. The existing scenarios
   in `src/data/examples/<type>.ts` remain available for focused guides; preserve
   their authored records. The shared example contract and rich-result helper
   live in `src/data/type-example.ts`. Generic nested values and display notes
-  are typed in `src/values/types.ts`, independent of example records.
+  are typed in `src/lib/values/types.ts`, independent of example records.
   Keep all choices visible and panel heights natural.
   Schema, known inputs, hidden training answers, and results switch together.
   Six-case views use the shared `CasePicker` and `ExampleSelection` primitives;
-  preserve six-case persistence and the standalone showcase controller when used.
+  preserve six-case persistence.
   Each `TypeExample` owns a required `dataset` matching its input and answer
   source fields. Show `DataViews` first, exact source records in a disclosure, and complete
   prediction output below. The schema lives in its Schema view.

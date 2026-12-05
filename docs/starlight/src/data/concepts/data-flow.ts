@@ -1,7 +1,7 @@
-import type { Value } from '../../values/types';
-import type { FlowCase, FlowMode } from '../../data-flow/types.ts';
-import type { TreeNode } from '../../tree/types.ts';
-import { parseSchema, type ModelNode } from '../../model-explainer/schema.ts';
+import type { Value } from '../../lib/values/types';
+import type { FlowCase, FlowMode } from '../../lib/data-flow/types.ts';
+import type { TreeNode } from '../../lib/tree/types.ts';
+import { parseSchema, type ModelNode } from '../../lib/model-explainer/schema.ts';
 import { scenarios } from './scenarios.ts';
 import { predictions } from './predictions.ts';
 

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { explainerByCase, explainerCases } from '../src/data/model-explainer.ts';
-import { explain, outputAddress } from '../src/model-explainer/explanation.ts';
-import { flatten } from '../src/model-explainer/schema.ts';
+import { explain, outputAddress } from '../src/lib/model-explainer/explanation.ts';
+import { flatten } from '../src/lib/model-explainer/schema.ts';
 
 test('prediction addresses preserve root targets, repeated forecast slots, and claim targets', () => {
   const expected = {

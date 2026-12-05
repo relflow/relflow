@@ -1,5 +1,5 @@
 import { test as base, expect, type Locator } from '@playwright/test';
-import { flowPaths, type FlowMode, type FlowStageId } from '../../src/data-flow/types';
+import { flowPaths, type FlowMode, type FlowStageId } from '../../src/lib/data-flow/types';
 import { predictions } from '../../src/data/concepts/predictions';
 
 declare global {

@@ -1,12 +1,12 @@
 // @ts-check
 import { pythonContext } from './python-context.mjs';
-import { reference } from '../reference.mjs';
+import { reference } from '../../data/reference.mjs';
 
 /**
  * @typedef {ReturnType<typeof pythonContext>} PythonContext
  * @typedef {RegExpExecArray} Match
  * @typedef {{ pattern: RegExp, capture?: number, field?: (match: Match) => string | undefined,
- *   note: import('../reference.mjs').Note | ((match: Match, context?: PythonContext, offset?: number) => import('../reference.mjs').Note),
+ *   note: import('../../data/reference.mjs').Note | ((match: Match, context?: PythonContext, offset?: number) => import('../../data/reference.mjs').Note),
  *   accept?: (match: Match, context: PythonContext, offset: number) => boolean }} Rule
  */
 

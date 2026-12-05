@@ -1,5 +1,5 @@
-import { palettes, type ColorScheme, type Palette } from '../data/palettes';
-import { codeThemes } from '../styles/code-themes.mjs';
+import { palettes, type ColorScheme, type Palette } from '../../data/palettes';
+import { codeThemes } from '../../styles/code-themes.mjs';
 import { sitePath } from '../site/urls.mjs';
 
 type Mode = 'light' | 'dark';

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { apiCatalog } from '../data/api-map';
+import { apiCatalog } from '../../data/api-map';
 
 interface Location {
   file: string;

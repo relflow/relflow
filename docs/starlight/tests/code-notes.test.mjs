@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ExpressiveCodeEngine } from '@expressive-code/core';
-import { configNotes } from '../src/code/config-notes.mjs';
+import { configNotes } from '../src/lib/code/config-notes.mjs';
 
 const engine = new ExpressiveCodeEngine({ plugins: [configNotes()] });
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { scopeHTML } from '../src/site/build.mjs';
-import { sitePath } from '../src/site/urls.mjs';
+import { scopeHTML } from '../src/lib/site/build.mjs';
+import { sitePath } from '../src/lib/site/urls.mjs';
 
 test('version routes preserve queries, fragments, external URLs, and already scoped paths', () => {
   const base = '/v0.5.0/';

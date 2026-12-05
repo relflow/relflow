@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ExpressiveCodeEngine } from '@expressive-code/core';
-import { configNotes } from '../src/code/config-notes.mjs';
-import { codePlan, modelCode } from '../src/model-explainer/code.mjs';
+import { configNotes } from '../src/lib/code/config-notes.mjs';
+import { codePlan, modelCode } from '../src/lib/model-explainer/code.mjs';
 import { explainerCases } from '../src/data/model-explainer.ts';
 
 const stages = [

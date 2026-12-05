@@ -15,8 +15,9 @@ experiments, their protocol, runtime tests, and recorded results live in
   docstrings. Keep declaration, model construction, and fitting distinct. Explain
   how typed fields and nested records shape model components; substantiate
   performance claims with their precise recorded task, baseline, and revision.
-- Pages live in `starlight/src/content/docs/`; reusable components and example
-  contracts live beside them under `src/`. The Starlight guide owns the six-case
+- Pages live in `starlight/src/content/docs/`; components, logic, data, and
+  styles live beside them in `src/components/`, `src/lib/`, `src/data/`, and
+  `src/styles/`. The Starlight guide owns the six-case
   selector, dataset explorer, prediction tree, contextual code notes, consistent
   leaf type sections, Pine Needle palette, spacing, and accessible interactions.
 - Use Node 24 (minimum 22.23.4) for the locked Astro/Starlight environment.

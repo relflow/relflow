@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { outputs } from '../../src/datatypes/predictions';
+import { outputs } from '../../src/data/data-types/predictions';
 
 const leaves = [
   'number',

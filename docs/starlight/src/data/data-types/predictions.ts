@@ -1,4 +1,4 @@
-import type { Value, ValueNotes } from '../values/types';
+import type { Value, ValueNotes } from '../../lib/values/types';
 
 interface Output {
   value: Record<string, Value>;
