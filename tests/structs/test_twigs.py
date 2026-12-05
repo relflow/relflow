@@ -60,8 +60,8 @@ def test_index_rejects_the_root_a_second_index_and_ancestor_sources():
 def test_index_without_a_transformer_mixer_needs_a_positional_reduction(mixer, reduction):
     shown = "None" if mixer is None else r"rf\.Conv\(\)"
     with pytest.raises(ValueError, match=rf"sets mixer={shown}, which reads no index positions"):
-        rf.Model(d_model=16, n_heads=2, events=events(tokens="rows", mixer=mixer, reduction=reduction))
-    pooled = rf.Model(d_model=16, n_heads=2, events=events(tokens="rows", mixer=mixer))
+        rf.Model(d_model=16, n_heads=2, events=events(fieldwise=False, mixer=mixer, reduction=reduction))
+    pooled = rf.Model(d_model=16, n_heads=2, events=events(fieldwise=False, mixer=mixer))
     assert pooled.schema.twigs["/events/at"].address == "/events/at"
 
 

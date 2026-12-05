@@ -35,7 +35,7 @@ from relflow.data.processors import (
 )
 from relflow.distributed import all_reduce_max
 from relflow.logging import logger
-from relflow.structs.enums import Component, Metric, Strata, TensorKey, Token
+from relflow.structs.enums import Component, Metric, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address
 from relflow.tensorfields.base import (
@@ -86,7 +86,7 @@ class ExecutionPlan:
 def row_branch(*, module: Model, address: Address) -> Address | None:
     """Return the parent branch of a leaf when its decoder reads that branch row tokens."""
     parent = cast("Branch", module.schema.requests[address].parent)
-    return parent.address if parent.tokens is Token.rows else None
+    return None if parent.fieldwise else parent.address
 
 
 def execution(module: Model) -> ExecutionPlan:

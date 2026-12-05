@@ -32,13 +32,13 @@ def test_field_attention_and_the_transformer_mixer_share_heads_independently():
     assert encoder.encoder[0].attention.n_kv_heads == 2
 
 
-@pytest.mark.parametrize("tokens", ["cells", "rows"])
-def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(tokens):
+@pytest.mark.parametrize("fieldwise", [True, False])
+def test_mixer_none_keeps_row_attention_but_builds_no_sequence_layers(fieldwise):
     schema = rf.Schema.from_tree(
         d_model=8,
         mixer=rf.Transformer(n_layers=2),
         n_heads=2,
-        events=rf.Branch(length=4, tokens=tokens, mixer=None, a=rf.Number, b=rf.Number),
+        events=rf.Branch(length=4, fieldwise=fieldwise, mixer=None, a=rf.Number, b=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is TransformerMixer and len(encoder.encoder) == 0
@@ -49,7 +49,7 @@ def test_conv_setting_builds_a_conv_mixer_with_the_branch_direction():
     schema = rf.Schema.from_tree(
         d_model=8,
         n_heads=2,
-        events=rf.Branch(length=4, tokens="rows", mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
+        events=rf.Branch(length=4, fieldwise=False, mixer=Conv(n_blocks=2), direction=rf.Direction.causal, a=rf.Number),
     )
     encoder = BranchEncoder(schema=schema, address=rf.Address("events"))
     assert type(encoder.encoder) is ConvMixer and len(encoder.encoder.blocks) == 2
@@ -76,7 +76,7 @@ def causal_stack() -> TransformerMixer:
         mixer=rf.Transformer(n_layers=3),
         n_heads=2,
         events=rf.Branch(
-            length=4, mixer=rf.Transformer(n_layers=3), tokens="rows", direction=rf.Direction.causal, a=rf.Number
+            length=4, mixer=rf.Transformer(n_layers=3), fieldwise=False, direction=rf.Direction.causal, a=rf.Number
         ),
     )
     stack = BranchEncoder(schema=schema, address=rf.Address("events")).encoder

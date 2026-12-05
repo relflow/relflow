@@ -16,7 +16,7 @@ from relflow.architecture.packed import SDPA_BATCH_MAX, Packed, block, customize
 from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool, Pool
 from relflow.architecture.rows import RowStage, extents
 from relflow.architecture.views import crops, pairs
-from relflow.structs.enums import Direction, Token
+from relflow.structs.enums import Direction
 from relflow.structs.experiment import row_width
 from relflow.structs.mixer import Conv, Transformer
 from relflow.structs.packages import Parcel
@@ -297,7 +297,7 @@ class BranchEncoder(torch.nn.Module):
         # count lanes normalize by embedded leaves only; adding a hidden target
         # then leaves every existing prediction in place.
         visible = row_width(
-            tokens=branch.tokens,
+            fieldwise=branch.fieldwise,
             widths=[
                 int(child.embedded) if isinstance(child, Leaf) else schema.branch_outputs[child.address]
                 for child in members
@@ -363,7 +363,7 @@ class BranchEncoder(torch.nn.Module):
             )
 
         self.task = branch.contrast
-        self.rows = RowStage(branch=branch, schema=schema, dropout=dropout) if branch.tokens is Token.rows else None
+        self.rows = None if branch.fieldwise else RowStage(branch=branch, schema=schema, dropout=dropout)
 
         self.reduction = branch.reduction
         # An unbounded visible width leaves the lanes to the capacity observed while training.

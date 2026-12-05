@@ -9,7 +9,7 @@ from relflow.structs.tasks import restore_task
 
 
 def history(**options) -> rf.Branch:
-    options = {"length": 6, "tokens": "rows"} | options
+    options = {"length": 6, "fieldwise": False} | options
     return rf.Branch(y=rf.Number, x=rf.Number, **options)
 
 
@@ -36,7 +36,7 @@ def test_defaults_and_round_trip_through_every_serializer(tmp_path):
               history:
                 type: branch
                 length: 6
-                tokens: rows
+                fieldwise: false
                 task: {kind: contrast, width: 4, overlap: 0.25, mask: 0.1, weight: 2.0}
                 fields:
                   y: {type: number}
@@ -78,8 +78,8 @@ def test_placement_rejects_a_leaf_and_the_model_root():
 
 
 def test_branch_needs_row_tokens():
-    with pytest.raises(ValueError, match="branch '/history'.*tokens='rows'"):
-        model(task=rf.contrast(), tokens="cells")
+    with pytest.raises(ValueError, match="branch '/history'.*sets fieldwise=True"):
+        model(task=rf.contrast(), fieldwise=True)
 
 
 def test_a_branch_declares_one_contrast():

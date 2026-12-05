@@ -16,8 +16,6 @@ from relflow.structs.enums import (
     DirectionInput,
     Overflow,
     OverflowInput,
-    Token,
-    TokenInput,
 )
 from relflow.structs.mixer import Conv, MixerConfig, Transformer
 from relflow.structs.reduction import Attention, ReductionConfig
@@ -83,15 +81,14 @@ class Branch(Field, metaclass=BranchMeta):
     compute. Use finite branch lengths and enforce request-size limits before
     parsing public requests. Batch size alone does not bound nested collections.
 
-    ``tokens`` chooses what one sequence token stands for: ``"cells"`` keeps a
-    token per leaf of every row and ``"rows"`` pools each row to one token.
+    ``fieldwise`` chooses what one sequence token stands for: ``True`` keeps a
+    token per field of every row and ``False`` pools each row to one token.
     ``mixer`` chooses how the sequence mixes: ``rf.Transformer(n_layers=1)``,
-    ``rf.Conv()``, which needs ``tokens="rows"``, or ``None``, which leaves the
-    tokens unmixed. ``direction`` sets which
-    rows a token may see, needs ``tokens="rows"`` when causal, and applies to
-    child branches only. Use
-    ``Branch.chronological(...)`` for ordered rows. Children named ``tokens``,
-    ``mixer`` or ``direction`` go in ``fields``.
+    ``rf.Conv()``, which needs ``fieldwise=False``, or ``None``, which leaves
+    the tokens unmixed. ``direction`` sets which rows a token may see, needs
+    ``fieldwise=False`` when causal, and applies to child branches only. Use
+    ``Branch.chronological(...)`` for ordered rows. Children named
+    ``fieldwise``, ``mixer`` or ``direction`` go in ``fields``.
 
     ``attention`` sets the attention between the fields of one row, and
     ``attention=None`` disables it; the sequence mixer and the reduction keep
@@ -116,7 +113,7 @@ class Branch(Field, metaclass=BranchMeta):
     length: Annotated[pydantic.StrictInt | None, pydantic.Field(gt=0)] = None
     overflow: Overflow | None = None
     reduction: ReductionConfig | None = pydantic.Field(default_factory=Attention)
-    tokens: Token = Token.cells
+    fieldwise: pydantic.StrictBool = True
     mixer: MixerConfig | None = pydantic.Field(default_factory=Transformer)
     direction: Direction = Direction.bidirectional
     ignore: Names = ()
@@ -139,7 +136,7 @@ class Branch(Field, metaclass=BranchMeta):
         n_heads: int = cast(int, OMITTED),
         ffnx: int = cast(int, OMITTED),
         reduction: ReductionConfig | None = cast(ReductionConfig | None, OMITTED),
-        tokens: TokenInput = cast(TokenInput, OMITTED),
+        fieldwise: bool = cast(bool, OMITTED),
         mixer: MixerConfig | None = cast(MixerConfig, OMITTED),
         direction: DirectionInput = cast(DirectionInput, OMITTED),
         dropout: Rate | None = cast(Rate | None, OMITTED),
@@ -166,7 +163,7 @@ class Branch(Field, metaclass=BranchMeta):
             n_heads=n_heads,
             ffnx=ffnx,
             reduction=reduction,
-            tokens=tokens,
+            fieldwise=fieldwise,
             mixer=mixer,
             direction=direction,
             dropout=dropout,
@@ -186,7 +183,7 @@ class Branch(Field, metaclass=BranchMeta):
         """Build a branch of ordered rows with time series defaults.
 
         The result is a plain ``Branch`` with one token per row
-        (``tokens="rows"``), a dilated convolution mixer (``mixer=Conv()``),
+        (``fieldwise=False``), a dilated convolution mixer (``mixer=Conv()``),
         and causal rows (``direction=Direction.causal``). Like every bounded
         branch, it keeps the most recent rows when ``length`` is set. Every
         explicit option replaces its default.
@@ -202,7 +199,7 @@ class Branch(Field, metaclass=BranchMeta):
         Returns:
             A plain ``Branch``.
         """
-        defaults: dict[str, Any] = {"tokens": Token.rows, "mixer": Conv(), "direction": Direction.causal}
+        defaults: dict[str, Any] = {"fieldwise": False, "mixer": Conv(), "direction": Direction.causal}
         return cls(length=length, **{**defaults, **options})
 
     @pydantic.field_validator("fields", mode="before")
@@ -249,17 +246,17 @@ class Branch(Field, metaclass=BranchMeta):
         """Fill the options that other options imply when they are left unset.
 
         A Conv mixer, a causal direction and a contrast task each need one token per row, so they imply
-        ``tokens="rows"``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
+        ``fieldwise=False``. A Conv without ``n_blocks`` takes the fewest blocks that see the whole capacity, and a
         contrast without ``width`` takes the widest two crops that fit in it.
 
         Returns:
             The branch.
         """
         contrast = self.contrast
-        if "tokens" not in self.model_fields_set and (
+        if "fieldwise" not in self.model_fields_set and (
             isinstance(self.mixer, Conv) or self.direction is Direction.causal or contrast is not None
         ):
-            self.tokens = Token.rows
+            self.fieldwise = False
         if isinstance(self.mixer, Conv) and self.mixer.n_blocks is None:
             self.mixer = self.mixer.model_copy(update={"n_blocks": Conv.covering(self.capacity)})
         if contrast is not None and contrast.width is None:
@@ -288,14 +285,14 @@ class Branch(Field, metaclass=BranchMeta):
         Raises:
             ValueError: If a child branch has ``reduction=None``.
         """
-        if self.tokens is not Token.rows:
+        if self.fieldwise:
             return self
         unreduced = next(
             (field for field in self.fields if isinstance(field, Branch) and field.reduction is None), None
         )
         if unreduced is not None:
             message = (
-                f"branch{where(self)} sets tokens='rows', so each row pools to one token, but child "
+                f"branch{where(self)} sets fieldwise=False, so each row pools to one token, but child "
                 f"branch '{unreduced.name}' has reduction=None; set reduction=rf.Attention() or rf.Mean() on it"
             )
             raise ValueError(message)
@@ -309,12 +306,12 @@ class Branch(Field, metaclass=BranchMeta):
             The branch.
 
         Raises:
-            ValueError: If the mixer is ``Conv`` and the tokens are not ``rows``.
+            ValueError: If the mixer is ``Conv`` and the branch is fieldwise.
         """
-        if isinstance(self.mixer, Conv) and self.tokens is not Token.rows:
+        if isinstance(self.mixer, Conv) and self.fieldwise:
             message = (
-                f"branch{where(self)} sets tokens='cells' and mixer=Conv(), which convolves over one token per row; "
-                "set tokens='rows' or mixer=rf.Transformer()"
+                f"branch{where(self)} sets fieldwise=True and mixer=Conv(), which convolves over one token per row; "
+                "set fieldwise=False or mixer=rf.Transformer()"
             )
             raise ValueError(message)
         return self
@@ -327,12 +324,12 @@ class Branch(Field, metaclass=BranchMeta):
             The branch.
 
         Raises:
-            ValueError: If the direction is causal and the tokens are not ``rows``.
+            ValueError: If the direction is causal and the branch is fieldwise.
         """
-        if self.direction is Direction.causal and self.tokens is not Token.rows:
+        if self.direction is Direction.causal and self.fieldwise:
             message = (
-                f"branch{where(self)} sets tokens='cells' and direction='causal', which orders one token per row; "
-                "set tokens='rows' or direction='bidirectional'"
+                f"branch{where(self)} sets fieldwise=True and direction='causal', which orders one token per row; "
+                "set fieldwise=False or direction='bidirectional'"
             )
             raise ValueError(message)
         return self

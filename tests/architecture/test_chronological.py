@@ -28,7 +28,7 @@ def build(**options) -> rf.Model:
         length=LENGTH,
         a=rf.Number,
         y=rf.Number(predict=True),
-        **{"tokens": "rows", "reduction": rf.Mean(), **options},
+        **{"fieldwise": False, "reduction": rf.Mean(), **options},
     )
     return rf.Model(d_model=16, n_heads=4, ett=branch).eval()
 
@@ -136,7 +136,7 @@ def test_index_rotates_row_tokens_of_a_transformer():
             n_heads=2,
             events=rf.Branch(
                 length=4,
-                tokens="rows",
+                fieldwise=False,
                 reduction=rf.Mean(),
                 at=rf.Index(granularity="hours"),
                 amount=rf.Number,
@@ -226,7 +226,7 @@ def test_row_readout_keeps_each_row_token_when_the_batch_is_narrower_than_the_ca
     branch = rf.Branch(
         length=8,
         reduction=None,
-        tokens="rows",
+        fieldwise=False,
         direction=rf.Direction.causal,
         a=rf.Number,
         y=rf.Number(predict=True),

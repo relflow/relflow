@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, TypeA
 
 import pydantic
 
-from relflow.structs.enums import Overflow, Token
+from relflow.structs.enums import Overflow
 
 if TYPE_CHECKING:
     from relflow.structs.structure import Branch
@@ -423,18 +423,18 @@ class Contrast(Task):
             return
         owner = "the model root" if site == "root" else f"leaf '{address}'"
         message = (
-            f"contrast(...) requires a child branch with tokens='rows', received {owner}; "
-            "declare it on a Branch(length=..., tokens='rows') that holds the history"
+            f"contrast(...) requires a child branch with fieldwise=False, received {owner}; "
+            "declare it on a Branch(length=..., fieldwise=False) that holds the history"
         )
         raise ValueError(message)
 
     @override
     def validate_branch(self, *, branch: Branch) -> None:
         where = f"branch '{branch.address or branch.name}'"
-        if branch.tokens is not Token.rows:
+        if branch.fieldwise:
             message = (
-                f"{where} declares contrast(...), which crops one token per row; "
-                f"set tokens='rows', got tokens={str(branch.tokens)!r}"
+                f"{where} declares contrast(...), which crops one token per row, but sets fieldwise=True; "
+                "set fieldwise=False"
             )
             raise ValueError(message)
         if sum(isinstance(task, Contrast) for task in branch.declared_tasks) > 1:

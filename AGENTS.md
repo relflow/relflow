@@ -200,26 +200,27 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
-- `Branch(tokens=, mixer=, direction=)` choose the sequence of a child branch:
-  `tokens="cells"` (default) keeps a token per row-field cell and `"rows"` one
-  per row; `mixer=rf.Transformer(n_layers=1, attention="mha")` (default),
-  `rf.Conv()`, which needs `"rows"` and reads row order, not `Index`, or
-  `None`, which leaves the tokens unmixed; `direction="bidirectional"`
-  (default) or `"causal"`, which needs `"rows"` and rejects a target in a child
-  branch below it; the root rejects `direction`. `rf.Token` and `rf.Direction`
-  name the same values. Conv, a causal direction and `rf.contrast` imply
-  `tokens="rows"` when tokens are left unset; explicit `"cells"` raises. An
-  unset `rf.Conv(n_blocks=...)` takes the fewest blocks whose receptive field
-  `1 + 4 * (2**n_blocks - 1)` covers the branch capacity (six when unbounded).
-  Under a preset, an explicit `rf.Transformer(...)` takes the preset mixer's
-  options it leaves unset. `attention=` on a `Branch` or `Model` sets only the
-  attention between the fields of one row, and `None` disables it; sequence
-  depth and head sharing belong to `rf.Transformer`. `n_heads` on a branch
-  sets the heads of all its attention; `rf.Transformer(n_heads=...)` and
-  `rf.Attention(n_heads=...)` override it for the mixer and the reduction. `Model(mixer=...)` sets
-  the root mixer. `Branch.chronological(length=...)` is a plain `Branch` with
-  row tokens, Conv and causal rows; whole-series targets need
-  bidirectional. A row-token branch with `reduction=None` and `embed=True`
+- `Branch(fieldwise=, mixer=, direction=)` choose the sequence of a child
+  branch: `fieldwise=True` (default) keeps a token per row-field cell and
+  `False` one per row; `mixer=rf.Transformer(n_layers=1, attention="mha")`
+  (default), `rf.Conv()`, which needs `fieldwise=False` and reads row order,
+  not `Index`, or `None`, which leaves the tokens unmixed;
+  `direction="bidirectional"` (default) or `"causal"`, which needs
+  `fieldwise=False` and rejects a target in a child branch below it; the root
+  rejects `direction`. `rf.Direction` names the direction values. Conv, a
+  causal direction and `rf.contrast` imply `fieldwise=False` when it is left
+  unset; an explicit `fieldwise=True` raises. An unset `rf.Conv(n_blocks=...)`
+  takes the fewest blocks whose receptive field `1 + 4 * (2**n_blocks - 1)`
+  covers the branch capacity (six when unbounded). Under a preset, an explicit
+  `rf.Transformer(...)` takes the preset mixer's options it leaves unset.
+  `attention=` on a `Branch` or `Model` sets only the attention between the
+  fields of one row, and `None` disables it; sequence depth and head sharing
+  belong to `rf.Transformer`. `n_heads` on a branch sets the heads of all its
+  attention; `rf.Transformer(n_heads=...)` and `rf.Attention(n_heads=...)`
+  override it for the mixer and the reduction. `Model(mixer=...)` sets the root
+  mixer. `Branch.chronological(length=...)` is a plain `Branch` with
+  `fieldwise=False`, Conv and causal rows; whole-series targets need
+  bidirectional. A row-wise branch with `reduction=None` and `embed=True`
   writes one representation per row.
 - `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
   `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
@@ -228,7 +229,7 @@ model = rf.Model(
   when none is observed), at most `horizon`, with `known` and `Index` values;
   too many raise and none forecast nothing.
 - `task=rf.contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)` implies
-  `tokens="rows"` and hides and answers no field. An unset width takes the
+  `fieldwise=False` and hides and answers no field. An unset width takes the
   widest two crops that fit in the branch capacity, at most 128 rows. Training, validation and test
   score it; prediction does not. The two crops share at least
   `ceil(overlap * width)` rows; their draws derive from the seed, stratum, batch

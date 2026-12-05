@@ -12,7 +12,7 @@ import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
 from relflow.structs.declaration import check_root_policies
-from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata, Token
+from relflow.structs.enums import AttentionInput, AttentionMode, Component, Direction, Overflow, Strata
 from relflow.structs.mixer import MixerConfig, Transformer, merge
 from relflow.structs.reduction import Attention, ReductionConfig
 from relflow.structs.selectors import (
@@ -63,13 +63,13 @@ class Roles:
         return frozenset(self.reconstruct)
 
 
-def row_width(*, tokens: Token, widths: list[int | None]) -> int | None:
+def row_width(*, fieldwise: bool, widths: list[int | None]) -> int | None:
     """Count the tokens one row of a branch contributes from the token widths of its children.
 
-    With row tokens, a row pools to one token when any child has one. With cell tokens, a row keeps every child token, so its width is
+    A row-wise branch pools a row to one token when any child has one. A fieldwise branch keeps every child token, so its width is
     ``None`` when any child width depends on the observed collections.
     """
-    if tokens is Token.rows:
+    if not fieldwise:
         return int(any(width != 0 for width in widths))
     return None if None in widths else sum(cast(list[int], widths))
 
@@ -378,7 +378,7 @@ class Schema(Node):
                 if not any(width != 0 for width in widths):
                     outputs[address] = 0
                 elif branch.reduction is None:
-                    per_row = row_width(tokens=branch.tokens, widths=widths)
+                    per_row = row_width(fieldwise=branch.fieldwise, widths=widths)
                     outputs[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
                 elif isinstance(branch.reduction, Attention):
                     outputs[address] = branch.reduction.n_outputs
@@ -399,7 +399,7 @@ class Schema(Node):
                 for child in branch.fields
                 if not isinstance(child, Twig)
             ]
-            per_row = row_width(tokens=branch.tokens, widths=parts)
+            per_row = row_width(fieldwise=branch.fieldwise, widths=parts)
             widths[address] = None if branch.capacity is None or per_row is None else branch.capacity * per_row
         return widths
 

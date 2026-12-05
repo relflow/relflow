@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import torch
 
 from relflow.data.arrow import Geometry, Retain, retention
-from relflow.structs.enums import State, TensorKey, Token
+from relflow.structs.enums import State, TensorKey
 from relflow.structs.packages import Prediction
 from relflow.structs.tree import Address, Node
 from relflow.tensorfields.base import TENSORFIELDS, Write
@@ -42,12 +42,12 @@ LIST_MAX = np.iinfo(np.int32).max
 
 def passthrough(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per token."""
-    return branch.reduction is None and branch.tokens is Token.cells
+    return branch.reduction is None and branch.fieldwise
 
 
 def rowwise(*, branch: Branch) -> bool:
     """Report whether an unreduced branch writes one coordinate per row."""
-    return branch.reduction is None and branch.tokens is Token.rows
+    return branch.reduction is None and not branch.fieldwise
 
 
 @dataclass(frozen=True, slots=True)

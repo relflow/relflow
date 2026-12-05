@@ -47,10 +47,6 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Mean"
       },
       {
-        "name": "rf.Token",
-        "guide": "/advanced/chronological-branches/"
-      },
-      {
         "name": "rf.Transformer",
         "guide": "/advanced/chronological-branches/"
       },

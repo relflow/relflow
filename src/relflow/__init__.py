@@ -58,7 +58,6 @@ from relflow.structs.enums import (
     Strata,
     StrataInput,
     TensorKey,
-    Token,
 )
 from relflow.structs.experiment import (
     NodeAttribute,
@@ -199,7 +198,6 @@ __all__ = [
     "Number",
     "Ordinal",
     "Direction",
-    "Token",
     "Duration",
     "Quantile",
     "OptimizerConfig",

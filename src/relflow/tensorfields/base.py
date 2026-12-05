@@ -46,7 +46,7 @@ from relflow.architecture.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.architecture.rotary import coordinates, flatten, signal
 from relflow.architecture.rows import RowReadout
 from relflow.data.arrow import Geometry, variants
-from relflow.structs.enums import Component, State, Strata, TensorKey, Token
+from relflow.structs.enums import Component, State, Strata, TensorKey
 from relflow.structs.packages import Parcel, Prediction
 from relflow.structs.tree import Address, Leaf
 from relflow.structs.twigs import Twig
@@ -411,7 +411,7 @@ class DecoderBase(torch.nn.Module):
             return math.prod(cast(tuple[int, ...], (*lengths[1:-1], output))) == n_context
 
         # A leaf under a branch with row tokens reads its own row token, so no sibling conditions it.
-        self.row_readout = cast("Branch", request.parent).tokens is Token.rows
+        self.row_readout = not cast("Branch", request.parent).fieldwise
         if self.row_readout:
             self.context_addresses = ()
         self.aligned_addresses = frozenset(item for item in self.context_addresses if aligns(item))
