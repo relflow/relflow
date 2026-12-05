@@ -14,14 +14,14 @@ wheel to package tests, Evidence, and release. The baseline comes from the
 actual comparison revision: PR or merge-group base, pre-push commit, or the
 manual first parent or explicit ancestor selected by `evidence_base`.
 
-The active suite requires relflow **0.6.0 or newer**. If the event base predates
-0.6, compare against the first 0.6 commit on `main`,
-`69f495d54257f5a74a57bca1d1304523ba6caf05`. An authenticated forced push whose
+The active suite requires relflow **0.7.0 or newer**. If the event base predates
+0.7, compare against the first 0.7 commit,
+`a6706e681bd659ab6a2f89c362b515cad299d181`. An authenticated forced push whose
 old head is unavailable or no longer an ancestor uses that same anchor. Other
 missing or unrelated bases fail. The chosen baseline must always be a supported
 ancestor of the candidate. `comparison.json` and the report manifest preserve
 the actual event base, measured baseline, package versions, and selection reason;
-these runs do not measure a regression against 0.5.4. Once the event base is a
+these runs do not measure a regression against 0.6. Once the event base is a
 supported ancestor, normal comparisons use it directly. Both roles still run
 the full catalog with the original checks, seeds, and budgets.
 
