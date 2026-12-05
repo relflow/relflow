@@ -1,7 +1,7 @@
 # %% [markdown]
 # ---
 # title: Can a causal branch learn from the next row?
-# description: Store each row's answer in the following row's input and check that a causal chronological branch cannot read it while a bidirectional one can, and that the causal branch still reads the previous row.
+# description: Store the answer of each row in the input of the following row and check that a causal chronological branch cannot read it while a bidirectional one can, and that the causal branch still reads the previous row.
 # evidence-group: Time series
 # evidence-readout:
 # - {label: Bidirectional, next row, metric: [bidirectional_next_error], format: error}
@@ -9,7 +9,7 @@
 # - {label: Causal Conv, previous row, metric: [causal_conv_previous_error], format: error}
 # evidence-review:
 #   question: Does a causal chronological branch keep every row from reading the rows after it, while still learning from the rows before it?
-#   modeling: Each record holds 32 rows with a noise input x and a hidden target y. In the next-row data y is the following row's x, so only a model that reads later rows can recover it. In the previous-row data y is the preceding row's x. Every row's y is hidden from the inputs and supervised.
+#   modeling: Each record holds 32 rows with a noise input x and a hidden target y. In the next-row data y is the x of the following row, so only a model that reads later rows can recover it. In the previous-row data y is the x of the preceding row. The y of every row is hidden from the inputs and supervised.
 #   comparison:
 #     kind: Controlled comparison
 #     metric: Normalized root mean squared error
