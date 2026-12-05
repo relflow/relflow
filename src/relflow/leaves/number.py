@@ -30,7 +30,7 @@ from relflow.leaves.base import (
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared import copula
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.logging import logger
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
@@ -109,12 +109,13 @@ class Numeric(RequestBase):
     with heavy tails need no option. Predictions and error metrics return to
     source units. ``alpha=None`` uses cumulative statistics; a value in
     ``(0, 1)`` uses exponential updates. ``n_bands`` and ``offset`` bound
-    Fourier exponents. ``jitter=rf.Jitter(...)`` perturbs training inputs once
-    in source units while retaining pristine targets. ``predict=True`` makes the
+    Fourier exponents. ``jitter`` moves each training input by up to that many
+    standard-normal units of rank through the field's training distribution,
+    once 64 values have been seen, while retaining pristine targets. ``predict=True`` makes the
     scalar a supervised, unembedded target.
     """
 
-    jitter: Jitter = pydantic.Field(default_factory=Jitter)
+    jitter: Amount = 0.0
     n_bands: Annotated[int, pydantic.Field(gt=0, default=8)] = 8
     offset: Annotated[int, pydantic.Field(gt=0, default=4)] = 4
     alpha: Annotated[float | None, pydantic.Field(gt=0.0, lt=1.0, default=None)] = None
@@ -173,7 +174,7 @@ class Request(Numeric):
         def __init__(
             self,
             *,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             n_bands: int = 8,
             offset: int = 4,
             alpha: float | None = None,
@@ -220,7 +221,7 @@ def observe(
             TensorKey.content: moments(values),
             "log": moments(compress(values)),
             # Copula jitter reads the field's whole training distribution, summarized per batch as a t-digest.
-            **({"copula": copula.summarize(values)} if copula.enabled(jitter) else {}),
+            **({"copula": copula.summarize(values)} if jitter else {}),
         },
         batch_size=[],
     )
@@ -467,8 +468,8 @@ class Embedder(EmbedderBase):
         self.register_buffer("weights", weights.mul(math.pi).unsqueeze(dim=0))
         self.register_buffer("max_fourier_input", torch.tensor(FOURIER_SAFE_MAX_ANGLE) / self.weights.abs().max())
 
-        self.jitter: Jitter = request.jitter
-        self.distribution = copula.Distribution() if copula.enabled(self.jitter) else None
+        self.jitter: float = request.jitter
+        self.distribution = copula.Distribution() if self.jitter else None
         self.weights: torch.Tensor
         self.max_fourier_input: torch.Tensor
 
@@ -508,23 +509,12 @@ class Embedder(EmbedderBase):
         return torch.where(torch.isnan(clamped), torch.zeros_like(clamped), clamped)
 
     def perturb(self, content: torch.Tensor, eligible: torch.Tensor) -> torch.Tensor:
-        """Jitter the measurement once, in source units, so every lane sees the same value.
+        """Jitter the measurement once, by rank, so every lane sees the same value.
 
-        ``normalize=True`` sizes the perturbation in standardized raw units and
-        returns to source units before the lanes derive their own scales.
+        No noise applies until the field's quantile table exists.
         """
-        if self.distribution is not None:
-            # Copula jitter once the field's quantile table exists; the affine jitter until then.
-            knots = self.distribution.table(content.device, content.dtype)
-            if knots is not None:
-                return copula.perturb(content, eligible, knots, self.jitter)
-        if not self.jitter.normalize:
-            return self.jitter.apply(content, eligible)
-        raw = cast(GlobalOnlineNormalizer, self.normalizers["raw"])
-        std = raw.scale.to(dtype=content.dtype)
-        mean = raw.mean.to(dtype=content.dtype)
-        standardized = self.jitter.apply((content - mean) / std, eligible)
-        return torch.where(eligible, standardized * std + mean, content)
+        knots = None if self.distribution is None else self.distribution.table(content.device, content.dtype)
+        return content if knots is None else copula.perturb(content, eligible, knots, self.jitter)
 
     @beartype
     def forward(self, inputs: TensorInput) -> Parcel:

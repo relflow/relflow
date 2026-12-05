@@ -41,8 +41,9 @@ Number’s raw and signed-log channels, online normalizers, Fourier features,
 and state embedding.
 
 Normalization learns from training ranks and is frozen during evaluation.
-Training jitter perturbs input ranks without changing their reconstruction
-targets. The declaration order, rather than label spelling, determines the
+Training jitter moves input ranks through their training distribution, as for
+Number, without changing their reconstruction targets; with few levels, a
+rank stays put unless the noise crosses into a neighboring level. The declaration order, rather than label spelling, determines the
 numeric geometry.
 
 ## How is this leaf trained?
@@ -88,7 +89,7 @@ aligned result per supplied retained record.
 | `predict` | `False` | Set `predict=True` to hide the field from inputs and learn it as a supervised target. |
 | `objective` | `"mae"` | Choose `"mae"`, `"mse"`, or `"huber"` for numeric rank reconstruction. |
 | `alpha` | `None` | Use cumulative rank-normalization statistics, or a value in `(0, 1)` for exponential training updates. |
-| `jitter` | `rf.Jitter()` | Apply training-only noise to rank inputs while preserving targets. |
+| `jitter` | `0.0` | Move each training rank by up to this many standard-normal units of rank while preserving targets. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent to `-n_bands`; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
 

@@ -13,7 +13,7 @@ import relflow as rf
 from relflow.data.ragged import RaggedField, Sources, coalesce
 from relflow.leaves import text as text_extension
 from relflow.leaves.base import TENSORFIELDS, Context
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
 from relflow.leaves.text import (
     ATTENTION_MASK,
     DEFAULT_TEXT_MODEL,
@@ -46,7 +46,7 @@ def build_schema(
     tokenizer_batch_size: int | None = None,
     predict: bool = False,
     task=None,
-    jitter: Jitter | dict[str, object] | None = None,
+    jitter: float | None = None,
 ) -> Schema:
     options = {}
     if tokenizer_batch_size is not None:
@@ -223,17 +223,10 @@ def test_text_request_rejects_nonpositive_tokenizer_batch_size(tokenizer_batch_s
         build_schema(tokenizer_batch_size=tokenizer_batch_size)
 
 
-def test_text_request_hydrates_jitter_from_mapping():
-    schema = build_schema(jitter={"add": 0.2, "multiply": 0.1})
+def test_text_request_accepts_a_jitter_amount():
+    schema = build_schema(jitter=0.2)
 
-    assert schema.requests[ADDRESS].jitter == Jitter(add=0.2, multiply=0.1)
-
-
-@pytest.mark.parametrize("normalize", [True, False])
-def test_text_accepts_jitter_normalization_modes(normalize: bool):
-    schema = build_schema(jitter=Jitter(add=0.2, normalize=normalize))
-
-    assert schema.requests[ADDRESS].jitter == Jitter(add=0.2, normalize=normalize)
+    assert schema.requests[ADDRESS].jitter == 0.2
 
 
 def test_text_raises_when_transformers_is_missing(monkeypatch: pytest.MonkeyPatch):
@@ -472,14 +465,10 @@ def test_text_embedder_and_decoder_shapes(monkeypatch: pytest.MonkeyPatch):
     assert prediction.payload[TensorKey.content].shape == (2, 2, 4)
 
 
-@pytest.mark.parametrize("normalize", [True, False])
-def test_text_jitters_only_training_valued_finite_embeddings(
-    monkeypatch: pytest.MonkeyPatch,
-    normalize: bool,
-):
+def test_text_jitters_only_training_valued_finite_embeddings(monkeypatch: pytest.MonkeyPatch):
     patch_hf(monkeypatch)
 
-    schema = build_schema(d_model=4, n_heads=2, encoder_rms=False, jitter=Jitter(add=0.5, normalize=normalize))
+    schema = build_schema(d_model=4, n_heads=2, encoder_rms=False, jitter=0.5)
     field = tensorfield(
         values=[[["alpha", None]], [["gamma", "delta"]]],
         schema=schema,
@@ -723,7 +712,7 @@ def test_text_loss_encodes_pristine_targets_without_jitter(monkeypatch: pytest.M
     patch_hf(monkeypatch)
 
     schema = build_schema(
-        jitter=Jitter(add=0.5),
+        jitter=0.5,
         task=rf.reconstruct(),
     )
     field = tensorfield(values=values(), schema=schema, strata=Strata.train)
@@ -735,10 +724,10 @@ def test_text_loss_encodes_pristine_targets_without_jitter(monkeypatch: pytest.M
 
     monkeypatch.setattr(embedder, "encode", lambda content, state: pristine.clone())
 
-    def reject(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        pytest.fail("Text reconstruction targets must bypass Jitter.apply")
+    def reject(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
+        pytest.fail("Text reconstruction targets must bypass jitter.perturb")
 
-    monkeypatch.setattr(Jitter, "apply", reject)
+    monkeypatch.setattr(jitter, "perturb", reject)
 
     state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
     state_logits[..., State.valued.value] = 50.0

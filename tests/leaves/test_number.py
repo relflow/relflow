@@ -2,7 +2,7 @@ import math
 from logging.handlers import BufferingHandler
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, cast
 
 import pyarrow as pa
 import pydantic
@@ -25,7 +25,7 @@ from relflow.leaves.number import (
 from relflow.leaves.number import (
     output as output_type,
 )
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import copula
 from relflow.logging import logger
 from relflow.logging.config import CONTEXT
 from relflow.schema.enums import Metric, State, Strata, TensorKey
@@ -37,7 +37,7 @@ from tests.support.leaves import tensorize
 ADDRESS = "/items/amount"
 
 
-def build_schema(*, predict: bool = False, task=None, jitter: Jitter | dict[str, object] | None = None) -> Schema:
+def build_schema(*, predict: bool = False, task=None, jitter: float | None = None) -> Schema:
     options = {} if jitter is None else {"jitter": jitter}
     return rf.Schema.from_tree(
         d_model=16,
@@ -57,25 +57,16 @@ def tensorfield(rows: list[list[Any]], *, schema: Schema, strata: Strata) -> Ten
     )
 
 
-def test_number_request_hydrates_jitter_from_a_mapping():
-    schema = build_schema(jitter={"add": 1.5, "multiply": 0.25, "normalize": False})
-    jitter = schema.requests[ADDRESS].jitter
-
-    assert isinstance(jitter, Jitter)
-    assert jitter == Jitter(add=1.5, multiply=0.25, normalize=False)
-
-
 def test_number_jitter_round_trips_through_schema_serialization():
-    schema = build_schema(jitter=Jitter(add=1.5, multiply=0.25, normalize=False))
+    schema = build_schema(jitter=1.5)
 
     restored = Schema.model_validate_json(schema.model_dump_json(round_trip=True))
 
-    assert restored.requests[ADDRESS].jitter == Jitter(add=1.5, multiply=0.25, normalize=False)
+    assert restored.requests[ADDRESS].jitter == 1.5
 
 
 def test_number_jitter_round_trips_through_model_checkpoint(tmp_path: Path):
-    configured = Jitter(add=1.5, multiply=0.25, normalize=False)
-    model = rf.Model(preset="small", amount=rf.Number(jitter=configured), d_model=8)
+    model = rf.Model(preset="small", amount=rf.Number(jitter=1.5), d_model=8)
     pathname = tmp_path / "jitter.ckpt"
 
     model.save(pathname)
@@ -83,12 +74,12 @@ def test_number_jitter_round_trips_through_model_checkpoint(tmp_path: Path):
 
     request = restored.schema.requests[rf.Address("/", "amount")]
     embedder = restored.nodes[rf.Address("/", "amount")].embedder
-    assert request.jitter == configured
-    assert embedder.jitter == configured
+    assert request.jitter == 1.5
+    assert embedder.jitter == 1.5
 
 
-@pytest.mark.parametrize("value", [None, 0.0, 0.2, 1, True])
-def test_number_requires_a_jitter_configuration(value: object):
+@pytest.mark.parametrize("value", [None, True, -1.0, {"add": 0.2}])
+def test_number_requires_a_nonnegative_jitter_amount(value: object):
     with pytest.raises(pydantic.ValidationError):
         rf.Number(jitter=value)
 
@@ -138,21 +129,24 @@ def test_number_monotone_lanes_retain_autograd_at_model_width_two():
     assert all(parameter.grad is not None for parameter in embedder.parameters())
 
 
+def ranked(embedder: Embedder) -> Embedder:
+    """Give the embedder a learned quantile table so copula jitter applies."""
+    distribution = cast(copula.Distribution, embedder.distribution)
+    distribution.knots = torch.linspace(0.0, 20.0, copula.KNOTS, dtype=torch.float64)
+    return embedder
+
+
 def test_number_jitters_only_finite_valued_coordinates(monkeypatch: pytest.MonkeyPatch):
-    schema = build_schema(jitter=Jitter(add=0.5))
-    embedder = Embedder(schema=schema, address=ADDRESS)
+    schema = build_schema(jitter=0.5)
+    embedder = ranked(Embedder(schema=schema, address=ADDRESS))
     captured: list[torch.Tensor] = []
 
-    def capture(
-        self: Jitter,
-        inputs: torch.Tensor,
-        mask: torch.Tensor,
-    ) -> torch.Tensor:
-        assert self == Jitter(add=0.5)
-        captured.append(mask.clone())
-        return inputs
+    def capture(content: torch.Tensor, eligible: torch.Tensor, knots: torch.Tensor, amount: float) -> torch.Tensor:
+        assert amount == 0.5
+        captured.append(eligible.clone())
+        return content
 
-    monkeypatch.setattr(Jitter, "apply", capture)
+    monkeypatch.setattr(copula, "perturb", capture)
     inputs = TensorInput(
         state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=torch.tensor([2.0, 0.0, 0.0, float("inf")]),
@@ -167,21 +161,16 @@ def test_number_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
 
 
 def test_number_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatch):
-    schema = build_schema(jitter=Jitter(add=0.5))
-    embedder = Embedder(schema=schema, address=ADDRESS)
+    schema = build_schema(jitter=0.5)
+    embedder = ranked(Embedder(schema=schema, address=ADDRESS))
     field = tensorfield(rows=[[2.0]], schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
-    def capture(
-        self: Jitter,
-        inputs: torch.Tensor,
-        mask: torch.Tensor,
-    ) -> torch.Tensor:
-        assert self == Jitter(add=0.5)
-        calls.append(inputs.clone())
-        return inputs
+    def capture(content: torch.Tensor, eligible: torch.Tensor, knots: torch.Tensor, amount: float) -> torch.Tensor:
+        calls.append(content.clone())
+        return content
 
-    monkeypatch.setattr(Jitter, "apply", capture)
+    monkeypatch.setattr(copula, "perturb", capture)
 
     embedder.train()
     embedder.embed(field)
@@ -191,71 +180,43 @@ def test_number_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatc
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize(
-    ("normalize", "expected_perturb", "expected_clamp"),
-    [
-        (True, 2.0, 5.0),
-        (False, 14.0, 3.5),
-    ],
-)
-def test_number_jitter_respects_normalization_order(
-    monkeypatch: pytest.MonkeyPatch,
-    normalize: bool,
-    expected_perturb: float,
-    expected_clamp: float,
-):
-    schema = build_schema(jitter=Jitter(add=3.0, normalize=normalize))
+def test_number_jitter_waits_for_the_quantile_table():
+    schema = build_schema(jitter=3.0)
     embedder = Embedder(schema=schema, address=ADDRESS)
-    embedder.normalizers["raw"].mean.fill_(10.0)
-    embedder.normalizers["raw"].var.fill_(4.0)
     field = tensorfield(rows=[[14.0]], schema=schema, strata=Strata.train)
-    observed: dict[str, torch.Tensor] = {}
-
-    def add_three(
-        self: Jitter,
-        inputs: torch.Tensor,
-        mask: torch.Tensor,
-    ) -> torch.Tensor:
-        assert self == Jitter(add=3.0, normalize=normalize)
-        observed["apply"] = inputs.clone()
-        return inputs + mask.to(dtype=inputs.dtype).mul(3.0)
-
-    def capture_clamp(self: Embedder, content: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
-        # The raw lane is clamped first; the log lane follows from the same perturbed value.
-        observed.setdefault("clamp", content.clone())
-        return content
-
-    monkeypatch.setattr(Jitter, "apply", add_three)
-    monkeypatch.setattr(Embedder, "clamp", capture_clamp)
+    before = torch.random.get_rng_state().clone()
 
     embedder.train()
     embedder.embed(field)
 
-    assert observed["apply"].item() == pytest.approx(expected_perturb, abs=1e-4)
-    assert observed["clamp"].item() == pytest.approx(expected_clamp, abs=1e-4)
+    assert cast(copula.Distribution, embedder.distribution).knots is None
+    assert torch.equal(torch.random.get_rng_state(), before)
+
+
+def test_number_without_jitter_learns_no_distribution():
+    embedder = Embedder(schema=build_schema(), address=ADDRESS)
+
+    assert embedder.distribution is None
 
 
 def test_number_jitter_is_configuration_not_checkpoint_state():
-    schema = build_schema(jitter=Jitter(add=1.5, multiply=0.25, normalize=False))
+    schema = build_schema(jitter=1.5)
     embedder = Embedder(schema=schema, address=ADDRESS)
 
-    assert embedder.jitter == Jitter(add=1.5, multiply=0.25, normalize=False)
+    assert embedder.jitter == 1.5
     assert not any("jitter" in name for name in embedder.state_dict())
     assert not any("jitter" in name for name, _ in embedder.named_buffers())
 
 
 def test_number_jitter_mutation_rebuilds_runtime_configuration():
-    model = rf.Model(preset="small", amount=rf.Number(jitter=rf.Jitter(add=0.1)), d_model=8)
+    model = rf.Model(preset="small", amount=rf.Number(jitter=0.1), d_model=8)
     address = rf.Address("/", "amount")
 
-    model.update(
-        lambda node: node.address == address,
-        jitter=rf.Jitter(add=0.8, multiply=0.3, normalize=False),
-    )
+    model.update(lambda node: node.address == address, jitter=0.8)
 
     request = model.schema.requests[address]
     embedder = model.nodes[address].embedder
-    assert request.jitter == rf.Jitter(add=0.8, multiply=0.3, normalize=False)
+    assert request.jitter == 0.8
     assert embedder.jitter == request.jitter
 
 
@@ -689,25 +650,25 @@ def test_number_rejects_more_lanes_than_model_width():
 
 
 def test_number_jitter_perturbs_the_source_value_once_for_every_lane(monkeypatch: pytest.MonkeyPatch):
-    schema = build_schema(jitter=Jitter(add=3.0, normalize=True))
-    embedder = Embedder(schema=schema, address=ADDRESS)
+    schema = build_schema(jitter=3.0)
+    embedder = ranked(Embedder(schema=schema, address=ADDRESS))
     embedder.normalizers["raw"].mean.fill_(10.0)
     embedder.normalizers["raw"].var.fill_(4.0)
     field = tensorfield(rows=[[14.0]], schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
-    def add_three(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        calls.append(inputs.clone())
-        return inputs + mask.to(dtype=inputs.dtype).mul(3.0)
+    def add_three(content: torch.Tensor, eligible: torch.Tensor, knots: torch.Tensor, amount: float) -> torch.Tensor:
+        calls.append(content.clone())
+        return content + eligible.to(dtype=content.dtype).mul(3.0)
 
-    monkeypatch.setattr(Jitter, "apply", add_three)
+    monkeypatch.setattr(copula, "perturb", add_three)
     embedder.train()
     parcel = embedder.embed(field)
 
-    # One perturbation of the standardized raw value (2.0 -> 5.0, source 20.0) feeds both lanes.
-    assert len(calls) == 1 and calls[0].item() == pytest.approx(2.0, abs=1e-5)
-    assert parcel.payload[0, 0, 0, -2].item() == pytest.approx(5.0, abs=1e-4)
-    assert parcel.payload[0, 0, 0, -1].item() == pytest.approx(math.log1p(20.0), abs=1e-3)
+    # One perturbation in source units (14 -> 17) feeds both lanes.
+    assert len(calls) == 1 and calls[0].item() == pytest.approx(14.0, abs=1e-5)
+    assert parcel.payload[0, 0, 0, -2].item() == pytest.approx(3.5, abs=1e-4)
+    assert parcel.payload[0, 0, 0, -1].item() == pytest.approx(math.log1p(17.0), abs=1e-3)
 
 
 def test_number_log_scale_metrics_and_output_return_to_source_units(monkeypatch):

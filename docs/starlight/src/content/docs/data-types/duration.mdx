@@ -96,8 +96,8 @@ not separate model inputs unless the schema also declares them.
 The resulting scalar follows Number’s two-channel pipeline: online
 standardization of the original and signed-log values, Fourier features,
 and a learned projection with state. Null endpoints and structural absence
-retain their distinct states. Training jitter acts on the derived scalar,
-not on the source timestamps.
+retain their distinct states. Training jitter moves the derived scalar by
+rank, as for Number, not the source timestamps.
 
 ## How is this leaf trained?
 
@@ -149,7 +149,7 @@ including its numeric precision behavior; see
 | `predict` | `False` | Set `predict=True` to hide the derived value and learn it as a supervised target. |
 | `objective` | `"mae"` | Choose Number's `"mae"`, `"mse"`, or `"huber"` numeric reconstruction objective. |
 | `alpha` | `None` | Use cumulative normalization statistics, or a rate between 0 and 1 for exponential training updates. |
-| `jitter` | `rf.Jitter()` | Apply training-only noise in the configured duration units while preserving pristine targets. |
+| `jitter` | `0.0` | Move each training duration by up to this many standard-normal units of rank while preserving pristine targets. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent to `-n_bands`; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
 

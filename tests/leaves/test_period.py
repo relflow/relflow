@@ -17,10 +17,10 @@ from relflow.leaves.period import Part
 
 def test_period_selects_ordered_parts_with_keyword_options():
     parts = ("HourOfDay", Part.day_of_week, "month-of-year")
-    request = rf.Period(*parts, pattern="%Y-%m-%d", jitter={"add": 0.1}, predict=True)
+    request = rf.Period(*parts, pattern="%Y-%m-%d", jitter=0.1, predict=True)
     assert request.parts == [Part.hour_of_day, Part.day_of_week, Part.month_of_year]
     assert request.pattern == "%Y-%m-%d"
-    assert request.jitter == rf.Jitter(add=0.1)
+    assert request.jitter == 0.1
     assert request.predict is True
     assert rf.Period(parts=parts).parts == request.parts
 

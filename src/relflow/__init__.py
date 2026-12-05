@@ -60,7 +60,6 @@ from relflow.leaves.ordinal import Request as Ordinal
 from relflow.leaves.period import Request as Period
 from relflow.leaves.quantile import Request as Quantile
 from relflow.leaves.set import Request as Set
-from relflow.leaves.shared.jitter import Jitter
 from relflow.leaves.shared.vocabulary import VocabularySyncCallback
 from relflow.leaves.text import Request as Text
 from relflow.leaves.vector import Request as Vector
@@ -174,7 +173,6 @@ __all__ = [
     "Schema",
     "Image",
     "Index",
-    "Jitter",
     "Leaf",
     "Metric",
     "Task",

@@ -17,7 +17,6 @@ from relflow.leaves import enum, number
 from relflow.leaves.base import Context, Extension, TensorFieldBase
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared.counter import Counter
-from relflow.leaves.shared.jitter import Jitter
 from relflow.leaves.shared.rebuild import compatible
 from relflow.leaves.shared.vocabulary import canonical
 from relflow.schema.enums import Component, Strata, TensorKey
@@ -57,7 +56,7 @@ class Request(number.Request):
             self,
             *,
             values: tuple[enum.Value, ...] | None = None,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             n_bands: int = 8,
             offset: int = 4,
             alpha: float | None = None,

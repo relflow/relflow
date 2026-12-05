@@ -3,18 +3,16 @@ import math
 import lightning.pytorch as pl
 import numpy as np
 import pyarrow as pa
-import pydantic
 import pytest
 import torch
 
 import relflow as rf
 from relflow.leaves.shared import copula
 from relflow.leaves.shared.digest import Digest
-from relflow.leaves.shared.jitter import Jitter
 
 ADD = 0.05
-# Affine jitter on a normal field: triangular noise of half-width ADD standard deviations.
-AFFINE_SD = ADD / math.sqrt(6)
+# Noise in standardized units on a normal field: triangular, of half-width ADD standard deviations.
+STANDARDIZED_SD = ADD / math.sqrt(6)
 # Expected |ΔF| for that noise on a normal field: E[φ(Z)] · E|ε| = 1/(2√π) · ADD/3.
 NORMAL_RANK_SHIFT = ADD / 3 / (2 * math.sqrt(math.pi))
 
@@ -28,37 +26,30 @@ def knots_for(values: np.ndarray) -> torch.Tensor:
     return knots
 
 
-def jittered(values: np.ndarray, knots: torch.Tensor, jitter: Jitter = Jitter(add=ADD, method="copula")):
+def jittered(values: np.ndarray, knots: torch.Tensor, amount: float = ADD):
     content = torch.from_numpy(values)
-    return copula.perturb(content, torch.ones_like(content, dtype=torch.bool), knots, jitter).numpy()
+    return copula.perturb(content, torch.ones_like(content, dtype=torch.bool), knots, amount).numpy()
 
 
 def rank(values: np.ndarray, reference: np.ndarray) -> np.ndarray:
     return np.searchsorted(np.sort(reference), values) / len(reference)
 
 
-def test__jitter_method__default__is_affine_and_rejects_unknown_methods():
-    assert Jitter().method == "affine"
-    assert Jitter(add=0.1, method="copula").method == "copula"
-    with pytest.raises(pydantic.ValidationError):
-        Jitter(method="lognormal")
+def test__number_jitter__configured__learns_a_distribution_only_with_noise():
+    model = rf.Model(preset="small", d_model=8, plain=rf.Number, jittered=rf.Number(jitter=ADD))
+
+    assert model.nodes[rf.Address("plain")].embedder.distribution is None
+    assert model.nodes[rf.Address("jittered")].embedder.distribution is not None
 
 
-def test__copula_enabled__configured_method__applies_only_with_noise():
-    assert not copula.enabled(Jitter(add=ADD))
-    assert copula.enabled(Jitter(add=ADD, method="copula"))
-    assert copula.enabled(Jitter(multiply=ADD, method="copula"))
-    assert not copula.enabled(Jitter(method="copula"))
-
-
-def test__copula_perturb__normal_field__matches_affine_jitter():
+def test__copula_perturb__normal_field__matches_standardized_noise():
     torch.manual_seed(0)
     values = np.random.default_rng(0).normal(50.0, 10.0, 200_000)
     moved = jittered(values, knots_for(values))
     delta = moved - values
     central = np.abs(values - 50.0) < 20.0
 
-    assert np.std(delta[central]) == pytest.approx(AFFINE_SD * 10.0, rel=0.1)
+    assert np.std(delta[central]) == pytest.approx(STANDARDIZED_SD * 10.0, rel=0.1)
     assert np.abs(delta[central]).max() <= ADD * 10.0 * 1.2
     assert abs(np.mean(delta)) < 0.01
 
@@ -93,7 +84,7 @@ def test__copula_perturb__out_of_range_or_ineligible__unchanged():
     eligible = torch.tensor([True, True, True, False, True, True])
     torch.manual_seed(3)
 
-    moved = copula.perturb(content, eligible, knots, Jitter(add=ADD, method="copula"))
+    moved = copula.perturb(content, eligible, knots, ADD)
 
     assert moved[[0, 2, 3, 4]].tolist() == [-1.0, 11.0, 5.0, float("inf")]
     assert math.isnan(moved[5].item())
@@ -127,7 +118,7 @@ def test__number_copula_jitter__lightning_training__learns_table_and_trains():
         preset="small",
         d_model=16,
         batch_size=64,
-        x=rf.Number(jitter=Jitter(add=ADD, method="copula")),
+        x=rf.Number(jitter=ADD),
         y=rf.Number(predict=True),
     )
     rng = np.random.default_rng(5)

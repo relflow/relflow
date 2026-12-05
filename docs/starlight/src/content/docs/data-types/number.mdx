@@ -51,14 +51,14 @@ while scalar channels retain access to magnitude. `n_bands` and `offset`
 set the base-two frequency exponents from `-n_bands` through `offset`,
 inclusive, before multiplication by π. Unsafe Fourier inputs are clamped
 to keep the embedding finite. Training jitter perturbs inputs while retaining
-pristine reconstruction targets. `rf.Jitter(add=0.05, method="copula")` applies
-that noise in standard-normal space through the field's learned training
-distribution instead of standardized units. A value then moves equally far in
-rank whatever the field's shape. On a roughly normal field this matches the
-default affine jitter. On a skewed field, or one with outliers or placeholder
-values, the affine noise is sized by a spread the extremes inflate and can
-swamp ordinary values; copula noise stays proportionate to each value's
-neighborhood and never leaves the observed range.
+pristine reconstruction targets. `jitter=0.05` moves each training value by up
+to 0.05 standard-normal units of rank through the field's learned training
+distribution, so a value moves equally far in rank whatever the field's shape.
+On a roughly normal field this equals noise of 0.05 standard deviations. On a
+skewed field, or one with outliers or placeholder values, the noise stays
+proportionate to each value's neighborhood, repeated values such as a block of
+zeros stay put, and values never leave the observed range. Jitter starts once
+the field has seen 64 training values.
 
 ## How is this leaf trained?
 
@@ -91,7 +91,7 @@ structure is given below.
 | --- | --- | --- |
 | `objective` | `"mae"` | Choose `"mae"`, `"mse"`, or `"huber"` for numeric reconstruction. |
 | `alpha` | `None` | Use cumulative normalization statistics, or a value between 0 and 1 for exponential training updates. |
-| `jitter` | `rf.Jitter()` | Configure training-only noise while preserving reconstruction targets. |
+| `jitter` | `0.0` | Move each training input by up to this many standard-normal units of rank; reconstruction targets stay pristine. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
 

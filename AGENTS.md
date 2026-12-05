@@ -297,19 +297,16 @@ model = rf.Model(
   with `stride` and `max_windows`. Freshness, `immutable=True`, caching,
   `jitter`, and representation/reconstruction contracts match `Image`, `Audio`,
   and `Text`.
-- `rf.Jitter(add=..., multiply=..., normalize=...)` is a shared frozen
-  configuration whose `apply(inputs, mask)` method owns the vectorized affine
-  tensor operation. Consumers own training activation, eligible coordinates,
-  and normalization placement. `Number`, `Vector`, `Period`, `Text`, `Image`,
-  `Audio`, and `Video` consume it. `Number` uses `normalize` to choose between
-  raw and standardized values. The other built-ins have one continuous
-  representation and apply jitter there without creating another normalizer.
-  `Number` alone also honors `method="copula"`: it learns a t-digest of each
-  field's training values and applies the same affine noise in standard-normal
-  space through that quantile table (`leaves/shared/copula.py`), so one
-  `add` moves a value equally far in rank on skewed, heavy-tailed, or
-  placeholder-ridden fields. It falls back to the affine path until 64 values
-  have been seen; other consumers ignore `method`.
+- `jitter` is a nonnegative float on each leaf type that supports it; there is
+  no jitter configuration class. `Number`, `Duration`, and `Ordinal` learn a
+  t-digest of each field's training values and move each training input by up
+  to `jitter` standard-normal units through that quantile table
+  (`leaves/shared/copula.py`), so one amount moves a value equally far in rank
+  on skewed, heavy-tailed, or placeholder-ridden fields. They apply no jitter
+  until 64 values have been seen. `Vector`, `Coordinates`, `Period`, `Text`,
+  `Image`, `Audio`, and `Video` add triangular noise of up to `jitter` to their
+  one continuous representation through `leaves/shared/jitter.py`. Consumers
+  own training activation and eligible coordinates; targets stay pristine.
 - Tensorfield extensions declare canonical Arrow atom compatibility families with
   `Extension(types=...)`; custom Python atoms add extension-owned physical matchers
   with `Extension(..., arrow={Type: matcher})`. Extensions receive one scalar

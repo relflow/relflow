@@ -98,7 +98,7 @@ the predicted value beside each date.
 | --- | --- | --- |
 | Positional calendar parts | Required | Select one or more unique calendar parts. |
 | `pattern` | `None` | Parse timestamp strings using a specified format. |
-| `jitter` | `rf.Jitter()` | Perturb calendar coordinate pairs during training while preserving reconstruction targets. |
+| `jitter` | `0.0` | Add up to this much noise to calendar coordinate pairs during training while preserving reconstruction targets. |
 | `embed` | `False` | Export the learned field representation. |
 
 ### Request methods

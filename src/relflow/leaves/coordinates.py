@@ -17,7 +17,7 @@ from relflow.data.ragged import RaggedField, selected
 from relflow.leaves import number, vector
 from relflow.leaves.base import Context, Extension, TensorFieldBase, TensorInput
 from relflow.leaves.output import array, fixed, struct
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
 from relflow.schema.tree import Address, FieldOptions
@@ -56,7 +56,7 @@ class Request(vector.Request):
         def __init__(
             self,
             *,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             type: Literal["coordinates"] = "coordinates",
             **options: Unpack[FieldOptions],
         ) -> None: ...
@@ -183,7 +183,9 @@ class Embedder(vector.Embedder):
         state = inputs.state.reshape(-1)
         content = cast(torch.Tensor, inputs.content).reshape(-1, 2)
         if self.training:
-            content = self.jitter.apply(content, state.eq(State.valued).unsqueeze(-1) & torch.isfinite(content))
+            content = jitter.perturb(
+                content, state.eq(State.valued).unsqueeze(-1) & torch.isfinite(content), self.jitter
+            )
         position = unit(content).masked_fill(~state.eq(State.valued).unsqueeze(-1), 0)
         position = position.to(dtype=cast(torch.nn.Linear, self.linear[0]).weight.dtype)
         projected = self.linear(position) + self.embeddings(state)

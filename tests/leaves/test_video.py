@@ -809,7 +809,7 @@ def test_jitter_and_l1_reconstruction_loss(visual, tmp_path):
             model="tiny",
             base=str(tmp_path),
             objective="l1",
-            jitter=rf.Jitter(add=0.25, multiply=0.1),
+            jitter=0.25,
             task=rf.reconstruct(rate=0.5),
         ),
     )

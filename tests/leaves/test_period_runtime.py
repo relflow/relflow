@@ -11,22 +11,22 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.leaves.base import TensorInput
 from relflow.leaves.period import Embedder, Part
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
 from relflow.schema.enums import Metric, State, Strata, TensorKey
 from relflow.schema.packages import Prediction
 
 ADDRESS = rf.Address("/", "created")
 
 
-def build(jitter: Jitter | dict[str, object] | None = None) -> rf.Model:
+def build(jitter: float | None = None) -> rf.Model:
     options = {} if jitter is None else {"jitter": jitter}
     return rf.Model(preset="small", created=rf.Period(parts=["day_of_week"], **options), d_model=8)
 
 
-def test_period_request_hydrates_jitter_from_a_mapping():
-    model = build({"add": 0.2, "multiply": 0.1, "normalize": False})
+def test_period_request_accepts_a_jitter_amount():
+    model = build(0.2)
 
-    assert model.schema.requests[ADDRESS].jitter == Jitter(add=0.2, multiply=0.1, normalize=False)
+    assert model.schema.requests[ADDRESS].jitter == 0.2
 
 
 def test_period_content_loss_and_angle_exclude_null_targets(monkeypatch: pytest.MonkeyPatch):
@@ -79,28 +79,24 @@ def test_period_evaluation_angles_count_valued_targets_across_unequal_batches(ba
     assert values[".created/validate.mae.content.day_of_week"] == pytest.approx(2 * math.pi * 3 / 7 / 2, rel=1e-4)
 
 
-@pytest.mark.parametrize("value", [None, 0.0, 0.2, 1, True])
-def test_period_rejects_non_jitter_configuration(value: object):
+@pytest.mark.parametrize("value", [None, True, -1.0, {"add": 0.2}])
+def test_period_rejects_invalid_jitter(value: object):
     with pytest.raises(pydantic.ValidationError):
         rf.Period(parts=["day_of_week"], jitter=value)
 
 
-@pytest.mark.parametrize("normalize", [True, False])
-def test_period_jitters_its_only_continuous_boundary(
-    monkeypatch: pytest.MonkeyPatch,
-    normalize: bool,
-):
-    configured = Jitter(add=0.2, normalize=normalize)
+def test_period_jitters_its_only_continuous_boundary(monkeypatch: pytest.MonkeyPatch):
+    configured = 0.2
     model = build(configured)
     embedder: Embedder = model.nodes[ADDRESS].embedder
     captured: list[tuple[torch.Tensor, torch.Tensor]] = []
 
-    def capture(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        assert self == configured
+    def capture(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
+        assert amount == configured
         captured.append((inputs.clone(), mask.clone()))
         return inputs
 
-    monkeypatch.setattr(Jitter, "apply", capture)
+    monkeypatch.setattr(jitter, "perturb", capture)
     inputs = TensorInput(
         state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=TensorDict(
@@ -136,7 +132,7 @@ def test_period_jitters_its_only_continuous_boundary(
 
 
 def test_period_jitters_unit_circle_inputs_without_mutating_targets(monkeypatch: pytest.MonkeyPatch):
-    configured = Jitter(add=0.2)
+    configured = 0.2
     model = rf.Model(
         preset="small",
         created=rf.Period(
@@ -162,11 +158,11 @@ def test_period_jitters_unit_circle_inputs_without_mutating_targets(monkeypatch:
     assert targets[1].count_nonzero() > 0
     captured: list[torch.Tensor] = []
 
-    def shift(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    def shift(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
         captured.append(inputs.clone())
         return inputs + mask.to(dtype=inputs.dtype).mul(0.25)
 
-    monkeypatch.setattr(Jitter, "apply", shift)
+    monkeypatch.setattr(jitter, "perturb", shift)
     embedder.train()
     embedder.embed(field)
 

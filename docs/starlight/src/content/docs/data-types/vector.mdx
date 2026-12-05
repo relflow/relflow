@@ -32,8 +32,8 @@ normalizer. A learned linear projection and GELU map the full coordinate
 vector into model space, where it is combined with the field’s state
 embedding.
 
-Training jitter perturbs eligible finite input coordinates in their supplied
-units while preserving the original reconstruction target. Coordinate
+Training jitter adds up to `jitter` to each eligible finite input coordinate in
+its supplied units while preserving the original reconstruction target. Coordinate
 order and scale remain part of the data contract.
 
 ## How is this leaf trained?
@@ -83,7 +83,7 @@ relflow's writer rejects affected Parquet batches before writing them.
 | --- | --- | --- |
 | `n_dim` | Required | Set the positive, fixed number of coordinates. |
 | `objective` | `"l2"` | Use mean squared error (`"l2"`) or mean absolute error (`"l1"`) across coordinates. |
-| `jitter` | `rf.Jitter()` | Configure training-only noise in the supplied coordinate units while preserving target vectors. |
+| `jitter` | `0.0` | Add up to this much training-only noise in the supplied coordinate units while preserving target vectors. |
 
 Neither objective normalizes the coordinates or changes their units.
 

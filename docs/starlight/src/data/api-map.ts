@@ -38,9 +38,6 @@ export const apiCatalog: ApiSection[] = [
         "guide": "/advanced/masking-and-pretraining/"
       },
       {
-        "name": "rf.Jitter"
-      },
-      {
         "name": "rf.Attention"
       },
       {

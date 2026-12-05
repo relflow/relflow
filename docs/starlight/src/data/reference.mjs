@@ -117,10 +117,6 @@ export const reference = {
       title: 'Contrastive objective',
       text: 'Pull the rows of two crops of one history together. Implies fieldwise=False; an unset width fits both crops in the branch.',
     },
-    Jitter: {
-      title: 'Training augmentation',
-      text: 'Perturb eligible continuous inputs during training while preserving the original targets. Each field applies jitter in its own representation.',
-    },
   }),
   methods: /** @type {Record<string, Note>} */ ({
     'Set.vocabulary': {

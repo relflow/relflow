@@ -28,7 +28,7 @@ from relflow.leaves.shared.cache import Payloads
 from relflow.leaves.shared.counter import CounterUpdateCallback
 from relflow.leaves.shared.frozen import Backbone, Objective, learn, loss, observe
 from relflow.leaves.shared.frozen import Decoder as FrozenDecoder
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Metrics
 from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
@@ -134,7 +134,7 @@ class Request(RequestBase):
     memory: Annotated[pydantic.StrictInt, pydantic.Field(ge=0)] | None = None
     resident: Annotated[pydantic.StrictInt, pydantic.Field(ge=0)] | None = None
     objective: Objective = Objective.l2
-    jitter: Jitter = pydantic.Field(default_factory=Jitter)
+    jitter: Amount = 0.0
 
     @pydantic.field_validator("offset", "duration", "window", "stride", mode="before")
     @classmethod
@@ -166,7 +166,7 @@ class Request(RequestBase):
             memory: int | None = None,
             resident: int | None = None,
             objective: Objective | Literal["l1", "l2"] = Objective.l2,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             type: Literal["audio"] = "audio",
             **options: Unpack[FieldOptions],
         ) -> None: ...

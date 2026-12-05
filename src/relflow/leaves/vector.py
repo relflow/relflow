@@ -26,7 +26,8 @@ from relflow.leaves.base import (
     resolve,
 )
 from relflow.leaves.output import array, fixed, struct
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
+from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
@@ -60,7 +61,8 @@ class Request(RequestBase):
 
     Every valued input must contain exactly ``n_dim`` non-null numeric elements;
     content is stored as float32 without fitting a normalizer. ``jitter`` adds
-    training-only noise in the supplied coordinate units and preserves targets.
+    up to that much training-only noise in the supplied coordinate units and
+    preserves targets.
     ``objective`` selects mean ``"l1"`` or ``"l2"`` reconstruction loss across
     coordinates. ``predict=True`` makes the vector a supervised target.
     Predictions contain a reconstructed vector of the same width.
@@ -68,7 +70,7 @@ class Request(RequestBase):
 
     type: Literal["vector"] = "vector"
     n_dim: Annotated[int, pydantic.Field(gt=0)]
-    jitter: Jitter = pydantic.Field(default_factory=Jitter)
+    jitter: Amount = 0.0
     objective: Objective = Objective.l2
 
     if TYPE_CHECKING:
@@ -77,7 +79,7 @@ class Request(RequestBase):
             self,
             *,
             n_dim: int,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             objective: Objective | Literal["l1", "l2"] = Objective.l2,
             type: Literal["vector"] = "vector",
             **options: Unpack[FieldOptions],
@@ -181,7 +183,7 @@ class Embedder(EmbedderBase):
         request: Request = cast(Request, schema.requests[address])
         self.origin: Address = address
         self.destination: Address = cast("Branch", request.parent).address
-        self.jitter: Jitter = request.jitter
+        self.jitter: float = request.jitter
 
         self.embeddings = torch.nn.Embedding(
             num_embeddings=len(State),
@@ -202,7 +204,7 @@ class Embedder(EmbedderBase):
 
         if self.training:
             eligible = state.eq(State.valued).unsqueeze(-1) & torch.isfinite(content)
-            content = self.jitter.apply(content, eligible)
+            content = jitter.perturb(content, eligible, self.jitter)
 
         projected = self.linear(content)
         embeddings = self.embeddings(state)

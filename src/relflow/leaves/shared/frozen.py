@@ -14,8 +14,8 @@ from beartype import beartype
 from tensordict import TensorDict
 
 from relflow.leaves.base import DecoderBase, EmbedderBase, TensorFieldBase, TensorInput
+from relflow.leaves.shared import jitter
 from relflow.leaves.shared.counter import Counter, tally
-from relflow.leaves.shared.jitter import Jitter
 from relflow.leaves.shared.reconstruction import Errors, Scores, errors
 from relflow.schema.enums import Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
@@ -46,7 +46,7 @@ class Objective(enum.StrEnum):
 class Options(Protocol):
     model: str
     objective: Objective
-    jitter: Jitter
+    jitter: float
 
 
 @dataclass
@@ -164,7 +164,7 @@ class Embedder(EmbedderBase):
         self.origin: Address = address
         self._cached_model = self.backbone.get_model(request.model)
         self.hidden_size = self._cached_model.hidden_size
-        self.jitter: Jitter = request.jitter
+        self.jitter: float = request.jitter
         self.input_norm: torch.nn.Module = torch.nn.Identity()
 
         self.embeddings = torch.nn.Embedding(
@@ -192,7 +192,7 @@ class Embedder(EmbedderBase):
         encoded = self.input_norm(encoded.reshape(D, self.hidden_size))
         if self.training:
             eligible = valued & torch.isfinite(encoded)
-            encoded = self.jitter.apply(encoded, eligible)
+            encoded = jitter.perturb(encoded, eligible, self.jitter)
         projected = self.linear(encoded) * valued
         embeddings = self.embeddings(state)
 

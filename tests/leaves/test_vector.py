@@ -9,7 +9,7 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.leaves.base import TensorInput
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
 from relflow.leaves.vector import Decoder, Embedder, TensorField, loss, write
 from relflow.leaves.vector import output as output_type
 from relflow.model import runtime
@@ -29,7 +29,7 @@ def build_schema(
     objective: str = "l2",
     predict: bool = False,
     task=None,
-    jitter: Jitter | dict[str, object] | None = None,
+    jitter: float | None = None,
 ) -> Schema:
     options = {} if jitter is None else {"jitter": jitter}
     return rf.Schema.from_tree(
@@ -72,15 +72,14 @@ def test_vector_request_rejects_non_positive_n_dim():
         build_schema(n_dim=0)
 
 
-@pytest.mark.parametrize("normalize", [True, False])
-def test_vector_request_hydrates_jitter_from_a_mapping(normalize: bool):
-    schema = build_schema(jitter={"add": 0.2, "multiply": 0.1, "normalize": normalize})
+def test_vector_request_accepts_a_jitter_amount():
+    schema = build_schema(jitter=0.2)
 
-    assert schema.requests[ADDRESS].jitter == Jitter(add=0.2, multiply=0.1, normalize=normalize)
+    assert schema.requests[ADDRESS].jitter == 0.2
 
 
-@pytest.mark.parametrize("value", [None, 0.0, 0.2, 1, True])
-def test_vector_requires_a_jitter_configuration(value: object):
+@pytest.mark.parametrize("value", [None, True, -1.0, {"add": 0.2}])
+def test_vector_rejects_invalid_jitter(value: object):
     with pytest.raises(pydantic.ValidationError):
         rf.Vector(n_dim=3, jitter=value)
 
@@ -124,16 +123,16 @@ def test_vector_embedder_and_decoder_shapes():
 
 
 def test_vector_jitters_only_finite_valued_coordinates(monkeypatch: pytest.MonkeyPatch):
-    schema = build_schema(jitter=Jitter(add=0.5))
+    schema = build_schema(jitter=0.5)
     embedder = Embedder(schema=schema, address=ADDRESS)
     captured: list[torch.Tensor] = []
 
-    def capture(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-        assert self == Jitter(add=0.5)
+    def capture(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
+        assert amount == 0.5
         captured.append(mask.clone())
         return inputs
 
-    monkeypatch.setattr(Jitter, "apply", capture)
+    monkeypatch.setattr(jitter, "perturb", capture)
     inputs = TensorInput(
         state=torch.tensor([State.valued, State.null, State.masked, State.valued]),
         content=torch.tensor(
@@ -159,18 +158,17 @@ def test_vector_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
     ]
 
 
-@pytest.mark.parametrize("normalize", [True, False])
-def test_vector_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatch, normalize: bool):
-    schema = build_schema(jitter=Jitter(add=0.5, normalize=normalize))
+def test_vector_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatch):
+    schema = build_schema(jitter=0.5)
     embedder = Embedder(schema=schema, address=ADDRESS)
     field = tensorfield(values=values(), schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
-    def capture(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    def capture(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
         calls.append(inputs.clone())
         return inputs
 
-    monkeypatch.setattr(Jitter, "apply", capture)
+    monkeypatch.setattr(jitter, "perturb", capture)
 
     embedder.train()
     embedder.embed(field)
@@ -181,16 +179,16 @@ def test_vector_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatc
 
 
 def test_vector_jitter_preserves_content_and_reconstruction_targets(monkeypatch: pytest.MonkeyPatch):
-    schema = build_schema(jitter=Jitter(add=0.5), task=rf.reconstruct())
+    schema = build_schema(jitter=0.5, task=rf.reconstruct())
     field = tensorfield(values=values(), schema=schema, strata=Strata.train)
     embedder = Embedder(schema=schema, address=ADDRESS)
     content = field.content.clone()
     targets = field.targets[TensorKey.content].clone()
 
-    def replace(self: Jitter, inputs: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    def replace(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
         return inputs.masked_fill(mask, 99.0)
 
-    monkeypatch.setattr(Jitter, "apply", replace)
+    monkeypatch.setattr(jitter, "perturb", replace)
 
     embedder.train()
     embedder.embed(field)
@@ -200,7 +198,7 @@ def test_vector_jitter_preserves_content_and_reconstruction_targets(monkeypatch:
 
 
 def test_vector_jitter_is_configuration_not_checkpoint_state():
-    configured = Jitter(add=0.2, multiply=0.1, normalize=False)
+    configured = 0.2
     schema = build_schema(jitter=configured)
     embedder = Embedder(schema=schema, address=ADDRESS)
 

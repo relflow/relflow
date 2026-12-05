@@ -16,7 +16,6 @@ from relflow.data.geometry import nullify
 from relflow.data.query import Projection, Query, gather, listed, origin
 from relflow.leaves import number
 from relflow.leaves.base import Context, Extension
-from relflow.leaves.shared.jitter import Jitter
 from relflow.leaves.shared.temporal import difference
 from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
@@ -67,7 +66,7 @@ class Request(number.Request):
             granularity: Literal["seconds", "minutes", "hours", "days", "weeks"] = "days",
             pattern: str | None = None,
             delta: bool = False,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             n_bands: int = 8,
             offset: int = 4,
             alpha: float | None = None,

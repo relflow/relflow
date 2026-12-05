@@ -108,9 +108,10 @@
 # ### Population, controls, and scoring
 #
 # Each arm receives 512 fixed training and 512 validation records, 500 updates, batch 64, and 2,048
-# independent test records. Validation is not used for checkpoint selection. Number jitter is
-# normalized; Vector jitter uses its continuous representation. Measurement noise has fixed source-unit
-# scales, so it is a declared stress condition rather than a claim of exact distribution matching.
+# independent test records. Validation is not used for checkpoint selection. Number jitter moves
+# values by rank through the training distribution; Vector jitter adds noise to its coordinates.
+# Measurement noise has fixed source-unit scales, so it is a declared stress condition rather than a
+# claim of exact distribution matching.
 # Report clean and noisy errors plus the train-test gap. Checks require finite execution and basic
 # learning; the sign of the paired robustness benefit is a research result, not an assumed win.
 #
@@ -224,7 +225,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     checks = {}
     for name, level in LEVELS.items():
         lit.seed_everything(seed, workers=True)
-        jitter = rf.Jitter(add=level)
+        jitter = level
 
         class Model(rf.Model):
             signal = rf.Number(jitter=jitter)

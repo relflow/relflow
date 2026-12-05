@@ -103,7 +103,7 @@ model = Inspection(preset="small")
 | `memory` | `None` | Set the shared RAM budget in MiB. The default is 64 MiB. |
 | `resident` | `None` | Set the device table budget in MiB. CUDA defaults to one eighth of free memory up to 512 MiB. Other devices default to zero. |
 | `objective` | `"l2"` | Choose `"l1"` or `"l2"` coordinate error for a reconstruction objective. |
-| `jitter` | `rf.Jitter()` | Perturb pooled video vectors during training. |
+| `jitter` | `0.0` | Add up to this much noise to pooled video vectors during training. |
 
 ### Request methods
 

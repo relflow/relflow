@@ -27,7 +27,7 @@ rf.Duration(query="at", delta="true")  # rejected
 rf.Quantile(compression="large")  # rejected
 rf.Quantile(n_bands="eight")  # rejected
 rf.Quantile(objective="l2")  # rejected
-rf.Quantile(jitter=rf.Jitter())  # rejected
+rf.Quantile(jitter=0.1)  # rejected
 rf.Quantile("amount")  # rejected
 rf.Category(size=16, notes="Merchant label")  # rejected
 rf.Enum()  # rejected

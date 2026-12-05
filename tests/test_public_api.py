@@ -32,19 +32,20 @@ def test_common_resources_are_available_from_package_root():
     assert isinstance(relflow.reconstruct(rate=0.25), relflow.Reconstruction)
     assert not hasattr(relflow, "Mask")
     assert not hasattr(relflow, "MaskInput")
-    assert relflow.Jitter.model_fields["add"].default == 0.0
-    assert relflow.Jitter.model_fields["multiply"].default == 0.0
-    assert relflow.Jitter.model_fields["normalize"].default is True
+    assert not hasattr(relflow, "Jitter")
     for tensorfield in (
         relflow.Number,
+        relflow.Duration,
+        relflow.Ordinal,
         relflow.Vector,
+        relflow.Coordinates,
         relflow.Period,
         relflow.Text,
         relflow.Image,
         relflow.Audio,
         relflow.Video,
     ):
-        assert isinstance(tensorfield.model_fields["jitter"].default_factory(), relflow.Jitter)
+        assert tensorfield.model_fields["jitter"].default == 0.0
     assert relflow.where("type").name == "type"
     assert relflow.preprocess.__name__ == "preprocess"
     assert relflow.postprocess.__name__ == "postprocess"

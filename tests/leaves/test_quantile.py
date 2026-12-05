@@ -76,7 +76,7 @@ def test_quantile_defaults_and_schema_round_trip():
     assert restored.requests[rf.Address("target")].objective == "huber"
 
 
-@pytest.mark.parametrize("options", [{"compression": 9}, {"n_bands": 0}, {"objective": "l2"}, {"jitter": rf.Jitter()}])
+@pytest.mark.parametrize("options", [{"compression": 9}, {"n_bands": 0}, {"objective": "l2"}, {"jitter": 0.1}])
 def test_quantile_rejects_invalid_options(options):
     with pytest.raises(pydantic.ValidationError):
         rf.Quantile(**options)

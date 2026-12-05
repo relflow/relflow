@@ -31,7 +31,8 @@ from relflow.leaves.base import (
     masks,
     resolve,
 )
-from relflow.leaves.shared.jitter import Jitter
+from relflow.leaves.shared import jitter
+from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Metrics, Scores, Totals
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
@@ -264,8 +265,8 @@ class Request(RequestBase):
     enum members. The ``parts=`` keyword accepts the same selection.
     Inputs may be dates, datetimes, or strings, with optional ``pattern``
     specifying string parsing. Zone-aware timestamps describe their own wall
-    clock; strings carrying an offset are read as UTC. ``jitter`` perturbs
-    training coordinate pairs.
+    clock; strings carrying an offset are read as UTC. ``jitter`` adds up
+    to that much noise to training coordinate pairs.
     Reconstructing masks train state and per-part cosine losses. Prediction
     exports a field embedding with ``embed=True``; no datetime is decoded.
     """
@@ -273,7 +274,7 @@ class Request(RequestBase):
     type: Literal["period"] = "period"
     parts: list[Part]
     pattern: Annotated[str | None, pydantic.Field(default=None)] = None
-    jitter: Jitter = pydantic.Field(default_factory=Jitter)
+    jitter: Amount = 0.0
 
     if TYPE_CHECKING:
 
@@ -282,7 +283,7 @@ class Request(RequestBase):
             *selected: Part | str,
             parts: list[Part | str] | tuple[Part | str, ...] = ...,
             pattern: str | None = None,
-            jitter: Jitter = ...,
+            jitter: float = ...,
             type: Literal["period"] = "period",
             **options: Unpack[FieldOptions],
         ) -> None: ...
@@ -441,7 +442,7 @@ class Embedder(EmbedderBase):
         request = cast(Request, schema.requests[address])
         self.origin: Address = address
         self.destination: Address = cast("Branch", request.parent).address
-        self.jitter: Jitter = request.jitter
+        self.jitter: float = request.jitter
 
         self.embeddings = torch.nn.Embedding(
             num_embeddings=len(State),
@@ -467,7 +468,7 @@ class Embedder(EmbedderBase):
             content = cast(torch.Tensor, cast(TensorDict, inputs.content)[part]).reshape(D, 2)
             if self.training:
                 eligible = valued & torch.isfinite(content)
-                content = self.jitter.apply(content, eligible)
+                content = jitter.perturb(content, eligible, self.jitter)
             embeddings = embeddings + projection(content)
 
         return Parcel(
