@@ -76,7 +76,7 @@ def gramian(
         support = active[:-1].bool().tolist()
     if sparse:
         raise ValueError(
-            "Jacobian descent requires dense objective gradients; configure extension embeddings with sparse=False"
+            "Jacobian descent requires dense objective gradients; configure leaf type embeddings with sparse=False"
         )
     buckets: dict[int | None, list[torch.Tensor]] = {}
     elements: dict[int | None, int] = {}

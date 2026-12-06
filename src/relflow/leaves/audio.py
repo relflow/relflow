@@ -22,7 +22,7 @@ import torch
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import Sources
-from relflow.leaves.base import Context, Extension, RequestBase, TensorFieldBase
+from relflow.leaves.base import Context, EncodingBase, LeafType, RequestBase
 from relflow.leaves.shared import media
 from relflow.leaves.shared.cache import Payloads
 from relflow.leaves.shared.counter import CounterUpdateCallback
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 DEFAULT_MODEL = "openai/whisper-base"
 DEFAULT_WINDOW = 10.0
 
-audio = Extension(
+audio = LeafType(
     name="audio",
     types=(str,),
     requires={
@@ -382,9 +382,9 @@ class Store(media.ReferenceStore):
     kind = "audio"
 
 
-@audio.register(Component.TensorField)
+@audio.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[TensorDict]):
+class Encoding(EncodingBase[TensorDict]):
     content: TensorDict
     state: torch.Tensor
     present: torch.Tensor

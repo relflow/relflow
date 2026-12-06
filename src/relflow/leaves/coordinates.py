@@ -15,7 +15,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.query import Projection
 from relflow.data.ragged import RaggedField, selected
 from relflow.leaves import number, vector
-from relflow.leaves.base import Context, Extension, TensorFieldBase, TensorInput
+from relflow.leaves.base import Context, EncodingBase, LeafType, TensorInput
 from relflow.leaves.output import array, fixed, struct
 from relflow.leaves.shared import jitter
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from relflow.schema.experiment import Schema
 
 EARTH_RADIUS = 6_371_009.0  # Mean Earth radius in meters.
-coordinates = Extension.inherit(vector.Request, name="coordinates", queries=(1, 2))
+coordinates = LeafType.inherit(vector.Request, name="coordinates", queries=(1, 2))
 
 
 @coordinates.register(Component.Request)
@@ -121,9 +121,9 @@ def values(inputs: tuple[Projection[pa.Array | pa.ChunkedArray], ...], *, rows: 
     return Projection(pairs, present)
 
 
-@coordinates.register(Component.TensorField)
+@coordinates.register(Component.Encoding)
 @tensorclass
-class TensorField(vector.TensorField):
+class Encoding(vector.Encoding):
     dtype: ClassVar[type[np.float32] | type[np.float64]] = np.float64
 
     @classmethod
@@ -244,7 +244,7 @@ def learn(module: Model, observation: TensorDict, *, address: Address, strata: S
 
 
 @coordinates.register(Component.loss)
-def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: Strata) -> torch.Tensor:
+def loss(module: Model, prediction: Prediction, batch: EncodingBase, strata: Strata) -> torch.Tensor:
     address = prediction.address
     decoder = cast(Decoder, module.nodes[address].decoder)
     trainable = batch.trainable.reshape(-1)

@@ -1,4 +1,4 @@
-"""The shared contract is exercised without importing any relflow extension."""
+"""The shared contract is exercised without importing any relflow leaf type."""
 
 import multiprocessing as mp
 import pickle

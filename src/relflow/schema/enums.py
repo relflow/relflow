@@ -85,7 +85,7 @@ class Component(enum.StrEnum):
     Request = "Request"
     Embedder = "Embedder"
     Decoder = "Decoder"
-    TensorField = "TensorField"
+    Encoding = "Encoding"
     observe = "observe"
     learn = "learn"
     bind = "bind"

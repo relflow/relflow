@@ -13,7 +13,7 @@ import torch
 from beartype import beartype
 from tensordict import TensorDict
 
-from relflow.leaves.base import DecoderBase, EmbedderBase, TensorFieldBase, TensorInput
+from relflow.leaves.base import DecoderBase, EmbedderBase, EncodingBase, TensorInput
 from relflow.leaves.shared import jitter
 from relflow.leaves.shared.counter import Counter, tally
 from relflow.leaves.shared.reconstruction import Errors, Scores, errors
@@ -252,7 +252,7 @@ class Decoder(DecoderBase):
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     address: Address = prediction.address

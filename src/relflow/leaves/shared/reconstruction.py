@@ -1,4 +1,4 @@
-"""Extension-owned batch scores and evaluation statistics with identical DDP collectives."""
+"""Leaf-type-owned batch scores and evaluation statistics with identical DDP collectives."""
 
 from __future__ import annotations
 
@@ -96,7 +96,7 @@ class Scores(torch.nn.ModuleDict):
 
     def compute(self, strata: Strata) -> dict[str, torch.Tensor]:
         metric = cast(Totals, self[f"{strata.value}_metrics"])
-        # Every rank participates, even if its extension loss was never called.
+        # Every rank participates, even if its leaf type loss was never called.
         metric.update(torch.zeros_like(metric.counts), torch.zeros_like(metric.sums))
         return metric.compute()
 

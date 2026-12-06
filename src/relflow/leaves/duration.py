@@ -15,7 +15,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.geometry import nullify
 from relflow.data.query import Projection, Query, gather, listed, origin
 from relflow.leaves import number
-from relflow.leaves.base import Context, Extension
+from relflow.leaves.base import Context, LeafType
 from relflow.leaves.shared.temporal import difference
 from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from relflow.data.ragged import Collection, Sources
     from relflow.schema.experiment import Schema
 
-duration = Extension.inherit(number.Request, name="duration", queries=slice(0, 3))
+duration = LeafType.inherit(number.Request, name="duration", queries=slice(0, 3))
 
 
 @duration.register(Component.Request)
@@ -167,9 +167,9 @@ def previous(collections: tuple[Collection, ...], expression: Query, *, address:
     return chunks[0] if len(chunks) == 1 else pa.chunked_array(chunks)
 
 
-@duration.register(Component.TensorField)
+@duration.register(Component.Encoding)
 @tensorclass
-class TensorField(number.TensorField):
+class Encoding(number.Encoding):
     """Construct numeric tensors from the selected timestamp sources."""
 
     @classmethod

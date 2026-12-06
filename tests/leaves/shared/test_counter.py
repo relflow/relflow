@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import torch
 
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
 from relflow.schema.tree import Address
 
@@ -184,6 +184,6 @@ def test_counter_str_exposes_details():
     )
 
 
-def test_counter_callback_is_registered_for_counter_extensions():
-    for extension in ("category", "number", "set", "text"):
-        assert CounterUpdateCallback in TENSORFIELDS[extension].callback_factories
+def test_counter_callback_is_registered_for_counter_leaf_types():
+    for leaf_type in ("category", "number", "set", "text"):
+        assert CounterUpdateCallback in LEAF_TYPES[leaf_type].callback_factories

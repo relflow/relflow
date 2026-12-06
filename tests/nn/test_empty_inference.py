@@ -6,14 +6,14 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.leaves.base import TensorFieldBase
+from relflow.leaves.base import EncodingBase
 from relflow.nn.attention import RotaryMultiheadAttention
 from relflow.nn.pool import LearnedQueryCrossAttention
 from relflow.schema.enums import State, TensorKey
 from relflow.schema.packages import Parcel
 
 
-class Field(TensorFieldBase):
+class Field(EncodingBase):
     @classmethod
     def new(cls, **kwargs):
         raise NotImplementedError

@@ -1,4 +1,4 @@
-"""Opaque, local artifact storage; no encoder, tensorfield, or tensor dependencies."""
+"""Opaque, local artifact storage; no encoder, leaf type, or tensor dependencies."""
 
 from __future__ import annotations
 

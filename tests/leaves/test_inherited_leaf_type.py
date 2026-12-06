@@ -21,19 +21,19 @@ def inherited():
 
     def make(parent=rf.Number, **options):
         name = f"test_inherit_{uuid.uuid4().hex}"
-        extension = rf.Extension.inherit(parent, name=name, **options)
+        leaf_type = rf.LeafType.inherit(parent, name=name, **options)
         names.append(name)
-        return extension
+        return leaf_type
 
     yield make
 
     for name in names:
-        rf.TENSORFIELDS.pop(name, None)
+        rf.LEAF_TYPES.pop(name, None)
 
 
 def test_inherited_number_encodes_predicts_and_keeps_field_and_model_state_separate(inherited):
-    extension = inherited()
-    Measurement = extension.Request
+    leaf_type = inherited()
+    Measurement = leaf_type.Request
     records = pa.table({"first": [1.0, 3.0], "second": [10.0, 30.0], "target": [2.0, 4.0]})
     model = rf.Model(preset="small", d_model=8, first=Measurement, second=Measurement, target=Measurement(predict=True))
     other = rf.Model(preset="small", d_model=8, first=Measurement)
@@ -41,7 +41,7 @@ def test_inherited_number_encodes_predicts_and_keeps_field_and_model_state_separ
     fields = model.encode(records, strata="train")
     other.encode(pa.table({"first": [100.0, 200.0]}), strata="train")
 
-    assert extension.Request().type == extension.name
+    assert leaf_type.Request().type == leaf_type.name
     assert fields["/first"].content.flatten().tolist() == [1.0, 3.0]
     assert fields["/target"].targets[rf.TensorKey.content].flatten().tolist() == [2.0, 4.0]
     assert rf.Number.normalization(model, "/first")["mean"] == 2.0
@@ -59,7 +59,7 @@ def test_inherited_number_encodes_predicts_and_keeps_field_and_model_state_separ
 def test_inherited_request_options_and_component_overrides_do_not_change_number_or_siblings(inherited, tmp_path):
     child = inherited()
     sibling = inherited()
-    parent = rf.TENSORFIELDS["number"]
+    parent = rf.LEAF_TYPES["number"]
 
     @child.register(rf.Component.Request)
     class Measurement(child.Request):
@@ -110,14 +110,14 @@ def test_inherited_request_options_and_component_overrides_do_not_change_number_
 
 
 def test_inherited_request_serializes_through_schema_yaml_checkpoint_and_pickle(inherited, tmp_path):
-    extension = inherited()
-    Measurement = extension.Request
+    leaf_type = inherited()
+    Measurement = leaf_type.Request
     original = rf.Model(preset="small", d_model=8, value=Measurement(n_bands=3, alpha=0.5, query="source"))
     records = pa.table({"source": [1.0, 2.0, 3.0]})
     original.encode(records, strata="train")
     schema = rf.Schema.model_validate_json(original.schema.model_dump_json())
     assert type(schema.requests[rf.Address("value")]) is Measurement
-    assert pickle.loads(pickle.dumps(Measurement(alpha=0.5))).type == extension.name
+    assert pickle.loads(pickle.dumps(Measurement(alpha=0.5))).type == leaf_type.name
 
     path = tmp_path / "model.yaml"
     path.write_text(
@@ -138,7 +138,7 @@ def test_inherited_request_serializes_through_schema_yaml_checkpoint_and_pickle(
     for restored in (yaml_model, checkpoint_model):
         request = restored.schema.requests[rf.Address("value")]
         assert type(request) is Measurement
-        assert (request.type, request.n_bands, request.alpha, request.query) == (extension.name, 3, 0.5, ("source",))
+        assert (request.type, request.n_bands, request.alpha, request.query) == (leaf_type.name, 3, 0.5, ("source",))
         torch.testing.assert_close(
             original.encode(records)["/value"].content, restored.encode(records)["/value"].content
         )
@@ -153,7 +153,7 @@ def test_inheritance_chain_uses_late_third_party_components_and_independent_over
         pass
 
     name = f"test_parent_{uuid.uuid4().hex}"
-    parent = rf.Extension(
+    parent = rf.LeafType(
         name=name,
         types=(Decimal | int,),
         arrow={Decimal: pa.types.is_decimal},
@@ -199,13 +199,13 @@ def test_inheritance_chain_uses_late_third_party_components_and_independent_over
         assert type(child.callbacks[0]) is First and child.callbacks[0] is not child.callbacks[0]
         assert sibling.callback_factories == (First,)
     finally:
-        rf.TENSORFIELDS.pop(name, None)
+        rf.LEAF_TYPES.pop(name, None)
 
 
 def test_optional_roles_can_be_disabled_without_changing_parent_or_siblings(inherited):
     child = inherited()
     sibling = inherited()
-    parent = rf.TENSORFIELDS["number"]
+    parent = rf.LEAF_TYPES["number"]
     child.register(rf.Component.output, None)
     child.register(rf.Component.write, None)
     assert child.components[rf.Component.output] is None
@@ -217,7 +217,7 @@ def test_optional_roles_can_be_disabled_without_changing_parent_or_siblings(inhe
 
 def test_late_registered_third_party_components_build_a_chained_model(inherited):
     name = f"test_numeric_parent_{uuid.uuid4().hex}"
-    parent = rf.Extension(name=name, types=(int | float,))
+    parent = rf.LeafType(name=name, types=(int | float,))
     try:
 
         @parent.register(rf.Component.Request)
@@ -226,7 +226,7 @@ def test_late_registered_third_party_components_build_a_chained_model(inherited)
 
         child = inherited(Parent)
         grandchild = inherited(child.Request)
-        number = rf.TENSORFIELDS["number"]
+        number = rf.LEAF_TYPES["number"]
         for role, component in number.components.items():
             if role != rf.Component.Request:
                 parent.register(role, component)
@@ -237,12 +237,12 @@ def test_late_registered_third_party_components_build_a_chained_model(inherited)
         assert len(model.predict(records)) == 2
         assert "target" in model.predict(records)["predictions"].struct.fields
     finally:
-        rf.TENSORFIELDS.pop(name, None)
+        rf.LEAF_TYPES.pop(name, None)
 
 
 def test_inherit_rejects_unknown_parents_and_invalid_request_replacements(inherited):
-    with pytest.raises(ValueError, match="registered tensorfield Request"):
-        rf.Extension.inherit(rf.RequestBase, name="unregistered_parent")
+    with pytest.raises(ValueError, match="registered leaf type Request"):
+        rf.LeafType.inherit(rf.RequestBase, name="unregistered_parent")
     child = inherited()
 
     class Unrelated(rf.RequestBase):
@@ -279,8 +279,8 @@ def test_loading_inherited_schema_reports_missing_registration(inherited):
     child = inherited()
     model = rf.Model(preset="small", d_model=8, value=child.Request)
     serialized = model.schema.model_dump_json()
-    rf.TENSORFIELDS.pop(child.name)
-    with pytest.raises(ValueError, match=f"unknown tensor field type: {child.name}"):
+    rf.LEAF_TYPES.pop(child.name)
+    with pytest.raises(ValueError, match=f"unknown leaf type: {child.name}"):
         rf.Schema.model_validate_json(serialized)
 
 
@@ -288,8 +288,8 @@ def test_loading_inherited_schema_reports_missing_registration(inherited):
 def test_inherited_request_works_in_spawned_loader_workers(tmp_path):
     (tmp_path / "measurement_plugin.py").write_text(
         "import relflow as rf\n"
-        'extension = rf.Extension.inherit(rf.Number, name="test_spawned_measurement")\n'
-        "Measurement = extension.Request\n"
+        'leaf_type = rf.LeafType.inherit(rf.Number, name="test_spawned_measurement")\n'
+        "Measurement = leaf_type.Request\n"
     )
     script = tmp_path / "worker_example.py"
     script.write_text(
@@ -313,7 +313,7 @@ def test_inherited_request_works_in_spawned_loader_workers(tmp_path):
 @pytest.mark.integration
 def test_inherited_numeric_target_trains_with_the_child_loss(inherited, tmp_path):
     child = inherited()
-    parent = rf.TENSORFIELDS["number"]
+    parent = rf.LEAF_TYPES["number"]
     calls = []
 
     @child.register(rf.Component.loss)

@@ -42,7 +42,7 @@ DeploymentType = TypeVar("DeploymentType", bound="Deployment")
 T = TypeVar("T")
 JSON_MEDIA_TYPE = "application/json"
 ARROW_MEDIA_TYPE = "application/vnd.apache.arrow.stream"
-# Request content failures raised by Arrow conversion, preprocessing, and tensorfields.
+# Request content failures raised by Arrow conversion, preprocessing, and leaf encoding.
 DATA_ERRORS = (TypeError, ValueError, KeyError, pa.ArrowException)
 RETRY_HEADERS = {"Retry-After": "1"}
 

@@ -11,7 +11,7 @@ import torch
 from tensordict import TensorDict
 
 from relflow.data.geometry import Geometry
-from relflow.leaves.base import TENSORFIELDS, TensorFieldBase
+from relflow.leaves.base import LEAF_TYPES, EncodingBase
 from relflow.schema.enums import State, Strata, TensorKey
 from relflow.schema.tree import Address
 from relflow.schema.twigs import indexed
@@ -87,12 +87,12 @@ def sanitize(
 
     require_forward_addresses(module, inputs, strata=normalized)
     for address in module.schema.active_requests:
-        require_registered_tensorfield(module, address, inputs[address])
+        require_registered_encoding(module, address, inputs[address])
     shapes = require_geometry(module, inputs)
     for address in module.schema.active_requests:
-        tensorfield = cast(TensorFieldBase, inputs[address])
-        require_core_tensors(module, address, tensorfield, shape=shapes[address])
-        require_tensor_devices(module, address, tensorfield)
+        encoding = cast(EncodingBase, inputs[address])
+        require_core_tensors(module, address, encoding, shape=shapes[address])
+        require_tensor_devices(module, address, encoding)
 
     scheduler = getattr(module, "_contract_scheduler", None)
     if isinstance(scheduler, ContractScheduler) and not scheduler.should_check(
@@ -105,16 +105,16 @@ def sanitize(
 
     require_geometry_values(module, inputs)
     for address in module.schema.active_requests:
-        tensorfield = cast(TensorFieldBase, inputs[address])
-        require_token_values(address, TensorKey.state, tensorfield.state)
-        if TensorKey.state in tensorfield.targets:
+        encoding = cast(EncodingBase, inputs[address])
+        require_token_values(address, TensorKey.state, encoding.state)
+        if TensorKey.state in encoding.targets:
             require_token_values(
                 address,
                 f"{TensorKey.targets}[{TensorKey.state}]",
-                cast(torch.Tensor, tensorfield.targets[TensorKey.state]),
+                cast(torch.Tensor, encoding.targets[TensorKey.state]),
             )
-        require_objective_contract(module, address, tensorfield)
-        require_routing_contract(module, address, tensorfield, strata=normalized)
+        require_objective_contract(module, address, encoding)
+        require_routing_contract(module, address, encoding, strata=normalized)
 
 
 def is_backoff_index(index: int, *, periodic_interval: int) -> bool:
@@ -138,17 +138,17 @@ def batch_signature(module: "Model", inputs: object) -> ContractSignature:
             fields.append((str(address), "missing"))
             continue
 
-        tensorfield = inputs[address]
+        encoding = inputs[address]
         fields.append(
             (
                 str(address),
-                qualified_name(type(tensorfield)),
-                tensor_signature(getattr(tensorfield, TensorKey.state, None)),
-                tensor_signature(getattr(tensorfield, TensorKey.present, None)),
-                tensor_signature(getattr(tensorfield, TensorKey.trainable, None)),
-                tensor_signature(getattr(tensorfield, TensorKey.inferred, None)),
-                tensor_tree_signature(getattr(tensorfield, TensorKey.content, None)),
-                tensor_tree_signature(getattr(tensorfield, TensorKey.targets, None)),
+                qualified_name(type(encoding)),
+                tensor_signature(getattr(encoding, TensorKey.state, None)),
+                tensor_signature(getattr(encoding, TensorKey.present, None)),
+                tensor_signature(getattr(encoding, TensorKey.trainable, None)),
+                tensor_signature(getattr(encoding, TensorKey.inferred, None)),
+                tensor_tree_signature(getattr(encoding, TensorKey.content, None)),
+                tensor_tree_signature(getattr(encoding, TensorKey.targets, None)),
             )
         )
 
@@ -224,15 +224,15 @@ def require_forward_addresses(
     raise ForwardContractError(f"forward input contains unknown address(es): {format_addresses(extra)}")
 
 
-def require_registered_tensorfield(module: "Model", address: Address, value: object) -> None:
-    if not isinstance(value, TensorFieldBase):
-        raise TypeError(f"forward input '{address}' must be a TensorFieldBase, got {type(value).__name__}")
+def require_registered_encoding(module: "Model", address: Address, value: object) -> None:
+    if not isinstance(value, EncodingBase):
+        raise TypeError(f"forward input '{address}' must be a EncodingBase, got {type(value).__name__}")
 
     request = module.schema.requests[address]
-    expected = TENSORFIELDS[request.type].TensorField
+    expected = LEAF_TYPES[request.type].Encoding
     if not isinstance(value, expected):
         raise TypeError(
-            f"forward input '{address}' must use tensorfield class {qualified_name(expected)}, "
+            f"forward input '{address}' must use encoding class {qualified_name(expected)}, "
             f"got {qualified_name(type(value))}"
         )
 
@@ -254,7 +254,7 @@ def require_geometry(module: "Model", inputs: TensorDict) -> dict[Address, tuple
         state = (
             None
             if first is None
-            else require_tensor_attribute(first, cast(TensorFieldBase, inputs[first]), TensorKey.state)
+            else require_tensor_attribute(first, cast(EncodingBase, inputs[first]), TensorKey.state)
         )
         batch = 0 if state is None or not state.ndim else state.shape[0]
         return {address: (batch, *cast(tuple[int, ...], module.schema.shapes[address])) for address in paths}
@@ -366,19 +366,17 @@ def require_geometry_values(module: "Model", inputs: TensorDict) -> None:
                 raise ForwardContractError(f"forward branch geometry '{address}' cannot exist outside its parent slots")
 
 
-def require_core_tensors(
-    module: "Model", address: Address, tensorfield: TensorFieldBase, *, shape: tuple[int, ...]
-) -> None:
-    state = require_tensor_attribute(address, tensorfield, TensorKey.state)
-    present = require_tensor_attribute(address, tensorfield, TensorKey.present)
-    trainable = require_tensor_attribute(address, tensorfield, TensorKey.trainable)
-    inferred = require_tensor_attribute(address, tensorfield, TensorKey.inferred)
+def require_core_tensors(module: "Model", address: Address, encoding: EncodingBase, *, shape: tuple[int, ...]) -> None:
+    state = require_tensor_attribute(address, encoding, TensorKey.state)
+    present = require_tensor_attribute(address, encoding, TensorKey.present)
+    trainable = require_tensor_attribute(address, encoding, TensorKey.trainable)
+    inferred = require_tensor_attribute(address, encoding, TensorKey.inferred)
     content = require_tensor_tree(
         address,
         TensorKey.content,
-        getattr(tensorfield, TensorKey.content, None),
+        getattr(encoding, TensorKey.content, None),
     )
-    targets = require_targets(address, tensorfield)
+    targets = require_targets(address, encoding)
 
     field_shape = module.schema.shapes[address]
     if state.ndim != len(field_shape) + 1:
@@ -430,8 +428,8 @@ def require_core_tensors(
         )
 
 
-def require_tensor_devices(module: "Model", address: Address, tensorfield: TensorFieldBase) -> None:
-    tensors = list(iter_tensor_leaves(tensorfield))
+def require_tensor_devices(module: "Model", address: Address, encoding: EncodingBase) -> None:
+    tensors = list(iter_tensor_leaves(encoding))
     devices = {tensor.device for _, tensor in tensors}
     if len(devices) > 1:
         formatted = ", ".join(sorted(str(device) for device in devices))
@@ -464,14 +462,14 @@ def same_device(left: torch.device, right: torch.device) -> bool:
 def require_routing_contract(
     module: "Model",
     address: Address,
-    tensorfield: TensorFieldBase,
+    encoding: EncodingBase,
     *,
     strata: Strata,
 ) -> None:
-    state = tensorfield.state
-    present = tensorfield.present
-    trainable = tensorfield.trainable
-    inferred = tensorfield.inferred
+    state = encoding.state
+    present = encoding.present
+    trainable = encoding.trainable
+    inferred = encoding.inferred
     padded = state.eq(State.padded.value)
 
     if not torch.equal(present, ~padded):
@@ -488,7 +486,7 @@ def require_routing_contract(
     if not trainable.any():
         return
 
-    targets = tensorfield.targets
+    targets = encoding.targets
     for key in (TensorKey.state, TensorKey.content):
         if key not in targets.keys():
             raise ForwardContractError(f"forward input '{address}' has trainable positions but lacks targets[{key}]")
@@ -504,25 +502,25 @@ def require_routing_contract(
 def require_objective_contract(
     module: "Model",
     address: Address,
-    tensorfield: TensorFieldBase,
+    encoding: EncodingBase,
 ) -> None:
     objective = address in module.schema.objectives
-    if tensorfield.trainable.any() and not objective:
+    if encoding.trainable.any() and not objective:
         raise ForwardContractError(f"trainable values in forward input '{address}' require a training objective")
-    if tensorfield.inferred.any() and address not in module.schema.decodes:
+    if encoding.inferred.any() and address not in module.schema.decodes:
         raise ForwardContractError(f"forward input '{address}' is inferred but is not a prediction decode")
 
 
-def require_tensor_attribute(address: Address, tensorfield: TensorFieldBase, name: str) -> torch.Tensor:
-    value = getattr(tensorfield, name, None)
+def require_tensor_attribute(address: Address, encoding: EncodingBase, name: str) -> torch.Tensor:
+    value = getattr(encoding, name, None)
     if not torch.is_tensor(value):
         raise TypeError(f"forward input '{address}' {name} must be a torch.Tensor, got {type(value).__name__}")
 
     return value
 
 
-def require_targets(address: Address, tensorfield: TensorFieldBase) -> TensorDict:
-    value = getattr(tensorfield, TensorKey.targets, None)
+def require_targets(address: Address, encoding: EncodingBase) -> TensorDict:
+    value = getattr(encoding, TensorKey.targets, None)
     if not isinstance(value, TensorDict):
         raise TypeError(
             f"forward input '{address}' {TensorKey.targets} must be a TensorDict, got {type(value).__name__}"
@@ -611,7 +609,7 @@ def iter_tensor_leaves(value: object, path: tuple[str, ...] = ()) -> Iterator[tu
         yield path, value
         return
 
-    if isinstance(value, TensorFieldBase):
+    if isinstance(value, EncodingBase):
         for name in (
             TensorKey.state,
             TensorKey.present,

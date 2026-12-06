@@ -1,6 +1,6 @@
-"""Arrow builders shared by tensorfield output extensions and the model runtime.
+"""Arrow builders shared by leaf type outputs and the model runtime.
 
-Extensions return flat coordinate arrays. The runtime assembles their record
+Leaf types return flat coordinate arrays. The runtime assembles their record
 geometry and separately writes requested embeddings. List builders retain the
 declared element field so Arrow IPC and compliant Parquet share one schema.
 """

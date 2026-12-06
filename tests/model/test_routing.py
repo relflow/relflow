@@ -6,12 +6,12 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.leaves.base import EmbedderBase, TensorFieldBase, TensorInput
+from relflow.leaves.base import EmbedderBase, EncodingBase, TensorInput
 from relflow.schema.enums import State, Strata, TensorKey
 from relflow.schema.packages import Parcel
 
 
-class Field(TensorFieldBase):
+class Field(EncodingBase):
     @classmethod
     def new(cls, input, target, present, trainable, inferred, address, schema, strata, context):
         raise NotImplementedError
@@ -51,7 +51,7 @@ def test_plain_input_node_allocates_only_an_embedder():
 
 
 @pytest.mark.parametrize("indices", [None, [1, 4], [5, 1, 1], []])
-def test_tensorfield_take_gathers_every_content_prefix(indices):
+def test_encoding_take_gathers_every_content_prefix(indices):
     field = Field()
     field.state = torch.arange(6).reshape(2, 3)
     field.content = TensorDict(
@@ -80,7 +80,7 @@ def test_tensorfield_take_gathers_every_content_prefix(indices):
 
 
 @pytest.mark.parametrize("indices", [None, [1, 4]])
-def test_tensorfield_take_rejects_an_invalid_content_prefix(indices):
+def test_encoding_take_rejects_an_invalid_content_prefix(indices):
     field = Field()
     field.state = torch.arange(6).reshape(2, 3)
     field.content = torch.arange(6).reshape(3, 2)
@@ -90,7 +90,7 @@ def test_tensorfield_take_rejects_an_invalid_content_prefix(indices):
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.integration)])
-def test_tensorfield_take_preserves_empty_geometry_and_index_validation(device):
+def test_encoding_take_preserves_empty_geometry_and_index_validation(device):
     if device == "cuda" and not torch.cuda.is_available():
         pytest.skip("CUDA is unavailable")
 
@@ -119,7 +119,7 @@ def test_tensorfield_take_preserves_empty_geometry_and_index_validation(device):
 
 
 @pytest.mark.parametrize("device", ["cpu", pytest.param("cuda", marks=pytest.mark.integration)])
-def test_all_present_extension_matches_padded_geometry_and_preserves_copy_isolation(device):
+def test_all_present_leaf_type_matches_padded_geometry_and_preserves_copy_isolation(device):
     if device == "cuda" and not torch.cuda.is_available():
         pytest.skip("CUDA is unavailable")
 

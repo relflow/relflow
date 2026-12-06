@@ -349,22 +349,22 @@ def test_retained_set_targets_still_train_after_vocabulary_grows():
 
 
 def test_late_registered_category_subclass_uses_its_registered_bind_component():
-    category = rf.TENSORFIELDS["category"]
+    category = rf.LEAF_TYPES["category"]
     name = "vocabulary_growth_label"
-    assert name not in rf.TENSORFIELDS
-    extension = rf.Extension(name=name, types=(str,))
+    assert name not in rf.LEAF_TYPES
+    leaf_type = rf.LeafType(name=name, types=(str,))
     calls = []
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.Category):
             type: Literal["vocabulary_growth_label"] = "vocabulary_growth_label"
 
         for component, implementation in category.components.items():
             if component not in {rf.Component.Request, rf.Component.bind}:
-                extension.register(component, implementation)
+                leaf_type.register(component, implementation)
 
-        @extension.register(rf.Component.bind)
+        @leaf_type.register(rf.Component.bind)
         def bind(module, field, observation, binding, *, address, strata, resize):
             assert module.schema.requests[address].type == name
             assert isinstance(binding, VocabularyBatch)
@@ -386,7 +386,7 @@ def test_late_registered_category_subclass_uses_its_registered_bind_component():
         assert calls == [(rf.Strata.train, ["a", "b", "c"], True), (rf.Strata.validate, ["never-trained"], False)]
         assert_counts(model, "category", dict.fromkeys("abc", 1))
     finally:
-        rf.TENSORFIELDS.pop(name)
+        rf.LEAF_TYPES.pop(name)
 
 
 class TrainingTrace(Callback):

@@ -251,7 +251,7 @@ def test_configure_optimizers_uses_user_supplied_scheduler() -> None:
     assert isinstance(configured["lr_scheduler"], torch.optim.lr_scheduler.StepLR)
 
 
-def test_configure_callbacks_collects_and_deduplicates_active_extension_callbacks() -> None:
+def test_configure_callbacks_collects_and_deduplicates_active_leaf_type_callbacks() -> None:
     model = Model(d_model=8, n_heads=4, label=rf.Category, tags=rf.Set, batch_size=2)
     callback_types = [type(callback) for callback in model.configure_callbacks()]
 
@@ -296,7 +296,7 @@ def test_configure_callbacks_skips_callbacks_already_attached_to_trainer() -> No
     assert model.configure_callbacks() == []
 
 
-def test_builtin_resources_are_attached_to_extension_modules() -> None:
+def test_builtin_resources_are_attached_to_leaf_type_modules() -> None:
     model = Model(schema=configuration(), batch_size=2)
     address = Address("/", "label")
 
@@ -601,7 +601,7 @@ def test_predict_encodes_batch_and_returns_supervised_outputs_and_root_embedding
     assert root.field("output_index").to_pylist() == [0, 0]
 
 
-def test_encode_returns_tensorfield_inputs_for_raw_batch() -> None:
+def test_encode_returns_encodings_for_raw_batch() -> None:
     model = primed()
 
     inputs = model.encode(table([{"color": "red"}, {"color": "blue"}]))

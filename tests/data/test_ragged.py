@@ -372,7 +372,7 @@ def test_predict_reconstruction_values_are_prepared_when_present():
     model = rf.Model(preset="small", d_model=8, value=rf.Number, label=rf.Hash(predict=True))
     source = table([{"value": 1.0, "label": {"not": "hashable"}}])
 
-    with pytest.raises(TypeError, match="extension 'hash'.*does not accept Arrow type struct"):
+    with pytest.raises(TypeError, match="leaf type 'hash'.*does not accept Arrow type struct"):
         model.encode(source, strata=Strata.predict)
 
 
@@ -425,7 +425,7 @@ def test_datetime_leaf_remains_arrow_backed():
     assert field.values.to_pylist() == [value]
 
 
-def test_period_tensorfield_encodes_arrow_timestamp_end_to_end():
+def test_period_encoding_encodes_arrow_timestamp_end_to_end():
     model = rf.Model(preset="small", d_model=8, created=rf.Period(parts=["day_of_year", "hour_of_day"]))
     encoded = model.encode(
         table([{"created": datetime.datetime(2025, 2, 3, 4, 5, 6)}]),

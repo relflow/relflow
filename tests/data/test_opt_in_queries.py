@@ -69,12 +69,12 @@ def test_query_backed_leaf_ignores_same_named_direct_source_values():
     assert rf.Category.vocabulary(model, "/label") == ("A", "B")
 
 
-def test_scalar_extension_rejects_list_valued_query_with_field_context():
+def test_scalar_leaf_type_rejects_list_valued_query_with_field_context():
     model = rf.Model(preset="small", d_model=8, items=rf.Branch(value=rf.Number(query="values[*]"), length=2))
 
     with pytest.raises(
         TypeError,
-        match=r"extension 'number' at address '/items/value' expects one scalar value per record",
+        match=r"leaf type 'number' at address '/items/value' expects one scalar value per record",
     ):
         model.encode(
             table([{"items": [{"values": [1.0, 2.0]}]}]),

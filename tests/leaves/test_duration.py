@@ -13,7 +13,7 @@ from relflow.leaves.number import number
 
 
 def test_duration_uses_numbers_modeling_components_without_a_second_learner():
-    assert rf.TENSORFIELDS["duration"].Request is rf.Duration
+    assert rf.LEAF_TYPES["duration"].Request is rf.Duration
     for role in (
         rf.Component.Embedder,
         rf.Component.Decoder,
@@ -24,7 +24,7 @@ def test_duration_uses_numbers_modeling_components_without_a_second_learner():
         rf.Component.write,
     ):
         assert duration.component(role) is number.component(role)
-    assert issubclass(duration.TensorField, numeric.TensorField)
+    assert issubclass(duration.Encoding, numeric.Encoding)
     assert duration.callback_factories == number.callback_factories
 
 
@@ -39,7 +39,7 @@ def test_numeric_field_subclasses_survive_batch_consolidation_and_pickle():
     packed = pickle.loads(pickle.dumps(fields.consolidate()))
 
     for address, name in (("/elapsed", "duration"), ("/level", "ordinal")):
-        assert type(packed[address]) is rf.TENSORFIELDS[name].TensorField
+        assert type(packed[address]) is rf.LEAF_TYPES[name].Encoding
         torch.testing.assert_close(packed[address].content, fields[address].content)
 
 

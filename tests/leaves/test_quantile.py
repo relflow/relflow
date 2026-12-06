@@ -56,8 +56,8 @@ def decoded(configured: rf.Model, field, percentile: float = 0.5) -> Prediction:
 
 
 def write(configured: rf.Model, predicted: Prediction) -> pa.StructArray:
-    extension = rf.TENSORFIELDS["quantile"]
-    return extension.write(configured, predicted, extension.output(configured, ADDRESS))
+    leaf_type = rf.LEAF_TYPES["quantile"]
+    return leaf_type.write(configured, predicted, leaf_type.output(configured, ADDRESS))
 
 
 def test_quantile_defaults_and_schema_round_trip():
@@ -280,7 +280,7 @@ def test_quantile_loss_uses_percentile_units_and_excludes_null_targets(monkeypat
         return value
 
     monkeypatch.setattr(configured, "track", track)
-    objective_loss = rf.TENSORFIELDS["quantile"].loss(configured, prediction(field, content), field, rf.Strata.train)
+    objective_loss = rf.LEAF_TYPES["quantile"].loss(configured, prediction(field, content), field, rf.Strata.train)
     objective_loss.backward()
 
     assert tracked[Metric.loss, TensorKey.content].item() == pytest.approx(expected)
@@ -295,7 +295,7 @@ def test_quantile_all_null_targets_have_finite_state_only_loss(monkeypatch):
     content = torch.zeros_like(field.content, requires_grad=True)
     monkeypatch.setattr(configured, "track", lambda names, value: value)
 
-    result = rf.TENSORFIELDS["quantile"].loss(configured, prediction(field, content), field, rf.Strata.train)
+    result = rf.LEAF_TYPES["quantile"].loss(configured, prediction(field, content), field, rf.Strata.train)
 
     assert torch.isfinite(result)
     assert normalization(configured)["count"] == 0
@@ -315,7 +315,7 @@ def test_quantile_output_and_metrics_return_to_source_units(monkeypatch):
             return value
 
         monkeypatch.setattr(configured, "track", track)
-        rf.TENSORFIELDS["quantile"].loss(configured, predicted, field, rf.Strata.train)
+        rf.LEAF_TYPES["quantile"].loss(configured, predicted, field, rf.Strata.train)
         output = write(configured, predicted)
         assert output.type.field("content").type == pa.float64()
         assert output.type.field("content").nullable
@@ -506,7 +506,7 @@ def test_quantile_cold_validation_registers_undefined_source_unit_metrics(monkey
 
     monkeypatch.setattr(configured, "track", track)
 
-    result = rf.TENSORFIELDS["quantile"].loss(configured, predicted, field, rf.Strata.validate)
+    result = rf.LEAF_TYPES["quantile"].loss(configured, predicted, field, rf.Strata.validate)
 
     assert torch.isfinite(result)
     assert (Metric.loss, TensorKey.state) in tracked

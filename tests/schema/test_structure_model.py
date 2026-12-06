@@ -185,15 +185,15 @@ def test_schema_converts_leaf_instances_nested_in_branches():
 
 
 def test_raw_generic_leaves_materialize_through_the_live_registry():
-    extension = rf.Extension(name="generic_materialization", types=(float,))
+    leaf_type = rf.LeafType(name="generic_materialization", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["generic_materialization"] = "generic_materialization"
             scale: float = pydantic.Field(default=3.0, gt=0)
 
-        generic = rf.RequestBase.model_validate({"name": "value", "type": extension.name})
+        generic = rf.RequestBase.model_validate({"name": "value", "type": leaf_type.name})
         assert type(generic) is rf.RequestBase
         branch = Branch.model_validate({"name": "items", "length": 2, "fields": [generic]})
         assert type(branch.fields[0]) is Request
@@ -213,7 +213,7 @@ def test_raw_generic_leaves_materialize_through_the_live_registry():
         assert generic.parent is None
         assert Schema.model_validate_json(schema.model_dump_json()).model_dump() == schema.model_dump()
     finally:
-        rf.TENSORFIELDS.pop(extension.name, None)
+        rf.LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_schema_depthwise_contains_branch_levels():

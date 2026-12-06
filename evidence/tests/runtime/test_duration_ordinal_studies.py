@@ -1,4 +1,4 @@
-"""Check experiment populations, controls, and matched tensorfield inputs."""
+"""Check experiment populations, controls, and matched leaf inputs."""
 
 import importlib.util
 import sys

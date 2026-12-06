@@ -98,11 +98,11 @@ def group_assignments(model: rf.Model) -> None:
 
 
 def third_party_schema() -> None:
-    extension = rf.Extension(name="typing_custom", types=(str,))
+    leaf_type = rf.LeafType(name="typing_custom", types=(str,))
 
-    @extension.register(rf.Component.Request)
+    @leaf_type.register(rf.Component.Request)
     class Request(rf.RequestBase):
-        """Extension-owned options do not require edits to shared field hints."""
+        """Leaf-type-owned options do not require edits to shared field hints."""
 
         type: Literal["typing_custom"] = "typing_custom"
         width: int = 4
@@ -112,23 +112,23 @@ def third_party_schema() -> None:
     assert_type(request.width, int)
     assert_type(request.predict, bool)
     rf.Branch(custom=request)
-    assert_type(extension.loss, Loss)
-    assert_type(extension.observe, Observe)
-    assert_type(extension.output, OutputSchema)
-    assert_type(extension.write, Write)
+    assert_type(leaf_type.loss, Loss)
+    assert_type(leaf_type.observe, Observe)
+    assert_type(leaf_type.output, OutputSchema)
+    assert_type(leaf_type.write, Write)
 
 
-def field_content(tensor: rf.TensorFieldBase[torch.Tensor], nested: rf.TensorFieldBase[TensorDict]) -> None:
+def field_content(tensor: rf.EncodingBase[torch.Tensor], nested: rf.EncodingBase[TensorDict]) -> None:
     assert_type(tensor.content, torch.Tensor)
     assert_type(nested.content, TensorDict)
 
 
-def registration(extension: rf.Extension, writer: Write, objective: Loss) -> None:
-    assert_type(extension.register(rf.Component.write, writer), Write)
-    assert_type(extension.register("loss", objective), Loss)
-    assert_type(extension.register(rf.Component.output, None), None)
+def registration(leaf_type: rf.LeafType, writer: Write, objective: Loss) -> None:
+    assert_type(leaf_type.register(rf.Component.write, writer), Write)
+    assert_type(leaf_type.register("loss", objective), Loss)
+    assert_type(leaf_type.register(rf.Component.output, None), None)
 
 
-def arrow_normalization(extension: rf.Extension, values: pa.Array, chunks: pa.ChunkedArray) -> None:
-    assert_type(extension.normalize(values, pa.float32()), pa.Array)
-    assert_type(extension.normalize(chunks, pa.float32()), pa.ChunkedArray)
+def arrow_normalization(leaf_type: rf.LeafType, values: pa.Array, chunks: pa.ChunkedArray) -> None:
+    assert_type(leaf_type.normalize(values, pa.float32()), pa.Array)
+    assert_type(leaf_type.normalize(chunks, pa.float32()), pa.ChunkedArray)

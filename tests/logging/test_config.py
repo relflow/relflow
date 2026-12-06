@@ -48,7 +48,7 @@ def test_configure_writes_plain_messages_and_python_context(package_logger: logg
     stream = io.StringIO()
     logger = configure(output=stream)
 
-    logger.bind(component="tensorfield", address="/amount", count=10000, trainable=True, value=None).warning(
+    logger.bind(component="encoding", address="/amount", count=10000, trainable=True, value=None).warning(
         "[red]values exceeded %s[/red]", "the safe range"
     )
 
@@ -56,7 +56,7 @@ def test_configure_writes_plain_messages_and_python_context(package_logger: logg
     assert re.fullmatch(r"\d{2}:\d{2}:\d{2}", timestamp)
     assert rendered == (
         "WARNING [red]values exceeded the safe range[/red] "
-        "{'component': 'tensorfield', 'address': '/amount', 'count': 10000, 'trainable': True, 'value': None}\n"
+        "{'component': 'encoding', 'address': '/amount', 'count': 10000, 'trainable': True, 'value': None}\n"
     )
     assert "\x1b" not in rendered
 

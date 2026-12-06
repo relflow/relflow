@@ -1,18 +1,18 @@
-"""Leaf type extension API and the built-in leaf types."""
+"""The leaf type API and the built-in leaf types."""
 
 from __future__ import annotations
 
 from relflow.leaves import base as base
 from relflow.leaves import builtin as builtin
 from relflow.leaves.base import (
-    TENSORFIELDS,
+    LEAF_TYPES,
     BatchContext,
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
 )
 from relflow.leaves.output import (
@@ -29,14 +29,14 @@ from relflow.leaves.output import (
 )
 
 __all__ = [
-    "TENSORFIELDS",
+    "LEAF_TYPES",
     "BatchContext",
     "Context",
     "DecoderBase",
     "EmbedderBase",
-    "Extension",
+    "LeafType",
     "RequestBase",
-    "TensorFieldBase",
+    "EncodingBase",
     "TensorInput",
     "array",
     "base",

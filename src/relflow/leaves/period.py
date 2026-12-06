@@ -24,9 +24,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -182,7 +182,7 @@ def second_of_minute(arr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return (np.sin(radians), np.cos(radians))
 
 
-period: Extension = Extension(name="period", types=(str | date | datetime,), callbacks=(Metrics,))
+period: LeafType = LeafType(name="period", types=(str | date | datetime,), callbacks=(Metrics,))
 
 
 class Arcs(Totals):
@@ -353,9 +353,9 @@ class Request(RequestBase):
         return v
 
 
-@period.register(Component.TensorField)
+@period.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[TensorDict]):
+class Encoding(EncodingBase[TensorDict]):
     state: torch.Tensor
     content: TensorDict
     present: torch.Tensor
@@ -518,7 +518,7 @@ class Decoder(DecoderBase):
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     numel: int = cast(torch.Tensor, batch.targets[TensorKey.state]).numel()

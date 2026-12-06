@@ -13,7 +13,7 @@ test('API map opens source-derived fields, inherited documentation, and request 
   await expect(reference).toContainText('Continuous numeric scalar with raw and signed-log lanes');
   await expect(reference.getByRole('link', { name: 'the base definition ↗' })).toHaveAttribute(
     'href',
-    /\/src\/relflow\/tensorfields\/extensions\/number\.py#L\d+$/,
+    /\/src\/relflow\/leaves\/number\.py#L\d+$/,
   );
   const fields = reference.locator('.api-fields');
   await expect(
@@ -28,7 +28,7 @@ test('API map opens source-derived fields, inherited documentation, and request 
   await expect(normalization).toContainText('source-unit normalizer');
   await expect(reference.locator('nav a').last()).toHaveAttribute(
     'href',
-    /\/blob\/[a-f0-9]{40}\/src\/relflow\/tensorfields\/extensions\/number.py#L\d+$/,
+    /\/blob\/[a-f0-9]{40}\/src\/relflow\/leaves\/number.py#L\d+$/,
   );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     await page.evaluate(() => innerWidth),

@@ -340,7 +340,7 @@ class Projection:
 
 @dataclass(frozen=True, slots=True)
 class Sources:
-    """Arrow query inputs and owner coordinates for one tensorfield.
+    """Arrow query inputs and owner coordinates for one leaf.
 
     Inputs follow the request's query order. Each provides Arrow values and
     structural presence for the retained owner records. ``select`` applies
@@ -661,7 +661,7 @@ def descend(
 
 
 def vacancy(shape: tuple[int, ...]) -> RaggedField:
-    """Represent a source-less leaf without inventing an extension datatype."""
+    """Represent a source-less leaf without inventing a leaf type."""
 
     return RaggedField(
         values=pa.nulls(0),
@@ -723,7 +723,7 @@ def selected(
 def pristine(
     placement: np.ndarray, shape: tuple[int, ...], selected: SourceProjection[pa.Array | pa.ChunkedArray]
 ) -> RaggedField:
-    """Project one untouched leaf while preserving extension-owned Arrow values."""
+    """Project one untouched leaf while preserving Arrow values its leaf type owns."""
     present = (
         boolean(selected.present) if selected.present.type == pa.bool_() else boolean(pc.is_valid(selected.present))
     )

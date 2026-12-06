@@ -32,9 +32,9 @@ body:
     attributes:
       label: Affected contracts and compatibility
       description: |
-        Note changes to public APIs, extension ownership, output schemas, checkpoints,
+        Note changes to public APIs, leaf type ownership, output schemas, checkpoints,
         or serialization. Describe intended breaking changes and migration needs.
-        For extension changes, explain whether third-party datatypes can use the same path.
+        For leaf type changes, explain whether third-party leaf types can use the same path.
   - type: textarea
     id: validation
     attributes:

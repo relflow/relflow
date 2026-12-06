@@ -14,28 +14,28 @@ import relflow as rf
 from relflow.data.query import MissingFieldError, Projection, compile, scope
 from relflow.data.ragged import coalesce
 from relflow.leaves import number
-from relflow.leaves.base import TENSORFIELDS, Extension, resolve
+from relflow.leaves.base import LEAF_TYPES, LeafType, resolve
 from relflow.schema.enums import Component, State
 from relflow.schema.experiment import Schema
 
 
 @pytest.fixture
 def arithmetic():
-    extension = Extension(
+    leaf_type = LeafType(
         f"computed_{uuid.uuid4().hex[:8]}",
         types=(int | float,),
         queries=slice(0, None),
         callbacks=number.number.callback_factories,
     )
 
-    @extension.register(Component.Request)
+    @leaf_type.register(Component.Request)
     class Request(number.Numeric):
-        type: str = extension.name
+        type: str = leaf_type.name
         constant: float = 0.0
 
-    @extension.register(Component.TensorField)
+    @leaf_type.register(Component.Encoding)
     @tensorclass
-    class TensorField(number.TensorField):
+    class Encoding(number.Encoding):
         @classmethod
         def new(cls, sources, *, schema, context):
             request = schema.requests[sources.address]
@@ -54,12 +54,12 @@ def arithmetic():
             )
 
     for role, component in number.number.components.items():
-        if role not in {Component.Request, Component.TensorField}:
-            extension.register(role, component)
+        if role not in {Component.Request, Component.Encoding}:
+            leaf_type.register(role, component)
     try:
-        yield extension, Request
+        yield leaf_type, Request
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_two_sources_derive_before_numeric_observation_and_target_masking(arithmetic):
@@ -183,13 +183,13 @@ def test_default_single_and_one_element_tuple_queries_preserve_source_order(arit
     assert restored.requests["/total"].query == model.schema.requests["/total"].query
 
 
-def test_query_count_is_read_from_the_live_extension_registration(arithmetic):
-    extension, Request = arithmetic
-    extension.queries = 1
+def test_query_count_is_read_from_the_live_leaf_type_registration(arithmetic):
+    leaf_type, Request = arithmetic
+    leaf_type.queries = 1
     request = Request(query=("left", "right"))
     with pytest.raises(ValueError, match="/total.*expects queries 1, got 2"):
         rf.Model(preset="small", d_model=8, total=request)
-    extension.queries = slice(0, None)
+    leaf_type.queries = slice(0, None)
     model = rf.Model(preset="small", d_model=8, total=request)
 
     assert model.encode(pa.table({"left": [2.0], "right": [5.0]}))["/total"].content.item() == 7.0
@@ -204,9 +204,9 @@ def test_query_count_is_read_from_the_live_extension_registration(arithmetic):
         (slice(0, None, 2), (0, 2, 4), (1, 3)),
     ],
 )
-def test_extension_query_counts_accept_int_tuples_and_slices(arithmetic, allowed, accepted, rejected):
-    extension, Request = arithmetic
-    extension.queries = allowed
+def test_leaf_type_query_counts_accept_int_tuples_and_slices(arithmetic, allowed, accepted, rejected):
+    leaf_type, Request = arithmetic
+    leaf_type.queries = allowed
     for count in accepted:
         model = rf.Model(preset="small", d_model=8, total=Request(query=tuple(f"v{i}" for i in range(count))))
         assert len(model.schema.requests["/total"].queries()) == count
@@ -216,7 +216,7 @@ def test_extension_query_counts_accept_int_tuples_and_slices(arithmetic, allowed
 
 
 @pytest.mark.parametrize("query", [("left", "right"), ()])
-def test_single_source_extensions_reject_other_source_counts(query):
+def test_single_source_leaf_types_reject_other_source_counts(query):
     with pytest.raises(ValueError, match="expects queries 1"):
         rf.Model(preset="small", d_model=8, total=rf.Number(query=query))
 
@@ -333,7 +333,7 @@ def test_absolute_queries_reject_non_ancestor_branches(query):
         rf.Model(preset="small", groups=rf.Branch(events=rf.Branch(value=rf.Number(query=query))), d_model=8)
 
 
-def test_single_source_extensions_can_broadcast_ancestors_without_derive():
+def test_single_source_leaf_types_can_broadcast_ancestors_without_derive():
     model = rf.Model(
         preset="small",
         d_model=8,
@@ -448,13 +448,13 @@ def test_random_windows_share_parent_coordinates_across_sources_and_arrow_chunks
     rows = (values // 10000).astype(int)
     groups = ((values % 10000) // 100).astype(int)
     expected = {"local": values + rows * 1000 + groups * 10, "root": values + rows * 10000}
-    extension, _ = arithmetic
+    leaf_type, _ = arithmetic
     for name in ("local", "root"):
         address = rf.Address(f"/groups/events/{name}")
         fields = []
         for batch in (resolved, chunked):
             sources = batch.fields[address]
-            field, _, _ = extension.TensorField.new(
+            field, _, _ = leaf_type.Encoding.new(
                 sources,
                 schema=schema,
                 context=rf.Context(),
@@ -516,7 +516,7 @@ def test_source_selection_validates_shape_and_presence_invariants(arithmetic, fa
     ]
     output = invalid(sources.inputs, request=None, address=None, rows=2)
     with pytest.raises((TypeError, ValueError), match="field '/total'"):
-        number.TensorField.new(
+        number.Encoding.new(
             replace(sources, inputs=(output,)),
             schema=model.schema,
             context=rf.Context(),

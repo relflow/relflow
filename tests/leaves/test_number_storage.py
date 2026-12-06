@@ -7,12 +7,12 @@ import torch
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.leaves.number import GlobalOnlineNormalizer, TensorField
+from relflow.leaves.number import Encoding, GlobalOnlineNormalizer
 from relflow.schema.enums import State, Strata, TensorKey
 from tests.support.leaves import tensorize
 
 
-def tensorfield(values, selected):
+def encoding(values, selected):
     schema = rf.Schema.from_tree(
         d_model=8,
         n_heads=2,
@@ -21,7 +21,7 @@ def tensorfield(values, selected):
     selected = [selected] * len(values) if isinstance(selected, bool) else selected
     table = pa.table({"amount": values, "selected": selected})
     projection = coalesce(table, schema=schema, strata=Strata.train).fields["/amount"]
-    return tensorize(TensorField, projection, schema=schema)
+    return tensorize(Encoding, projection, schema=schema)
 
 
 def buffers(values):
@@ -53,7 +53,7 @@ def test_number_nullable_arrow_values_preserve_input_target_masks_and_source_sto
         values = pa.array(content, type=datatype)
     original = buffers(values)
     selected = torch.tensor([False, True, False, True, False, True])
-    field = tensorfield(values, selected.tolist())
+    field = encoding(values, selected.tolist())
     expected = torch.tensor([1.25, 0.0, -2.5, -0.0, 3.75, 4.5], dtype=torch.float64).reshape(-1, 1)
     expected_inputs = expected.masked_fill(selected.unsqueeze(-1), 0.0)
     expected_targets = expected.masked_fill(~selected.unsqueeze(-1), 0.0)
@@ -79,7 +79,7 @@ def test_number_nullable_arrow_values_preserve_input_target_masks_and_source_sto
 def test_number_nonfinite_conversion_retains_infinities_and_signed_zero(datatype, selected):
     values = pa.array([float("nan"), float("inf"), -float("inf"), -0.0, 0.0, 1e40], type=datatype)
     original = buffers(values)
-    field = tensorfield(values, selected)
+    field = encoding(values, selected)
     actual = field.targets[TensorKey.content] if selected else field.content
     state = field.targets[TensorKey.state] if selected else field.state
     large = 1e40 if datatype == pa.float64() else float("inf")
@@ -96,7 +96,7 @@ def test_number_nonfinite_conversion_retains_infinities_and_signed_zero(datatype
 def test_number_keeps_float64_values_exactly(selected):
     halfway = 1.0 + 2.0**-24
     content = [halfway, float(np.nextafter(halfway, np.inf)), -halfway, float(np.nextafter(-halfway, -np.inf))]
-    field = tensorfield(pa.array(content), selected)
+    field = encoding(pa.array(content), selected)
     actual = field.targets[TensorKey.content] if selected else field.content
     expected = torch.tensor(content, dtype=torch.float64).reshape(-1, 1)
 
@@ -107,7 +107,7 @@ def test_number_keeps_float64_values_exactly(selected):
 @pytest.mark.parametrize("selected", [False, True])
 def test_number_keeps_safe_integers_exactly(datatype, selected):
     values = pa.array([16_777_217, 16_777_219, 2**40, 2**53], type=datatype)
-    field = tensorfield(values, selected)
+    field = encoding(values, selected)
     actual = field.targets[TensorKey.content] if selected else field.content
     expected = torch.tensor([16_777_217.0, 16_777_219.0, float(2**40), float(2**53)], dtype=torch.float64).reshape(
         -1, 1
@@ -122,12 +122,12 @@ def test_number_keeps_safe_integers_exactly(datatype, selected):
 @pytest.mark.parametrize("selected", [False, True])
 def test_number_rejects_integers_beyond_float64_exactness(datatype, value, selected):
     with pytest.raises(ValueError, match=r"number field at '/amount' holds u?int64 values.*2\^53"):
-        tensorfield(pa.array([value], type=datatype), selected)
+        encoding(pa.array([value], type=datatype), selected)
 
 
 @pytest.mark.parametrize("values", [pa.array([], type=pa.float32()), pa.array([None, None], type=pa.float64())])
 def test_number_empty_and_all_null_values_still_use_float64_storage(values):
-    field = tensorfield(values, True)
+    field = encoding(values, True)
     assert field.content.dtype == field.targets[TensorKey.content].dtype == torch.float64
     assert field.content.shape == field.targets[TensorKey.content].shape == (len(values), 1)
     assert not field.content.any() and not field.targets[TensorKey.content].any()

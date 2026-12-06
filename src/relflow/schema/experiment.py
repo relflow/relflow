@@ -11,7 +11,7 @@ from typing import Annotated, Any, ClassVar, Literal, Self, TypeAlias, TypeVar, 
 import pydantic
 from anytree import LevelOrderGroupIter, PreOrderIter
 
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.schema.declaration import check_root_policies
 from relflow.schema.enums import Component, Overflow, Strata
 from relflow.schema.mixer import MixerConfig, Transformer, merge
@@ -104,9 +104,9 @@ def bind_tree_field(name: str, value: TreeFieldInput, *, defaults: Defaults | No
     if isinstance(value, Branch) and getattr(type(value), "__relflow_fields__", {}):
         constructor = Branch
     else:
-        constructor = TENSORFIELDS[value.type].Request if type(value) is Leaf else type(value)
+        constructor = LEAF_TYPES[value.type].Request if type(value) is Leaf else type(value)
     bound = constructor.model_validate(payload)
-    # Cloning retains materialized defaults (including extension factories),
+    # Cloning retains materialized defaults (including leaf type factories),
     # while preserving which options the reusable definition supplied.
     if defaults is None:
         object.__setattr__(bound, "__pydantic_fields_set__", value.model_fields_set | {"name"})
@@ -533,9 +533,9 @@ class Schema(Node):
         self.validate_capabilities()
 
     def validate_capabilities(self) -> None:
-        """Validate effective leaf roles against registered extension components."""
+        """Validate effective leaf roles against registered leaf type components."""
 
-        from relflow.leaves.base import TENSORFIELDS
+        from relflow.leaves.base import LEAF_TYPES
 
         objectives = set(self.roles.objectives)
         for address, request in self.active_requests.items():
@@ -545,8 +545,8 @@ class Schema(Node):
             elif request.embed:
                 required.append(Component.Decoder)
 
-            extension = TENSORFIELDS[request.type]
-            missing = [component.value for component in required if component not in extension.components]
+            leaf_type = LEAF_TYPES[request.type]
+            missing = [component.value for component in required if component not in leaf_type.components]
             if not missing:
                 continue
 
@@ -560,11 +560,11 @@ class Schema(Node):
                     if owner == "/" or owner == address or str(address).startswith(str(owner) + "/")
                 )
                 raise ValueError(
-                    f"task {sources} reaches leaf '{address}', but extension "
-                    f"'{extension.name}' is missing required component(s): {names}; register both Decoder and loss"
+                    f"task {sources} reaches leaf '{address}', but leaf type "
+                    f"'{leaf_type.name}' is missing required component(s): {names}; register both Decoder and loss"
                 )
             raise ValueError(
-                f"embedded leaf '{address}' uses extension '{extension.name}', which is missing required "
+                f"embedded leaf '{address}' uses leaf type '{leaf_type.name}', which is missing required "
                 f"component: {names}; register a Decoder or set embed=False"
             )
 

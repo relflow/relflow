@@ -143,12 +143,12 @@ def test_model_without_selected_output_rejects_prediction_plan():
 
 
 def test_third_party_rich_results_keep_nested_declared_types_and_metadata(tmp_path):
-    from relflow.leaves.base import TENSORFIELDS
+    from relflow.leaves.base import LEAF_TYPES
     from relflow.leaves.output import struct, variable
     from relflow.schema.enums import TensorKey
-    from tests.model.test_extension_contract import build_extension
+    from tests.model.test_leaf_type_contract import build_leaf_type
 
-    extension, Request = build_extension()
+    leaf_type, Request = build_leaf_type()
     candidate = pa.struct([pa.field("score", pa.float32(), metadata={b"unit": b"ratio"})])
     collection = pa.list_(pa.field("element", candidate, metadata={b"role": b"candidate"}))
     datatype = pa.struct(
@@ -158,11 +158,11 @@ def test_third_party_rich_results_keep_nested_declared_types_and_metadata(tmp_pa
         ]
     )
 
-    @extension.register(rf.Component.output)
+    @leaf_type.register(rf.Component.output)
     def declare(module, address):
         return datatype
 
-    @extension.register(rf.Component.write)
+    @leaf_type.register(rf.Component.write)
     def write(module, prediction, datatype):
         count = prediction.payload[TensorKey.state].numel() // 5
         values = struct({"score": pa.array([0.5] * count, type=pa.float32())}, candidate)
@@ -195,16 +195,16 @@ def test_third_party_rich_results_keep_nested_declared_types_and_metadata(tmp_pa
         pq.write_table(output, path)
         assert pq.read_table(path).equals(output, check_metadata=True)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_custom_output_rejects_noncanonical_list_names_at_planning():
-    from relflow.leaves.base import TENSORFIELDS
-    from tests.model.test_extension_contract import build_extension
+    from relflow.leaves.base import LEAF_TYPES
+    from tests.model.test_leaf_type_contract import build_leaf_type
 
-    extension, Request = build_extension()
+    leaf_type, Request = build_leaf_type()
 
-    @extension.register(rf.Component.output)
+    @leaf_type.register(rf.Component.output)
     def declare(module, address):
         return pa.struct([pa.field("candidates", pa.list_(pa.float32()))])
 
@@ -213,4 +213,4 @@ def test_custom_output_rejects_noncanonical_list_names_at_planning():
         with pytest.raises(ValueError, match="/note.*list children named 'element'.*'item'"):
             plan(model)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)

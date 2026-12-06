@@ -116,15 +116,15 @@ def train_distributed(rank: int, directory: str, accumulation: int) -> None:
         # their weight broadcast, rather than strand them in a collective.
         from relflow.training.jacobian import combine
 
-        # An extension may produce a sparse gradient on only one rank. All
+        # A leaf type may produce a sparse gradient on only one rank. All
         # peers must reject it before any rank enters dense bucket reductions.
-        extension = torch.nn.Module()
-        extension.lookup = torch.nn.Embedding(8, 2, sparse=rank == 0)
-        extension.optimizer = None
-        values = extension.lookup(torch.tensor([1, 3]))
+        leaf_type = torch.nn.Module()
+        leaf_type.lookup = torch.nn.Embedding(8, 2, sparse=rank == 0)
+        leaf_type.optimizer = None
+        values = leaf_type.lookup(torch.tensor([1, 3]))
         with pytest.raises(ValueError, match="requires dense objective gradients.*sparse=False"):
-            combine(extension, [values.square().sum(), values.sum()], values.sum() * 0.0)
-        assert extension.lookup.weight.grad is None
+            combine(leaf_type, [values.square().sum(), values.sum()], values.sum() * 0.0)
+        assert leaf_type.lookup.weight.grad is None
 
         probe = Objectives()
         with patch("relflow.training.jacobian.UPGradWeighting", side_effect=RuntimeError("solver failed")):

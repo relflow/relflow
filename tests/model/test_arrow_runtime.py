@@ -4,7 +4,7 @@ import pytest
 
 import relflow as rf
 from relflow.data.geometry import Encoded
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.model import runtime
 from relflow.schema.enums import Component, Strata, TensorKey
 from relflow.schema.packages import Prediction
@@ -520,7 +520,7 @@ def test_empty_retain_omits_inputs_without_changing_row_count():
     assert len(result) == 3
 
 
-def test_reconstruction_without_public_extension_output_rejects_an_empty_plan():
+def test_reconstruction_without_public_leaf_type_output_rejects_an_empty_plan():
     configured = rf.Model(preset="small", value=rf.Number, identifier=rf.Hash(predict=True), d_model=8)
 
     with pytest.raises(ValueError, match="no public prediction outputs"):
@@ -656,9 +656,9 @@ def test_predict_rejects_missing_or_duplicate_retain_columns():
 def test_output_plan_declares_once_and_passes_that_type_to_writer(
     monkeypatch: pytest.MonkeyPatch, batch_size: int | None, writes: int
 ):
-    extension = TENSORFIELDS["boolean"]
-    declare = extension.output
-    render = extension.write
+    leaf_type = LEAF_TYPES["boolean"]
+    declare = leaf_type.output
+    render = leaf_type.write
     calls = {"output": 0, "write": 0}
     declarations: dict[Address, pa.StructType] = {}
 
@@ -673,8 +673,8 @@ def test_output_plan_declares_once_and_passes_that_type_to_writer(
         assert datatype is declarations[prediction.address]
         return render(module=module, prediction=prediction, datatype=datatype)
 
-    monkeypatch.setitem(extension.components, Component.output, output)
-    monkeypatch.setitem(extension.components, Component.write, write)
+    monkeypatch.setitem(leaf_type.components, Component.output, output)
+    monkeypatch.setitem(leaf_type.components, Component.write, write)
 
     model().predict(pa.table({"value": [1.0, 2.0, 3.0, 4.0, 5.0]}), batch_size=batch_size)
 

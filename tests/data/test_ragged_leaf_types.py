@@ -11,14 +11,14 @@ import pytest
 import relflow as rf
 from relflow.data.iterables import encode
 from relflow.data.ragged import Projection, RaggedField, coalesce
-from relflow.leaves.base import TENSORFIELDS, Extension
+from relflow.leaves.base import LEAF_TYPES, LeafType
 from relflow.leaves.number import number
 from relflow.schema.enums import State, Strata
 from relflow.schema.tree import Address
 from tests.support.arrow import table as arrow_table
 
 
-def extension_name() -> str:
+def leaf_type_name() -> str:
     return f"ragged_{uuid.uuid4().hex[:8]}"
 
 
@@ -35,12 +35,12 @@ def extension_name() -> str:
         ((object,), pa.map_(pa.string(), pa.int64())),
     ],
 )
-def test_extension_accepts_registered_arrow_terminal_families(family, datatype):
-    extension = Extension(extension_name(), types=family)
+def test_leaf_type_accepts_registered_arrow_terminal_families(family, datatype):
+    leaf_type = LeafType(leaf_type_name(), types=family)
     try:
-        assert extension.accepts(datatype)
+        assert leaf_type.accepts(datatype)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 @pytest.mark.parametrize(
@@ -53,25 +53,25 @@ def test_extension_accepts_registered_arrow_terminal_families(family, datatype):
         ((dict,), pa.list_(pa.string())),
     ],
 )
-def test_extension_rejects_unregistered_arrow_terminal_families(family, datatype):
-    extension = Extension(extension_name(), types=family, lists=True)
+def test_leaf_type_rejects_unregistered_arrow_terminal_families(family, datatype):
+    leaf_type = LeafType(leaf_type_name(), types=family, lists=True)
     try:
-        assert not extension.accepts(datatype)
+        assert not leaf_type.accepts(datatype)
         with pytest.raises(TypeError, match="does not accept Arrow type.*normalize it in a preprocessor"):
-            extension.prepare(pa.array([], type=datatype), address=Address("/value"))
+            leaf_type.prepare(pa.array([], type=datatype), address=Address("/value"))
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_extension_prepare_validates_and_preserves_one_whole_arrow_array():
-    extension = Extension(extension_name(), types=(int | float,), lists=True)
+def test_leaf_type_prepare_validates_and_preserves_one_whole_arrow_array():
+    leaf_type = LeafType(leaf_type_name(), types=(int | float,), lists=True)
     values = pa.array([[1, 2], [3]], type=pa.large_list(pa.int64()))
     try:
-        prepared = extension.prepare(values, address=Address("/value"))
+        prepared = leaf_type.prepare(values, address=Address("/value"))
 
         assert prepared is values
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 @pytest.mark.parametrize(
@@ -83,7 +83,7 @@ def test_extension_prepare_validates_and_preserves_one_whole_arrow_array():
         rf.Group,
     ],
 )
-def test_multifamily_extensions_accept_all_null_arrow_columns(field):
+def test_multifamily_leaf_types_accept_all_null_arrow_columns(field):
     if field is rf.Group:
         field = rf.Group(n_groups=2, p_unavailable=0.0)
     model = rf.Model(preset="small", value=field, d_model=8)
@@ -96,7 +96,7 @@ def test_multifamily_extensions_accept_all_null_arrow_columns(field):
     ]
 
 
-def test_encode_calls_extension_prepare_once_with_the_whole_leaf_column(monkeypatch: pytest.MonkeyPatch):
+def test_encode_calls_leaf_type_prepare_once_with_the_whole_leaf_column(monkeypatch: pytest.MonkeyPatch):
     model = rf.Model(preset="small", value=rf.Number, d_model=8)
     calls: list[pa.DataType] = []
     original = number.prepare
@@ -117,10 +117,10 @@ def test_encode_calls_extension_prepare_once_with_the_whole_leaf_column(monkeypa
     assert calls == [pa.int64()]
 
 
-def test_builtin_extension_type_contract_fails_before_codec_coercion():
+def test_builtin_leaf_type_arrow_contract_fails_before_codec_coercion():
     model = rf.Model(preset="small", value=rf.Number, d_model=8)
 
-    with pytest.raises(TypeError, match="extension 'number'.*does not accept Arrow type string"):
+    with pytest.raises(TypeError, match="leaf type 'number'.*does not accept Arrow type string"):
         model.encode(pa.table({"value": ["1.5"]}))
 
 

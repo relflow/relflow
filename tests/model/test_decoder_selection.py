@@ -1,4 +1,4 @@
-"""Objective query selection preserves extension contracts and ragged coordinates."""
+"""Objective query selection preserves leaf type contracts and ragged coordinates."""
 
 from datetime import datetime
 from types import SimpleNamespace
@@ -286,7 +286,7 @@ def test_custom_forward_keeps_legacy_signature_and_custom_decode_requires_explic
 
 
 @pytest.mark.parametrize("batch_axes", [0, 1, 2, 3])
-def test_extension_can_opt_in_to_nested_output_selection_without_shared_changes(batch_axes):
+def test_leaf_type_can_opt_in_to_nested_output_selection_without_shared_changes(batch_axes):
     class Independent(DecoderBase):
         coordinatewise = True
 
@@ -316,7 +316,7 @@ def test_extension_can_opt_in_to_nested_output_selection_without_shared_changes(
 @pytest.mark.parametrize(
     "kind", ["number", "category", "set", "period", "vector", "enum", "boolean", "hash", "quantile"]
 )
-def test_ragged_extension_losses_and_full_model_gradients_match_dense_execution(monkeypatch, kind):
+def test_ragged_leaf_type_losses_and_full_model_gradients_match_dense_execution(monkeypatch, kind):
     constructors = {
         "number": (rf.Number, {}, lambda i: float(i + 1)),
         "category": (rf.Category, {"p_unavailable": 0.0}, lambda i: f"c{i % 3}"),

@@ -14,7 +14,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.geometry import nullify
 from relflow.data.query import Projection
 from relflow.leaves import enum, number
-from relflow.leaves.base import Context, Extension, TensorFieldBase
+from relflow.leaves.base import Context, EncodingBase, LeafType
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared.counter import Counter
 from relflow.leaves.shared.rebuild import compatible
@@ -30,7 +30,7 @@ if TYPE_CHECKING:
     from relflow.schema.experiment import Schema
 
 EXACT = 2**53
-ordinal = Extension.inherit(number.Request, name="ordinal", types=(int,))
+ordinal = LeafType.inherit(number.Request, name="ordinal", types=(int,))
 
 
 @ordinal.register(Component.Request)
@@ -142,7 +142,7 @@ class Decoder(Ordered, number.Decoder):
 @ordinal.register(Component.bind)
 def bind(
     module: Model,
-    field: TensorFieldBase,
+    field: EncodingBase,
     observation: TensorDict | None,
     binding: object,
     *,
@@ -155,9 +155,9 @@ def bind(
         raise ValueError(f"Ordinal batch at '{address}' has a different values declaration; encode it again")
 
 
-@ordinal.register(Component.TensorField)
+@ordinal.register(Component.Encoding)
 @tensorclass
-class TensorField(number.TensorField):
+class Encoding(number.Encoding):
     """Construct numeric tensors from declared labels or integer ranks."""
 
     @classmethod

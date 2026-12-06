@@ -21,9 +21,9 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.ragged import RaggedField
 from relflow.leaves.base import (
     Context,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     masks,
     resolve,
 )
@@ -45,7 +45,7 @@ if TYPE_CHECKING:
     from relflow.schema.experiment import Schema
 
 
-text: Extension = Extension(
+text: LeafType = LeafType(
     name="text",
     types=(str,),
     requires={"transformers": "relflow[text]", "moka_py": "relflow[text]"},
@@ -278,7 +278,7 @@ def tokenizer_identity(tokenizer: Any) -> str:
     return hashlib.sha256(payload.encode()).hexdigest()
 
 
-class Encoding(VectorCache):
+class Store(VectorCache):
     """Only configuration and the local capability travel to spawned workers."""
 
     vector_namespace = "rf.text.vector.f32/v1"
@@ -359,9 +359,9 @@ class Encoding(VectorCache):
             return output
 
 
-def encoding(request: Request) -> Encoding:
+def open_store(request: Request) -> Store:
     capacity = None if isinstance(request.cache, bool) else request.cache
-    return Encoding(
+    return Store(
         request.model, request.max_length, request.tokenizer_batch_size, request.store, request.memory, capacity
     )
 
@@ -369,9 +369,9 @@ def encoding(request: Request) -> Encoding:
 text.register(Component.observe, observe)
 
 
-@text.register(Component.TensorField)
+@text.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[TensorDict]):
+class Encoding(EncodingBase[TensorDict]):
     content: TensorDict
     state: torch.Tensor
     present: torch.Tensor
@@ -418,7 +418,7 @@ class TensorField(TensorFieldBase[TensorDict]):
                 unique = dictionary.dictionary
                 inverse = dictionary.indices.to_numpy(zero_copy_only=False)
                 if identifiers is not None:
-                    storage = context.state if isinstance(context.state, Encoding) else encoding(request)
+                    storage = context.state if isinstance(context.state, Store) else open_store(request)
                     rows = storage.identify(unique, tokenizer)
                     identifiers[placement, 0] = rows[inverse]
                 else:
@@ -483,10 +483,10 @@ class Embedder(FrozenEmbedder):
         self.request = cast(Request, schema.requests[address])
         if self.request.encoder_rms:
             self.input_norm = torch.nn.RMSNorm(self.hidden_size, eps=1e-12, elementwise_affine=False)
-        self.store = encoding(self.request) if self.request.cache else None
+        self.store = open_store(self.request) if self.request.cache else None
 
     @property
-    def context(self) -> Encoding | None:
+    def context(self) -> Store | None:
         return self.store
 
     def variant(self, device: torch.device) -> str:

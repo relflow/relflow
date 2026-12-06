@@ -243,7 +243,7 @@ A plain Lightning data module is accepted by `model.fit`, but an arbitrary
 
 | Path | What the model expects |
 | --- | --- |
-| Built-in Arrow-backed data modules | An encoded batch retaining tensor inputs, Arrow source, extension observations, and resource bindings. |
+| Built-in Arrow-backed data modules | An encoded batch retaining tensor inputs, Arrow source, leaf type observations, and resource bindings. |
 | Custom training, validation, or test loader | Compatible tensor inputs, such as the TensorDict returned by `model.encode(...)`, with the correct stratum and batch axis. |
 | Data-module prediction | Encoded batches retaining their Arrow source so collection geometry, retained columns, and prediction writing remain aligned. |
 
@@ -279,7 +279,7 @@ invariants:
 - **Device transfer:** preserve the model's `on_before_batch_transfer` resource
   binding and `transfer_batch_to_device` behavior. Tensor payloads move to the
   accelerator; Arrow source stays on CPU. Dropping these hooks can break
-  extension resources, especially before distributed forward execution.
+  leaf type resources, especially before distributed forward execution.
 - **Nested geometry:** preserve the complete encoded TensorDict, including
   structural entries under the reserved root address `/`. Do not infer record
   lengths or null collections from leaf values or independently slice siblings.

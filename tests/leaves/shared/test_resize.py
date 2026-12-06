@@ -193,7 +193,7 @@ def test_linear_preserves_weight_bias_gradients_and_history_and_initializes_new_
     assert not torch.equal(module(inputs)[:, 2:], new_outputs)
 
 
-def test_parameter_supports_arbitrary_row_mapping_for_extension_owned_tensors():
+def test_parameter_supports_arbitrary_row_mapping_for_leaf_type_owned_tensors():
     module = nn.Module()
     old = nn.Parameter(torch.arange(12, dtype=torch.float64).reshape(3, 2, 2))
     module.register_parameter("table", old)

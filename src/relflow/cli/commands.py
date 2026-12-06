@@ -35,7 +35,8 @@ app = typer.Typer(
 Model = Annotated[Path, typer.Argument(help="Model architecture YAML or learned checkpoint.")]
 Config = Annotated[Path | None, typer.Option(help="Version 1 run YAML; data paths are relative to this file.")]
 Imports = Annotated[
-    list[str] | None, typer.Option("--import", help="Import an installed extension module; repeat for more.")
+    list[str] | None,
+    typer.Option("--import", help="Import an installed module that registers leaf types; repeat for more."),
 ]
 Json = Annotated[bool, typer.Option("--json", help="Write one machine-readable report to stdout.")]
 Debug = Annotated[bool, typer.Option(help="Include failure tracebacks on stderr.")]

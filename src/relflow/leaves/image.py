@@ -17,7 +17,7 @@ import torch
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import Sources
-from relflow.leaves.base import Context, Extension, RequestBase, TensorFieldBase
+from relflow.leaves.base import Context, EncodingBase, LeafType, RequestBase
 from relflow.leaves.shared import media
 from relflow.leaves.shared.cache import Payloads
 from relflow.leaves.shared.counter import CounterUpdateCallback
@@ -33,7 +33,7 @@ if TYPE_CHECKING:
     from relflow.schema.experiment import Schema
 
 DEFAULT_MODEL = "facebook/dinov2-small"
-image = Extension(
+image = LeafType(
     name="image",
     types=(str,),
     requires={"PIL": "relflow[image]", "transformers": "relflow[image]", "moka_py": "relflow[image]"},
@@ -196,9 +196,9 @@ class Store(media.ReferenceStore):
     kind = "image"
 
 
-@image.register(Component.TensorField)
+@image.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[TensorDict]):
+class Encoding(EncodingBase[TensorDict]):
     content: TensorDict
     state: torch.Tensor
     present: torch.Tensor

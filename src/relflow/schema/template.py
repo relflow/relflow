@@ -12,7 +12,7 @@ from yaml.constructor import ConstructorError
 from yaml.nodes import MappingNode
 
 from relflow import presets
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.schema.declaration import check_root_policies
 from relflow.schema.experiment import TreeFieldInput
 from relflow.schema.mixer import MixerConfig
@@ -76,7 +76,7 @@ class Loader(yaml.SafeLoader):
 
 
 def fields(value: Any, *, location: str = "fields", ancestors: tuple[int, ...] = ()) -> dict[str, TreeFieldInput]:
-    """Bind named template children through their live extension request validators."""
+    """Bind named template children through their live leaf type request validators."""
     if not isinstance(value, Mapping):
         raise ValueError(f"{location} must be a mapping from names to field definitions")
     if id(value) in ancestors:
@@ -100,11 +100,11 @@ def fields(value: Any, *, location: str = "fields", ancestors: tuple[int, ...] =
             )
         elif isinstance(kind, str) and kind in TWIGS:
             request = TWIGS[kind]
-        elif isinstance(kind, str) and kind in TENSORFIELDS:
-            request = TENSORFIELDS[kind].Request
+        elif isinstance(kind, str) and kind in LEAF_TYPES:
+            request = LEAF_TYPES[kind].Request
         else:
             raise ValueError(
-                f"{child}: unknown field type {kind!r}; use 'branch', a twig type, or a registered tensorfield type"
+                f"{child}: unknown field type {kind!r}; use 'branch', a twig type, or a registered leaf type"
             )
         payload["name"] = name
         try:

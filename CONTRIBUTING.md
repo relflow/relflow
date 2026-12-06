@@ -76,7 +76,7 @@ Inside `src/relflow/`, each package names what it holds:
 
 - `schema/`: declarations such as branches, tasks, mixers, reductions, twigs,
   and YAML templates.
-- `leaves/`: leaf types. `base.py` is the extension API, each built-in leaf type
+- `leaves/`: leaf types. `base.py` is the leaf type API, each built-in leaf type
   is one module, `builtin.py` registers them, and `shared/` holds machinery the
   leaf types share, such as vocabularies, caches, and frozen encoders.
 - `nn/`: neural modules, including attention, pooling, convolution, and the
@@ -241,8 +241,8 @@ stub gap or framework contract.
 ## Tests And Documentation
 
 Place runtime and architectural tests beside the existing tests for the
-subsystem. For extension-boundary changes, include a minimal third-party
-extension that exercises registration, validation, encoding, and schema
+subsystem. For leaf type boundary changes, include a minimal third-party
+leaf type that exercises registration, validation, encoding, and schema
 round-tripping. The [agent guide](AGENTS.md) describes the contracts to preserve.
 
 User documentation and branding assets live in [docs/](docs/README.md).

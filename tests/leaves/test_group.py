@@ -12,7 +12,7 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.leaves.base import Context
-from relflow.leaves.group import Decoder, Embedder, Metrics, TensorField, bind, loss, output, write
+from relflow.leaves.group import Decoder, Embedder, Encoding, Metrics, bind, loss, output, write
 from relflow.leaves.shared.resize import Resize
 from relflow.leaves.shared.vocabulary import OnlineVocabularyModel, VocabularyBatch, VocabularyState
 from relflow.schema.enums import Metric, State, Strata, TensorKey
@@ -44,25 +44,25 @@ def build_embedder(schema: Schema) -> Embedder:
     return embedder
 
 
-def tensorfield(
+def encoding(
     rows: list[list[Any]],
     *,
     schema: Schema,
     strata: Strata,
     state: VocabularyState,
-) -> TensorField:
+) -> Encoding:
     batch = arrow_table([{"items": [{"group": value} for value in row]} for row in rows])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
         context=Context(state=state),
     )
 
 
-def input_field(state: torch.Tensor, content: torch.Tensor) -> TensorField:
-    return TensorField(
+def input_field(state: torch.Tensor, content: torch.Tensor) -> Encoding:
+    return Encoding(
         state=state,
         content=content,
         present=torch.ones_like(state, dtype=torch.bool),
@@ -98,22 +98,22 @@ def test_group_requires_a_count_and_rejects_adaptive_options():
         assert option not in rf.Group.model_json_schema()["properties"]
 
 
-def test_group_tensorfield_routes_oov_to_sentinel_at_validate():
+def test_group_encoding_routes_oov_to_sentinel_at_validate():
     schema = build_schema()
     state = OnlineVocabularyModel(size=8).state
-    tensorfield([["ALPHA"]], schema=schema, strata=Strata.train, state=state)
+    encoding([["ALPHA"]], schema=schema, strata=Strata.train, state=state)
 
-    field = tensorfield([["OMEGA"]], schema=schema, strata=Strata.validate, state=state)
+    field = encoding([["OMEGA"]], schema=schema, strata=Strata.validate, state=state)
 
     assert field.state.tolist() == [[[State.valued.value]]]
     assert field.content.tolist() == [[[-1]]]
 
 
-def test_group_tensorfield_simulates_unavailable_during_training():
+def test_group_encoding_simulates_unavailable_during_training():
     schema = build_schema(p_unavailable=1.0)
     state = OnlineVocabularyModel(size=8).state
 
-    field = tensorfield([["ALPHA", None], ["BETA"]], schema=schema, strata=Strata.train, state=state)
+    field = encoding([["ALPHA", None], ["BETA"]], schema=schema, strata=Strata.train, state=state)
 
     assert field.content.tolist() == [[[-1, 0]], [[-1, 0]]]
 

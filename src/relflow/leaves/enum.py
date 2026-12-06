@@ -21,9 +21,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -46,7 +46,7 @@ if TYPE_CHECKING:
 
 Value = bool | int | float | str | bytes
 
-enum: Extension = Extension(
+enum: LeafType = LeafType(
     name="enum",
     types=(bool, int, float, str, bytes),
     callbacks=(CounterUpdateCallback, Metrics),
@@ -303,9 +303,9 @@ def observe(
     )
 
 
-@enum.register(Component.TensorField)
+@enum.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     state: torch.Tensor
     content: torch.Tensor
     present: torch.Tensor
@@ -404,7 +404,7 @@ class Embedder(Classes, EmbedderBase):
 @enum.register(Component.bind)
 def bind(
     module: Model,
-    field: TensorFieldBase,
+    field: EncodingBase,
     observation: TensorDict | None,
     binding: object,
     *,
@@ -447,7 +447,7 @@ class Decoder(Classes, DecoderBase):
 
 
 @enum.register(Component.loss)
-def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: Strata) -> torch.Tensor:
+def loss(module: Model, prediction: Prediction, batch: EncodingBase, strata: Strata) -> torch.Tensor:
     address = prediction.address
     selected = batch.trainable.reshape(-1)
     states = cast(torch.Tensor, batch.targets[TensorKey.state]).reshape(-1)
@@ -536,7 +536,7 @@ __all__ = [
     "Request",
     "Order",
     "Classes",
-    "TensorField",
+    "Encoding",
     "Embedder",
     "Decoder",
     "enum",

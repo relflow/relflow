@@ -13,7 +13,7 @@ import pyarrow.compute as pc
 import torch
 
 from relflow.data.geometry import Geometry, Retain, retention
-from relflow.leaves.base import TENSORFIELDS, Write
+from relflow.leaves.base import LEAF_TYPES, Write
 from relflow.leaves.output import STATE, embedding, inferred, state, struct
 from relflow.schema.enums import State, TensorKey
 from relflow.schema.packages import Prediction
@@ -199,7 +199,7 @@ def tokens(prediction: Prediction, shape: tuple[int, ...], valid: np.ndarray) ->
 
 
 def projection(entry: OutputEntry, prediction: Prediction, rows: int) -> Projection:
-    """Resolve structural coordinates without interpreting tensorfield values."""
+    """Resolve structural coordinates without interpreting leaf values."""
 
     axes: list[Axis] = []
     geometry = prediction.geometry
@@ -341,12 +341,12 @@ def metadata(module: Model) -> dict[bytes, bytes]:
 
 
 def check_output_type(datatype: pa.DataType, address: Address) -> None:
-    """Require portable list element names at the extension declaration boundary."""
+    """Require portable list element names at the leaf type declaration boundary."""
 
     if pa.types.is_list(datatype) or pa.types.is_large_list(datatype) or pa.types.is_fixed_size_list(datatype):
         if datatype.value_field.name != "element":
             raise ValueError(
-                f"extension output at {address} requires list children named 'element'; "
+                f"leaf type output at {address} requires list children named 'element'; "
                 f"got {datatype.value_field.name!r}; declare pa.field('element', value_type)"
             )
         check_output_type(datatype.value_type, address)
@@ -396,18 +396,18 @@ def plan(module: Model, retain: Retain = (), *, refresh: bool = False) -> Output
         decoded: pa.StructType | None = None
         writer: Write | None = None
         if address in decodes:
-            extension = TENSORFIELDS[module.schema.requests[address].type]
-            declared = extension.output(module=module, address=address)
+            leaf_type = LEAF_TYPES[module.schema.requests[address].type]
+            declared = leaf_type.output(module=module, address=address)
             if declared is not None and not isinstance(declared, pa.StructType):
-                raise TypeError(f"extension output for {address} must return a pyarrow StructType or None")
+                raise TypeError(f"leaf type output for {address} must return a pyarrow StructType or None")
             if declared is not None:
                 conflicts = RESERVED.intersection(field.name for field in declared)
                 if conflicts:
                     raise ValueError(
-                        f"extension output for {address} uses reserved field(s): {', '.join(sorted(conflicts))}"
+                        f"leaf type output for {address} uses reserved field(s): {', '.join(sorted(conflicts))}"
                     )
                 check_output_type(declared, address)
-                decoded, writer = declared, extension.write
+                decoded, writer = declared, leaf_type.write
 
         coordinate_type = (
             None
@@ -482,7 +482,7 @@ def plan(module: Model, retain: Retain = (), *, refresh: bool = False) -> Output
 
 
 def coordinate(module: Model, entry: OutputEntry, prediction: Prediction, expected: int) -> pa.StructArray | None:
-    """Write one extension's flat rich results without interpreting its values."""
+    """Write one leaf type's flat rich results without interpreting its values."""
 
     if entry.decoded is None:
         return None
@@ -496,12 +496,12 @@ def coordinate(module: Model, entry: OutputEntry, prediction: Prediction, expect
     if state_tensor.numel() != expected * len(State) or inferred_tensor.numel() != expected:
         raise ValueError(f"prediction at {address} contains the wrong coordinate count; expected {expected}")
     if entry.writer is None:
-        raise RuntimeError(f"compiled output for {address} has no extension writer")
+        raise RuntimeError(f"compiled output for {address} has no leaf type writer")
     written = entry.writer(module=module, prediction=prediction, datatype=entry.decoded)
     if not isinstance(written, pa.StructArray):
-        raise TypeError(f"extension write for {address} must return a pyarrow StructArray")
+        raise TypeError(f"leaf type write for {address} must return a pyarrow StructArray")
     if not written.type.equals(entry.decoded, check_metadata=True):
-        raise TypeError(f"extension write for {address} returned {written.type}; expected {entry.decoded}")
+        raise TypeError(f"leaf type write for {address} returned {written.type}; expected {entry.decoded}")
     values = struct(
         {
             TensorKey.state.name: state(state_tensor),

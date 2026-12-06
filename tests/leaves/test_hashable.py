@@ -9,7 +9,7 @@ from relflow.leaves.base import Context
 from relflow.leaves.hashable import (
     Decoder,
     Embedder,
-    TensorField,
+    Encoding,
     hashable,
 )
 from relflow.schema.enums import State, Strata, TensorKey
@@ -49,17 +49,17 @@ def build_schema(
     )
 
 
-def tensorfield(
+def encoding(
     *,
     values: list,
     schema: Schema,
     strata: Strata,
     salt: int = 0,
-) -> TensorField:
+) -> Encoding:
     batch = table([{"items": [{"identifier": value} for value in root]} for (root,) in values])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
         context=Context(salt=salt),
@@ -149,21 +149,21 @@ def test_hash_value_is_consistent_across_arrow_integer_widths():
 
 @pytest.mark.parametrize("value", [True, 1.0])
 def test_hashable_rejects_non_identifier_scalars(value):
-    with pytest.raises(TypeError, match="extension 'hash'.*does not accept Arrow type"):
+    with pytest.raises(TypeError, match="leaf type 'hash'.*does not accept Arrow type"):
         hash_matrix([value], n_hashes=4)
 
 
-# --- tensorfield content behaviour ------------------------------------------------
+# --- encoding content behaviour ---------------------------------------------------
 
 
-def test_hashable_tensorfield_content_is_deterministic_across_observations():
+def test_hashable_encoding_content_is_deterministic_across_observations():
     schema = build_schema(n_hashes=4)
     values = [
         [["alice", "bob"]],
         [["alice", "carol"]],
     ]
 
-    field = tensorfield(
+    field = encoding(
         values=values,
         schema=schema,
         strata=Strata.train,
@@ -175,14 +175,14 @@ def test_hashable_tensorfield_content_is_deterministic_across_observations():
     assert not torch.equal(field.content[0, 0, 0], field.content[0, 0, 1])
 
 
-def test_hashable_tensorfield_zero_pads_nulls_and_padding():
+def test_hashable_encoding_zero_pads_nulls_and_padding():
     schema = build_schema(n_hashes=4)
     values = [
         [["alice", None]],
         [["alice"]],
     ]
 
-    field = tensorfield(
+    field = encoding(
         values=values,
         schema=schema,
         strata=Strata.train,
@@ -196,7 +196,7 @@ def test_hashable_tensorfield_zero_pads_nulls_and_padding():
     assert torch.all(field.content[1, 0, 1] == 0.0)
 
 
-def test_hashable_tensorfield_rejects_non_scalar_values():
+def test_hashable_encoding_rejects_non_scalar_values():
     schema = build_schema()
     values = [
         [[[1, 2], [3, 4]]],
@@ -204,7 +204,7 @@ def test_hashable_tensorfield_rejects_non_scalar_values():
     ]
 
     with pytest.raises(TypeError, match="expects one scalar value per record"):
-        tensorfield(
+        encoding(
             values=values,
             schema=schema,
             strata=Strata.train,
@@ -216,7 +216,7 @@ def test_hashable_rejects_arrow_struct_values():
     values = [[[{"key": 1}, {"key": 2}]], [[{"key": 3}, {"key": 4}]]]
 
     with pytest.raises(TypeError, match="/items/identifier.*does not accept Arrow type"):
-        tensorfield(values=values, schema=schema, strata=Strata.train)
+        encoding(values=values, schema=schema, strata=Strata.train)
 
 
 def test_hashable_reconstruction_projects_targets_before_zeroing_input():
@@ -226,12 +226,12 @@ def test_hashable_reconstruction_projects_targets_before_zeroing_input():
         [["c", "d"]],
     ]
 
-    field = tensorfield(
+    field = encoding(
         values=values,
         schema=schema,
         strata=Strata.train,
     )
-    visible = tensorfield(
+    visible = encoding(
         values=values,
         schema=build_schema(n_hashes=4),
         strata=Strata.train,
@@ -249,7 +249,7 @@ def test_hashable_reconstruction_projects_targets_before_zeroing_input():
 def hash_matrix(values, n_hashes: int, *, salt: int = 0) -> torch.Tensor:
     """Tensorize values into a `(len(values), n_hashes)` integer matrix."""
     schema = build_schema(length=len(values), n_hashes=n_hashes)
-    field = tensorfield(
+    field = encoding(
         values=[[values]],
         schema=schema,
         strata=Strata.test,
@@ -291,7 +291,7 @@ def test_hashable_loss_bucket_boundaries_and_null_gradients(n_buckets, monkeypat
     )
     monkeypatch.setattr(model, "track", lambda names, value: value)
 
-    actual = rf.TENSORFIELDS["hash"].loss(model, predicted, field, Strata.train)
+    actual = rf.LEAF_TYPES["hash"].loss(model, predicted, field, Strata.train)
 
     reference = content.detach().clone().requires_grad_()
     # Endpoint clamping and an odd bucket count have explicit expected labels;
@@ -415,7 +415,7 @@ def test_hashable_decoder_content_head_width_matches_n_hashes():
 def test_hashable_embedder_uses_raw_sinusoidal_content_and_state_embeddings():
     schema = build_schema(n_hashes=3, n_bands=4, offset=2)
     embedder = Embedder(schema=schema, address=ADDRESS)
-    field = tensorfield(
+    field = encoding(
         values=[[["alice", "bob"]]],
         schema=schema,
         strata=Strata.test,
@@ -484,13 +484,13 @@ def test_hash_matrix_rotates_with_salt():
     assert torch.equal(baseline, hash_matrix(["alice", "bob"], n_hashes=4, salt=0))
 
 
-def test_tensorfield_content_reflects_explicit_salt():
+def test_encoding_content_reflects_explicit_salt():
     schema = build_schema(length=2, n_hashes=4)
     values = [[["alice", "bob"]]]
 
-    field_a = tensorfield(values=values, schema=schema, strata=Strata.train, salt=0)
-    field_b = tensorfield(values=values, schema=schema, strata=Strata.train, salt=1)
-    field_c = tensorfield(values=values, schema=schema, strata=Strata.train, salt=0)
+    field_a = encoding(values=values, schema=schema, strata=Strata.train, salt=0)
+    field_b = encoding(values=values, schema=schema, strata=Strata.train, salt=1)
+    field_c = encoding(values=values, schema=schema, strata=Strata.train, salt=0)
 
     assert not torch.equal(field_a.content, field_b.content)
     assert torch.equal(field_a.content, field_c.content)

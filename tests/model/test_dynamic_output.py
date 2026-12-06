@@ -9,7 +9,7 @@ import pytest
 import torch
 
 import relflow as rf
-from tests.model.test_extension_contract import build_extension
+from tests.model.test_leaf_type_contract import build_leaf_type
 
 EVENTS = pa.list_(pa.struct([("amount", pa.float64()), ("label", pa.bool_())]))
 
@@ -164,8 +164,8 @@ def test_unbounded_warning_names_active_paths_once_per_generation(monkeypatch):
     assert len(warnings) == 2
 
 
-def test_third_party_tensorfields_follow_automatic_axes_without_shared_special_cases():
-    extension, Request = build_extension()
+def test_third_party_leaf_types_follow_automatic_axes_without_shared_special_cases():
+    leaf_type, Request = build_leaf_type()
     try:
         model = rf.Model(
             preset="small", d_model=8, events=rf.Branch(value=Request, label=Request(predict=True, embed=True))
@@ -182,7 +182,7 @@ def test_third_party_tensorfields_follow_automatic_axes_without_shared_special_c
         assert all(value["path"] == ["events", "label"] for row in representations for value in row)
         assert [value["parents"] for value in representations[2]] == [[index] for index in range(5)]
     finally:
-        rf.TENSORFIELDS.pop(extension.name, None)
+        rf.LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_pass_through_representations_skip_null_items_but_keep_their_slots():

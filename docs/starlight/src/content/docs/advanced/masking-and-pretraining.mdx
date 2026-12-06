@@ -366,7 +366,7 @@ ordinary masking, or on `rf.reconstruct(...)` to exempt them from that
 pretraining objective. Each supervised or reconstructed field has one
 objective address.
 
-By default, relflow computes one extension-owned loss per participating
+By default, relflow computes one leaf-type-owned loss per participating
 reconstruction address, multiplies it by the field's positive `weight`,
 and sums those weighted losses. A masking rate therefore changes which
 coordinates participate; `weight` changes the contribution of an objective.

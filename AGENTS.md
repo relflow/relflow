@@ -27,9 +27,9 @@ relflow builds PyTorch/Lightning models from JSON-like schemas. Users normally i
 import relflow as rf
 ```
 
-The public surface should stay usable from `relflow` directly: `Model`, `Branch`, built-in tensorfields, data modules, preprocessors, inference writers, deployment helpers, mutation predicates, and extension base classes.
+The public surface should stay usable from `relflow` directly: `Model`, `Branch`, built-in leaf types, data modules, preprocessors, inference writers, deployment helpers, mutation predicates, and leaf type base classes.
 
-The schema is the architecture. `Model(...)` receives field constructors and branch nodes, then builds the root branch, tensorfield embedders, context encoders, decoders, losses, and prediction outputs.
+The schema is the architecture. `Model(...)` receives field constructors and branch nodes, then builds the root branch, leaf embedders, context encoders, decoders, losses, and prediction outputs.
 
 [CONTRIBUTING.md](CONTRIBUTING.md#repository-structure) maps the package and
 test layout: `schema/`, `leaves/`, `nn/`, `model/`, `training/`, and `data/`,
@@ -115,10 +115,10 @@ model = rf.Model(
   generated schemas or child names that collide with parent configuration:
   `rf.Branch(length=8, fields={"length": rf.Number})`.
   `model.extend(predicate, risk_score=rf.Number)` follows the same rule.
-- Use bare tensorfield classes such as `rf.Category` when no options are needed;
+- Use bare leaf type classes such as `rf.Category` when no options are needed;
   call them only to configure fields, such as `rf.Category(predict=True)`.
-- Tensorfield options must be declared fields; pass them directly or unpack a
-  mapping with `**options`. Use `description` for notes, and declare extension
+- Leaf type options must be declared fields; pass them directly or unpack a
+  mapping with `**options`. Use `description` for notes, and declare custom
   options on `RequestBase` subclasses. Undeclared options are rejected.
 - Processed observation names and nesting match the schema by default. A node
   may opt into relflow's node-relative structural query syntax with paths such
@@ -146,7 +146,7 @@ model = rf.Model(
   even for bounded branches, without cap padding. Structural offsets and
   validity preserve null collections, empty collections, and null items.
   Tensorized input keeps branch `Geometry` under the reserved root address `/`
-  alongside leaf tensorfields, so cloning, device transfer, and row selection
+  alongside leaf encodings, so cloning, device transfer, and row selection
   preserve lengths and structural holes. Do not infer geometry from leaf values
   or masks.
 - `predict=True` on a leaf or child branch permanently hides and supervises
@@ -169,7 +169,7 @@ model = rf.Model(
   resolved policies for inspection.
 - `embed=True` emits an embedding in prediction output. It does not make the field a supervised target.
 - `ffnx` is a positive integer feed-forward multiplier, defaulting to `8` on
-  each node. The model root, child branches, and tensorfield decoders configure
+  each node. The model root, child branches, and leaf decoders configure
   it independently. Without a preset, a branch or leaf that leaves `n_heads`
   unset takes its parent's; a preset sets `n_heads` for every node it binds.
   Leaf decoders pool with `pooling=rf.Attention(...)` (default) or
@@ -307,15 +307,15 @@ model = rf.Model(
   `Image`, `Audio`, and `Video` add triangular noise of up to `jitter` to their
   one continuous representation through `leaves/shared/jitter.py`. Consumers
   own training activation and eligible coordinates; targets stay pristine.
-- Tensorfield extensions declare canonical Arrow atom compatibility families with
-  `Extension(types=...)`; custom Python atoms add extension-owned physical matchers
-  with `Extension(..., arrow={Type: matcher})`. Extensions receive one scalar
+- Leaf types declare canonical Arrow atom compatibility families with
+  `LeafType(types=...)`; custom Python atoms add leaf-type-owned physical matchers
+  with `LeafType(..., arrow={Type: matcher})`. Leaf types receive one scalar
   per record unless they declare `lists=True`, as `Set` and `Vector` do; the
   shared boundary rejects list columns for the rest with the field address.
   Keep datatype contracts out of `Request` and the shared ragged engine.
 - Register components by role, such as
-  `@extension.register(rf.Component.Request)` or
-  `extension.register(rf.Component.write, custom_writer)`. Python names are
+  `@leaf_type.register(rf.Component.Request)` or
+  `leaf_type.register(rf.Component.write, custom_writer)`. Python names are
   independent of component roles; implementations follow the declared base-class
   and callable protocols.
 - Preprocessors accept and return eager `polars.DataFrame` objects before
@@ -370,7 +370,7 @@ Prefer Polars specifically for user-facing in-memory examples: `pl.DataFrame` wi
 `model.predict(...)`, `model.encode(...)`, or `model.write(source=...)`, and
 `rf.PolarsDataModule(...)` for training and evaluation. Use `ArrowDataModule`
 with file paths for streaming; ordinary examples should not require PyArrow
-imports. Keep Arrow explicit in extension contracts, transport, and internal
+imports. Keep Arrow explicit in leaf type contracts, transport, and internal
 data-plane documentation. Documentation uses static illustrations; use tiny
 data only in executable tests and proofs:
 
@@ -410,7 +410,7 @@ and retains a nonempty sequence of mappings as a small interactive convenience;
 pass a Polars DataFrame or Arrow object with an explicit schema when there are
 no rows. Collect a Polars LazyFrame before prediction. Canonical decoded
 results use actual schema child names under `predictions`, with branches stored
-as `list<struct<...>>`. Rich leaf results retain `state`, extension-owned output,
+as `list<struct<...>>`. Rich leaf results retain `state`, leaf-type-owned output,
 and `inferred`. Requested embeddings are separate `representations` records:
 `path` segments (root `[]`), repeated ancestor `parents` ordinals, intrinsic
 `output_index`, and a fixed-width `embedding`. Omit unconfigured output columns;
@@ -419,7 +419,7 @@ reject prediction. Polars output uses `Struct`, variable `List`, and fixed-width
 `Array` types; it does not carry Arrow schema or field metadata. Read the model's
 recorded relflow version from `model.version`. Batch `predict_step` and `rf.Writer`
 retain Arrow tables and metadata, and HTTP serving retains Arrow IPC/JSON and
-version headers. Extension output list children must be named `element`.
+version headers. Leaf type output list children must be named `element`.
 
 PyArrow Parquet cannot round-trip fixed-size lists below null containers.
 `rf.Writer` in its default Parquet mode rejects those batches before writing;
@@ -492,23 +492,23 @@ thousands of values is a signal to use Arrow, NumPy, or Torch.
 
 - Keep one canonical representation through a subsystem. Arrow is the CPU data
   plane; Polars and Python values are ingress adapters, Torch owns model
-  computation, and Python objects reappear only at an extension-local library
+  computation, and Python objects reappear only at a leaf-type-local library
   boundary that requires them or an explicit application/JSON boundary.
 - Keep the batch dimension explicit through every row selection, expansion,
   grouping, shuffle, and postprocessing operation.
-- Shared data code may understand Arrow containers, validity, offsets, shape,
-  and shape. It must not know a built-in tensorfield name, configuration
+- Shared data code may understand Arrow containers, validity, offsets, and
+  shape. It must not know a built-in leaf type name, configuration
   attribute, or value interpretation.
-- A tensorfield extension owns its accepted Arrow families, semantic validation,
+- A leaf type owns its accepted Arrow families, semantic validation,
   tensorization, embedding, decoding, loss, output schema, writing, callbacks,
   and datatype-specific runtime resources.
 - Reach optional behavior through a registered component or an explicit
   protocol. Do not infer a capability from a class name, string name, concrete
-  extension import, or magic callable parameter.
+  leaf type import, or magic callable parameter.
 - Registration must remain late-extensible. Avoid import-time snapshots of the
   registry in validation or serialization contracts.
 - If adding a datatype requires a branch in shared architecture or data code,
-  the extension boundary is incomplete.
+  the leaf type boundary is incomplete.
 
 ## Review Heuristics
 
@@ -547,7 +547,7 @@ Mark tests with `pytest.mark.integration` when they run real Trainer/Tuner loops
 compiler graph capture, worker or distributed processes, socket servers, optional
 encoder models, or accelerator execution. Mark individual parameters when CPU
 or mocked cases belong in the core. Keep cheap in-process data, serving, and
-extension checks in the core. New integration tests must remain in the full
+leaf type checks in the core. New integration tests must remain in the full
 suite rather than being deleted to meet the local runtime target. Thread-pool
 and offline encoder defaults are set before collection; explicit environment
 values take precedence.

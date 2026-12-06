@@ -153,7 +153,7 @@ next forward pass.
 The built-in batch path carries resource bindings to the model process.
 `Model.on_before_batch_transfer` commits them before distributed forward
 execution. Keep that hook when customizing model or data transfer behavior.
-The model also installs the registered extension callbacks; replacing
+The model also installs the registered leaf type callbacks; replacing
 `configure_callbacks` must preserve them.
 
 For automatic resource growth, the current implementation requires:

@@ -1,4 +1,4 @@
-"""Extension-owned state compatibility when reconstructing runtime resources."""
+"""Leaf-type-owned state compatibility when reconstructing runtime resources."""
 
 from collections.abc import Mapping
 from typing import Any, Protocol, runtime_checkable

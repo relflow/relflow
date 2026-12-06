@@ -89,7 +89,7 @@ def test_encoded_pins_every_tensor_payload(monkeypatch: pytest.MonkeyPatch):
     assert pinned.bindings["/value"] is binding
 
 
-def test_encoded_copies_and_validates_extension_bindings():
+def test_encoded_copies_and_validates_leaf_type_bindings():
     source = pa.table({"value": [10]})
     tensors = TensorDict({}, batch_size=[])
     binding = object()

@@ -101,11 +101,11 @@ def test_reused_nested_definitions_remain_unresolved_and_independent():
     assert leaf.topk == [2]
 
 
-def test_late_extension_uses_common_profile_without_losing_extension_fields():
-    extension = rf.Extension(name="preset_extension", types=(float,))
+def test_late_leaf_type_uses_common_profile_without_losing_leaf_type_fields():
+    leaf_type = rf.LeafType(name="preset_extension", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["preset_extension"] = "preset_extension"
             scale: float = pydantic.Field(default=1.0, gt=0)
@@ -118,7 +118,7 @@ def test_late_extension_uses_common_profile_without_losing_extension_fields():
         assert schema.requests[rf.Address("items", "custom")].n_heads == 4
         assert rf.Schema.model_validate_json(schema.model_dump_json()).model_dump() == schema.model_dump()
     finally:
-        rf.TENSORFIELDS.pop("preset_extension", None)
+        rf.LEAF_TYPES.pop("preset_extension", None)
 
 
 def test_profile_words_remain_available_as_ordinary_child_names():

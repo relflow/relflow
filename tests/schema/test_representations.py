@@ -4,11 +4,11 @@ from typing import Literal
 import relflow as rf
 
 
-def test_schema_representations_include_extension_options_without_parent_cycles() -> None:
-    extension = rf.Extension(name="representation", types=(float,))
+def test_schema_representations_include_leaf_type_options_without_parent_cycles() -> None:
+    leaf_type = rf.LeafType(name="representation", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["representation"] = "representation"
             units: str = "USD"
@@ -33,7 +33,7 @@ def test_schema_representations_include_extension_options_without_parent_cycles(
         assert field.parent is schema.branches["/transactions"]
         assert rf.Schema.model_validate_json(schema.model_dump_json()).model_dump() == before
     finally:
-        rf.TENSORFIELDS.pop("representation", None)
+        rf.LEAF_TYPES.pop("representation", None)
 
 
 def test_schema_selection_returns_independent_plain_lists() -> None:

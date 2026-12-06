@@ -4,7 +4,7 @@ import pyarrow.parquet as pq
 import pytest
 import torch
 
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.leaves.output import (
     STATE,
     array,
@@ -179,7 +179,7 @@ def test_list_builders_reject_violations_of_declared_element_fields(kind):
 
 @pytest.mark.parametrize("name", ["category", "enum", "set"])
 def test_builtin_candidate_lists_declare_canonical_element_names(name):
-    datatype = TENSORFIELDS[name].output(module=object(), address=object())
+    datatype = LEAF_TYPES[name].output(module=object(), address=object())
     content = datatype.field("content").type
     candidates = content if name == "set" else content.field("topk").type
 
@@ -203,13 +203,13 @@ def test_vocabulary_labels_are_large_strings_cached_by_revision():
 
 
 @pytest.mark.parametrize("name", ["period", "hash", "text"])
-def test_embedding_only_extensions_declare_no_decoded_output(name: str):
-    extension = TENSORFIELDS[name]
+def test_embedding_only_leaf_types_declare_no_decoded_output(name: str):
+    leaf_type = LEAF_TYPES[name]
 
-    assert Component.output not in extension.components
-    assert Component.write not in extension.components
-    assert extension.output(module=object(), address=object()) is None
-    assert extension.write(module=object(), prediction=object(), datatype=None) is None
+    assert Component.output not in leaf_type.components
+    assert Component.write not in leaf_type.components
+    assert leaf_type.output(module=object(), address=object()) is None
+    assert leaf_type.write(module=object(), prediction=object(), datatype=None) is None
 
 
 DEVICES = [

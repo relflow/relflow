@@ -30,10 +30,10 @@ def prediction(values):
 
 
 def test_ordinal_reuses_numeric_learning_without_a_class_vocabulary():
-    assert rf.TENSORFIELDS["ordinal"].Request is rf.Ordinal
+    assert rf.LEAF_TYPES["ordinal"].Request is rf.Ordinal
     assert issubclass(ordinal.Embedder, number.Embedder)
     assert issubclass(ordinal.Decoder, number.Decoder)
-    assert issubclass(ordinal.TensorField, number.TensorField)
+    assert issubclass(ordinal.Encoding, number.Encoding)
     for role in (rf.Component.observe, rf.Component.learn, rf.Component.loss):
         assert ordinal.ordinal.component(role) is number.number.component(role)
     configured = model(VALUES, predict=True)
@@ -214,7 +214,7 @@ def test_updating_a_declaration_resets_rank_model_weights_and_statistics():
     assert rf.Ordinal.normalization(configured, ADDRESS)["count"] == 0
 
 
-def test_unrelated_extension_preserves_pending_counter_state_and_rank_statistics():
+def test_unrelated_leaf_type_preserves_pending_counter_state_and_rank_statistics():
     configured = model(VALUES, predict=True)
     configured.encode(pa.table({"level": ["high", "low"]}), strata="train")
     counter = configured.nodes[ADDRESS].embedder.counter

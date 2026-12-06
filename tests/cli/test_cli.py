@@ -391,7 +391,7 @@ def test_executable_streamed_prediction_matches_python(inputs, tmp_path):
 
 
 @pytest.mark.integration
-def test_module_entry_point_and_installed_extension_imports(inputs, tmp_path):
+def test_module_entry_point_and_installed_leaf_type_imports(inputs, tmp_path):
     model, data, _ = inputs
     app = tmp_path / "application.py"
     app.write_text(
@@ -400,12 +400,12 @@ def test_module_entry_point_and_installed_extension_imports(inputs, tmp_path):
         import relflow as rf
         from typing import Literal
 
-        extension = rf.Extension(name="application_number", types=(int, float))
-        for role, component in rf.TENSORFIELDS["number"].components.items():
+        leaf_type = rf.LeafType(name="application_number", types=(int, float))
+        for role, component in rf.LEAF_TYPES["number"].components.items():
             if role != rf.Component.Request:
-                extension.register(role, component)
+                leaf_type.register(role, component)
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Amount(rf.Number):
             type: Literal["application_number"] = "application_number"
 

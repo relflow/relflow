@@ -88,12 +88,12 @@ def test_forward_contract_rejects_branch_address_field() -> None:
         model(inputs, strata=Strata.train)
 
 
-def test_forward_contract_rejects_wrong_tensorfield_class() -> None:
+def test_forward_contract_rejects_wrong_encoding_class() -> None:
     model = rf.Model(preset="small", d_model=8, attention=False, mixer=None, color=rf.Category, amount=rf.Number)
     inputs = prepared(model)
     inputs[Address("/color")] = inputs[Address("/amount")].clone()
 
-    with pytest.raises(TypeError, match="must use tensorfield class"):
+    with pytest.raises(TypeError, match="must use encoding class"):
         model(inputs, strata=Strata.train)
 
 

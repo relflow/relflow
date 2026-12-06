@@ -95,7 +95,7 @@ class EMA(lit.Callback):
 
     @torch.no_grad()
     def synchronize(self, module: lit.LightningModule) -> dict[str, nn.Parameter]:
-        """Reset replaced tensors without guessing how an extension remapped its rows."""
+        """Reset replaced tensors without guessing how a leaf type remapped its rows."""
         current = parameters(module)
         if self.average:
             self.average = {

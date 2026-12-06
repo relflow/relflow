@@ -107,11 +107,11 @@ def test_named_checkpoint_restoration_preserves_masks_aliases_and_weights(tmp_pa
     assert request.predict is True
 
 
-def test_late_extension_fields_keep_the_same_binding_and_validation_contract():
-    extension = rf.Extension(name="parent_named", types=(float,))
+def test_late_leaf_type_fields_keep_the_same_binding_and_validation_contract():
+    leaf_type = rf.LeafType(name="parent_named", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["parent_named"] = "parent_named"
             scale: float = pydantic.Field(default=1, gt=0)
@@ -130,7 +130,7 @@ def test_late_extension_fields_keep_the_same_binding_and_validation_contract():
             Request.model_validate({"name": "custom", "scale": 0})
         assert "name" not in inspect.signature(Request).parameters
     finally:
-        rf.TENSORFIELDS.pop("parent_named", None)
+        rf.LEAF_TYPES.pop("parent_named", None)
 
 
 @pytest.mark.parametrize("constructor", [rf.Number, rf.Category, rf.Branch])

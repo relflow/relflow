@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, TypedDict, cast
 import torch
 
 from relflow.data.modules.base import EncodedInput
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.leaves.shared.rebuild import Rebuild, compatible
 from relflow.nn.node import NodeModule
 from relflow.schema.enums import Strata
@@ -47,7 +47,7 @@ class ModelGraph:
         for address, request in schema.requests.items():
             if request.type in checked:
                 continue
-            TENSORFIELDS[request.type].require(address=address)
+            LEAF_TYPES[request.type].require(address=address)
             checked.add(request.type)
 
         nodes = torch.nn.ModuleDict()

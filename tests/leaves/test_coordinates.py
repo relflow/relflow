@@ -24,10 +24,10 @@ def encoded(field, data):
 
 
 def test_coordinates_is_an_inherited_public_type():
-    assert rf.Coordinates is rf.TENSORFIELDS["coordinates"].Request
+    assert rf.Coordinates is rf.LEAF_TYPES["coordinates"].Request
     assert issubclass(rf.Coordinates, rf.Vector)
     assert coordinates.coordinates.callback_factories == vector.vector.callback_factories
-    assert issubclass(coordinates.TensorField, vector.TensorField)
+    assert issubclass(coordinates.Encoding, vector.Encoding)
     assert issubclass(coordinates.Decoder, vector.Decoder)
     assert not hasattr(rf.Component, "derive")
 

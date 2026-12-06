@@ -22,9 +22,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -134,7 +134,7 @@ class Synchronize(Callback):
         self.teardown(trainer, pl_module, stage="exception")
 
 
-quantile: Extension = Extension(
+quantile: LeafType = LeafType(
     name="quantile",
     types=(int | float,),
     callbacks=(CounterUpdateCallback, Metrics, Synchronize),
@@ -240,9 +240,9 @@ def observe(
     return TensorDict({TensorKey.state: tally(states, len(State))}, batch_size=[])
 
 
-@quantile.register(Component.TensorField)
+@quantile.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     content: torch.Tensor
     raw: torch.Tensor
     state: torch.Tensor
@@ -299,7 +299,7 @@ class TensorField(TensorFieldBase[torch.Tensor]):
 @quantile.register(Component.bind)
 def bind(
     module: Model,
-    field: TensorFieldBase,
+    field: EncodingBase,
     observation: TensorDict | None,
     binding: object,
     *,
@@ -308,7 +308,7 @@ def bind(
     resize: Resize,
 ) -> None:
     """Resolve prefetched raw values against one synchronized batch snapshot."""
-    if not isinstance(binding, Batch) or not isinstance(field, TensorField):
+    if not isinstance(binding, Batch) or not isinstance(field, Encoding):
         raise TypeError(f"Quantile field at '{address}' requires its raw Arrow batch binding")
     embedder = cast(Embedder, module.nodes[address].embedder)
     resource = embedder.distribution
@@ -397,7 +397,7 @@ class Decoder(DecoderBase):
 
 
 @quantile.register(Component.loss)
-def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: Strata) -> torch.Tensor:
+def loss(module: Model, prediction: Prediction, batch: EncodingBase, strata: Strata) -> torch.Tensor:
     address = prediction.address
     request = cast(Request, module.schema.requests[address])
     embedder = cast(Embedder, module.nodes[address].embedder)
@@ -454,7 +454,7 @@ __all__ = [
     "Distribution",
     "Synchronize",
     "Request",
-    "TensorField",
+    "Encoding",
     "Embedder",
     "Decoder",
     "quantile",

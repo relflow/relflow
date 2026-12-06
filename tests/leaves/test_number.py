@@ -16,8 +16,8 @@ from relflow.leaves.base import TensorInput
 from relflow.leaves.number import (
     Decoder,
     Embedder,
+    Encoding,
     GlobalOnlineNormalizer,
-    TensorField,
     loss,
     moments,
     write,
@@ -47,11 +47,11 @@ def build_schema(*, predict: bool = False, task=None, jitter: float | None = Non
     )
 
 
-def tensorfield(rows: list[list[Any]], *, schema: Schema, strata: Strata) -> TensorField:
+def encoding(rows: list[list[Any]], *, schema: Schema, strata: Strata) -> Encoding:
     batch = arrow_table([{"items": [{"amount": value} for value in row]} for row in rows])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
     )
@@ -86,7 +86,7 @@ def test_number_requires_a_nonnegative_jitter_amount(value: object):
 
 def test_default_jitter_does_not_advance_rng_during_training():
     schema = build_schema()
-    field = tensorfield(rows=[[2.0, 4.0]], schema=schema, strata=Strata.train)
+    field = encoding(rows=[[2.0, 4.0]], schema=schema, strata=Strata.train)
     embedder = Embedder(schema=schema, address=ADDRESS)
     embedder.train()
     before = torch.random.get_rng_state().clone()
@@ -98,7 +98,7 @@ def test_default_jitter_does_not_advance_rng_during_training():
 
 def test_number_embedding_retains_standardized_value_in_monotone_lane():
     schema = build_schema()
-    field = tensorfield(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
+    field = encoding(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
     embedder = Embedder(schema=schema, address=ADDRESS).eval()
     embedder.normalizers["raw"].mean.fill_(10.0)
     embedder.normalizers["raw"].var.fill_(4.0)
@@ -163,7 +163,7 @@ def test_number_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
 def test_number_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatch):
     schema = build_schema(jitter=0.5)
     embedder = ranked(Embedder(schema=schema, address=ADDRESS))
-    field = tensorfield(rows=[[2.0]], schema=schema, strata=Strata.train)
+    field = encoding(rows=[[2.0]], schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
     def capture(content: torch.Tensor, eligible: torch.Tensor, knots: torch.Tensor, amount: float) -> torch.Tensor:
@@ -183,7 +183,7 @@ def test_number_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatc
 def test_number_jitter_waits_for_the_quantile_table():
     schema = build_schema(jitter=3.0)
     embedder = Embedder(schema=schema, address=ADDRESS)
-    field = tensorfield(rows=[[14.0]], schema=schema, strata=Strata.train)
+    field = encoding(rows=[[14.0]], schema=schema, strata=Strata.train)
     before = torch.random.get_rng_state().clone()
 
     embedder.train()
@@ -232,7 +232,7 @@ class TrackingModule:
 def test_number_loss_does_not_mutate_counter():
     schema = build_schema(task=rf.reconstruct())
 
-    field = tensorfield(
+    field = encoding(
         rows=[[1.0, None], [2.0]],
         schema=schema,
         strata=Strata.train,
@@ -284,7 +284,7 @@ def test_number_evaluation_metrics_count_valued_targets_across_unequal_batches(b
 
 def test_number_null_targets_train_state_without_fabricating_numeric_errors():
     schema = build_schema(task=rf.reconstruct())
-    field = tensorfield(rows=[[None]], schema=schema, strata=Strata.train)
+    field = encoding(rows=[[None]], schema=schema, strata=Strata.train)
     embedder = Embedder(schema=schema, address=ADDRESS)
     decoder = Decoder(schema=schema, address=ADDRESS)
     module = TrackingModule(schema=schema, embedder=embedder, decoder=decoder)
@@ -455,7 +455,7 @@ def test_number_embedder_clamps_unsafe_fourier_inputs_and_warns():
     assert clamped[4].item() == bound.item()
     assert any("number Fourier inputs exceed safe range" in message for message in messages)
     assert any(
-        event.get("component") == "tensorfield"
+        event.get("component") == "encoding"
         and event.get("field_type") == "number"
         and event.get("address") == ADDRESS
         and event.get("count") == 5
@@ -467,7 +467,7 @@ def test_number_embedder_clamps_unsafe_fourier_inputs_and_warns():
 
 def test_number_embedder_outputs_finite_payload_for_extreme_outliers():
     schema = build_schema()
-    field = tensorfield(
+    field = encoding(
         rows=[[1.0, 2.0]],
         schema=schema,
         strata=Strata.train,
@@ -584,7 +584,7 @@ def test_number_mae_loss_adds_the_source_unit_error(monkeypatch):
     # The first row is exact; the second overshoots by one log unit, inside the bounded source-unit term.
     predicted = log_prediction(field, torch.tensor([[math.log1p(9.0)], [math.log1p(99.0) + 1.0]]))
 
-    rf.TENSORFIELDS["number"].loss(model, predicted, field, rf.Strata.train)
+    rf.LEAF_TYPES["number"].loss(model, predicted, field, rf.Strata.train)
 
     decoder = model.nodes[rf.Address("amount")].decoder
     std = decoder.normalizer.scale.item()
@@ -600,7 +600,7 @@ def test_number_mae_loss_adds_the_source_unit_error(monkeypatch):
 def test_number_embedder_and_readout_stay_wide_under_autocast():
     schema = build_schema()
     embedder = Embedder(schema=schema, address=ADDRESS).eval()
-    field = tensorfield(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
+    field = encoding(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
     model = log_model(predict=True)
     decoder = model.nodes[rf.Address("amount")].decoder
 
@@ -629,7 +629,7 @@ def test_number_observes_moments_for_both_scales_and_the_readout_scale():
 
 def test_number_log_lane_embeds_standardized_compressed_values():
     schema = build_schema()
-    field = tensorfield(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
+    field = encoding(rows=[[8.0, 12.0]], schema=schema, strata=Strata.predict)
     embedder = Embedder(schema=schema, address=ADDRESS).eval()
     embedder.normalizers["log"].mean.fill_(2.0)
     embedder.normalizers["log"].var.fill_(0.25)
@@ -654,7 +654,7 @@ def test_number_jitter_perturbs_the_source_value_once_for_every_lane(monkeypatch
     embedder = ranked(Embedder(schema=schema, address=ADDRESS))
     embedder.normalizers["raw"].mean.fill_(10.0)
     embedder.normalizers["raw"].var.fill_(4.0)
-    field = tensorfield(rows=[[14.0]], schema=schema, strata=Strata.train)
+    field = encoding(rows=[[14.0]], schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
     def add_three(content: torch.Tensor, eligible: torch.Tensor, knots: torch.Tensor, amount: float) -> torch.Tensor:
@@ -678,11 +678,11 @@ def test_number_log_scale_metrics_and_output_return_to_source_units(monkeypatch)
     monkeypatch.setattr(model, "track", lambda names, value: tracked.__setitem__(names[-2:], value) or value)
     predicted = log_prediction(field, torch.tensor([[math.log1p(199.0)], [math.log1p(9.0)]]))
 
-    rf.TENSORFIELDS["number"].loss(model, predicted, field, rf.Strata.train)
+    rf.LEAF_TYPES["number"].loss(model, predicted, field, rf.Strata.train)
 
     assert float(tracked[Metric.mae, TensorKey.content]) == pytest.approx(50.0, rel=1e-4)
-    output = rf.TENSORFIELDS["number"].write(
-        model, predicted, rf.TENSORFIELDS["number"].output(model, rf.Address("amount"))
+    output = rf.LEAF_TYPES["number"].write(
+        model, predicted, rf.LEAF_TYPES["number"].output(model, rf.Address("amount"))
     )
     assert output.field("content").to_pylist() == pytest.approx([199.0, 9.0], rel=1e-5)
 
@@ -726,7 +726,7 @@ def test_number_nan_and_infinite_targets_are_not_regressed(monkeypatch):
     scaled = torch.tensor([[math.log1p(9.0)], [math.log1p(99.0)], [50.0], [-50.0]], dtype=torch.float64)
     predicted = log_prediction(field, scaled)
 
-    rf.TENSORFIELDS["number"].loss(model, predicted, field, rf.Strata.train)
+    rf.LEAF_TYPES["number"].loss(model, predicted, field, rf.Strata.train)
 
     assert float(tracked[Metric.loss, TensorKey.content]) == pytest.approx(0.0, abs=1e-9)
     assert float(tracked[Metric.mae, TensorKey.content]) == pytest.approx(0.0, abs=1e-9)

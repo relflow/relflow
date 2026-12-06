@@ -10,7 +10,7 @@ import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.leaves.base import TensorInput
 from relflow.leaves.shared import jitter
-from relflow.leaves.vector import Decoder, Embedder, TensorField, loss, write
+from relflow.leaves.vector import Decoder, Embedder, Encoding, loss, write
 from relflow.leaves.vector import output as output_type
 from relflow.model import runtime
 from relflow.schema.enums import State, Strata, TensorKey
@@ -50,11 +50,11 @@ def values() -> list:
     ]
 
 
-def tensorfield(*, values: list, schema: Schema, strata: Strata) -> TensorField:
+def encoding(*, values: list, schema: Schema, strata: Strata) -> Encoding:
     batch = arrow_table([{"items": [{"embedding": value} for value in root]} for (root,) in values])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
     )
@@ -84,7 +84,7 @@ def test_vector_rejects_invalid_jitter(value: object):
         rf.Vector(n_dim=3, jitter=value)
 
 
-def test_vector_tensorfield_new_rejects_wrong_embedding_length():
+def test_vector_encoding_new_rejects_wrong_embedding_length():
     schema = build_schema(n_dim=3)
     bad_values = [
         [[[0.1, 0.2], [0.3, 0.4, 0.5]]],
@@ -92,7 +92,7 @@ def test_vector_tensorfield_new_rejects_wrong_embedding_length():
     ]
 
     with pytest.raises(ValueError, match="expects every value to have length 3"):
-        tensorfield(
+        encoding(
             values=bad_values,
             schema=schema,
             strata=Strata.train,
@@ -102,7 +102,7 @@ def test_vector_tensorfield_new_rejects_wrong_embedding_length():
 def test_vector_embedder_and_decoder_shapes():
     schema = build_schema(n_dim=3)
 
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -161,7 +161,7 @@ def test_vector_jitters_only_finite_valued_coordinates(monkeypatch: pytest.Monke
 def test_vector_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatch):
     schema = build_schema(jitter=0.5)
     embedder = Embedder(schema=schema, address=ADDRESS)
-    field = tensorfield(values=values(), schema=schema, strata=Strata.train)
+    field = encoding(values=values(), schema=schema, strata=Strata.train)
     calls: list[torch.Tensor] = []
 
     def capture(inputs: torch.Tensor, mask: torch.Tensor, amount: float) -> torch.Tensor:
@@ -180,7 +180,7 @@ def test_vector_jitter_runs_only_in_training_mode(monkeypatch: pytest.MonkeyPatc
 
 def test_vector_jitter_preserves_content_and_reconstruction_targets(monkeypatch: pytest.MonkeyPatch):
     schema = build_schema(jitter=0.5, task=rf.reconstruct())
-    field = tensorfield(values=values(), schema=schema, strata=Strata.train)
+    field = encoding(values=values(), schema=schema, strata=Strata.train)
     embedder = Embedder(schema=schema, address=ADDRESS)
     content = field.content.clone()
     targets = field.targets[TensorKey.content].clone()
@@ -222,7 +222,7 @@ class DummyModule:
 def test_vector_loss_uses_selected_objective(objective: str, expected: float):
     schema = build_schema(objective=objective, task=rf.reconstruct())
 
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -308,7 +308,7 @@ def test_vector_write_returns_content_payload(nullable):
 def test_vector_omits_targets_without_reconstruction(strata: Strata):
     schema = build_schema()
 
-    field = tensorfield(values=values(), schema=schema, strata=strata)
+    field = encoding(values=values(), schema=schema, strata=strata)
 
     assert field.targets.is_empty()
     assert field.targets.batch_size == field.state.shape
@@ -331,7 +331,7 @@ def test_vector_retains_targets_for_reconstruction(owner: str, strata: Strata):
         ),
     )
 
-    field = tensorfield(values=values(), schema=schema, strata=strata)
+    field = encoding(values=values(), schema=schema, strata=strata)
 
     assert ADDRESS in schema.objectives
     assert set(field.targets.keys()) == {TensorKey.state, TensorKey.content}
@@ -351,7 +351,7 @@ def test_vector_target_policy_preserves_empty_nested_rows(reconstruct: bool, str
     schema = build_schema(task=rf.reconstruct() if reconstruct else None)
     rows = [[[]], values()[1]]
 
-    field = tensorfield(values=rows, schema=schema, strata=strata)
+    field = encoding(values=rows, schema=schema, strata=strata)
 
     assert field.state.shape == (2, 1, 2)
     assert field.targets.batch_size == field.state.shape

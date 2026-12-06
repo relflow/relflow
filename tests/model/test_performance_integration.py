@@ -8,10 +8,10 @@ import torch
 
 import relflow as rf
 import relflow.nn.encoder as encoder
-from relflow.leaves.base import TENSORFIELDS, DecoderBase
+from relflow.leaves.base import LEAF_TYPES, DecoderBase
 from relflow.model import runtime
 from tests.leaves.test_text import patch_hf
-from tests.model.test_extension_contract import build_extension
+from tests.model.test_leaf_type_contract import build_leaf_type
 
 
 @pytest.mark.parametrize("embed", [False, True])
@@ -88,12 +88,12 @@ def test_ragged_text_and_input_only_fields_preserve_dense_objective_and_gradient
             torch.testing.assert_close(actual, expected, rtol=2e-4, atol=2e-6, msg=lambda error: f"{name}: {error}")
 
 
-def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch):
+def test_coordinatewise_leaf_type_with_only_nested_output_can_train(monkeypatch):
     from tensordict import TensorDict
 
-    extension, Request = build_extension(decoder=False, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
 
-    @extension.register(rf.Component.Decoder)
+    @leaf_type.register(rf.Component.Decoder)
     class Decoder(DecoderBase):
         coordinatewise = True
 
@@ -104,7 +104,7 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
         def decode(self, pooled):
             return TensorDict({"nested": TensorDict({"state": self.state(pooled)}, batch_size=pooled.shape[:2])})
 
-    @extension.register(rf.Component.loss)
+    @leaf_type.register(rf.Component.loss)
     def objective(module, prediction, batch, strata):
         selected = batch.trainable.reshape(-1)
         logits = prediction.payload["nested", "state"].reshape(-1, len(rf.State))[selected]
@@ -138,4 +138,4 @@ def test_coordinatewise_extension_with_only_nested_output_can_train(monkeypatch)
         gradient = model.nodes["/events/target"].decoder.state.weight.grad
         assert gradient is not None and torch.isfinite(gradient).all() and gradient.abs().sum() > 0
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)

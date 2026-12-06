@@ -240,8 +240,8 @@ def test_enum_output_includes_declared_unobserved_classes_and_caps_topk():
     field = configured.encode(records("pending", "pending"), strata=rf.Strata.train)[ADDRESS]
     logits = torch.tensor([[[0.0, 1.0, 3.0]], [[0.0, 1.0, 3.0]]])
     predicted = prediction(field, logits)
-    extension = rf.TENSORFIELDS["enum"]
-    result = extension.write(configured, predicted, extension.output(configured, ADDRESS)).field("content")
+    leaf_type = rf.LEAF_TYPES["enum"]
+    result = leaf_type.write(configured, predicted, leaf_type.output(configured, ADDRESS)).field("content")
     assert configured.schema.requests[ADDRESS].topk == [2, 8]
     for row in result.to_pylist():
         assert row["value"] == "rejected"
@@ -257,7 +257,7 @@ def test_enum_loss_supervises_declared_labels_and_excludes_null_content(monkeypa
     logits = torch.tensor([[[1.0, 2.0, 0.0]], [[20.0, -40.0, 10.0]]], requires_grad=True)
     predicted = prediction(field, logits)
     monkeypatch.setattr(configured, "track", lambda names, value: value)
-    objective = rf.TENSORFIELDS["enum"].loss(configured, predicted, field, rf.Strata.train)
+    objective = rf.LEAF_TYPES["enum"].loss(configured, predicted, field, rf.Strata.train)
     expected = torch.log(torch.tensor(float(len(State)))) + torch.nn.functional.cross_entropy(
         logits[0], torch.tensor([1])
     )
@@ -278,7 +278,7 @@ def test_enum_all_null_targets_have_finite_state_loss_and_zero_content_gradient(
     logits = torch.zeros((*field.state.shape, len(VALUES)), requires_grad=True)
     predicted = prediction(field, logits)
     monkeypatch.setattr(configured, "track", lambda names, value: value)
-    objective = rf.TENSORFIELDS["enum"].loss(configured, predicted, field, rf.Strata.train)
+    objective = rf.LEAF_TYPES["enum"].loss(configured, predicted, field, rf.Strata.train)
     assert torch.isfinite(objective)
     objective.backward()
     assert logits.grad is not None
@@ -292,12 +292,12 @@ def test_enum_empty_prediction_and_single_class_are_well_defined():
     assert empty.height == 0
     assert empty["predictions"].struct.field("status").struct.field("content").struct.field("value").dtype == pl.String
     field = configured.encode(records("only"), strata=rf.Strata.train)[ADDRESS]
-    extension = rf.TENSORFIELDS["enum"]
+    leaf_type = rf.LEAF_TYPES["enum"]
     result = (
-        extension.write(
+        leaf_type.write(
             configured,
             prediction(field, torch.zeros((*field.state.shape, 1))),
-            extension.output(configured, ADDRESS),
+            leaf_type.output(configured, ADDRESS),
         )
         .field("content")[0]
         .as_py()

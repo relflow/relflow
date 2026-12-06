@@ -11,12 +11,12 @@ from tensordict import TensorDict, tensorclass
 import relflow as rf
 from relflow.data.ragged import RaggedField
 from relflow.leaves.base import (
-    TENSORFIELDS,
+    LEAF_TYPES,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -26,7 +26,7 @@ from relflow.schema.packages import Parcel, Prediction
 from relflow.schema.tree import Address
 
 
-def build_extension(
+def build_leaf_type(
     *,
     decoder: bool = True,
     loss: bool = True,
@@ -37,20 +37,20 @@ def build_extension(
     requires: Mapping[str, str] | None = None,
     embedders: list[Address] | None = None,
 ):
-    """Register one late-bound extension with nested, trailing-axis tensor content."""
+    """Register one late-bound leaf type with nested, trailing-axis tensor content."""
 
     name = f"extension_{uuid.uuid4().hex}"
-    extension = Extension(name=name, types=(str, bytes), requires=requires)
+    leaf_type = LeafType(name=name, types=(str, bytes), requires=requires)
 
-    @extension.register(rf.Component.Request)
+    @leaf_type.register(rf.Component.Request)
     class Options(RequestBase):
         type: Literal[name] = name
         family: Literal["text", "bytes"] = "text"
         ignore: list[str] | None = None
 
-    @extension.register(rf.Component.TensorField)
+    @leaf_type.register(rf.Component.Encoding)
     @tensorclass
-    class TensorField(TensorFieldBase):
+    class Encoding(EncodingBase):
         content: TensorDict
         state: torch.Tensor
         present: torch.Tensor
@@ -98,7 +98,7 @@ def build_extension(
             )
             return result, observation, binding
 
-    @extension.register(rf.Component.Embedder)
+    @leaf_type.register(rf.Component.Embedder)
     class Embedder(EmbedderBase):
         def __init__(self, schema: rf.Schema, address: Address):
             if embedders is not None:
@@ -131,7 +131,7 @@ def build_extension(
 
     if decoder:
 
-        @extension.register(rf.Component.Decoder)
+        @leaf_type.register(rf.Component.Decoder)
         class Decoder(DecoderBase):
             def __init__(self, schema: rf.Schema, address: Address):
                 if explode:
@@ -150,17 +150,17 @@ def build_extension(
 
     if loss:
 
-        @extension.register(rf.Component.loss)
+        @leaf_type.register(rf.Component.loss)
         def objective(module: object, prediction: Prediction, batch: object, strata: Strata) -> torch.Tensor:
             return prediction.payload[TensorKey.state].sum() * 0.0
 
-    return extension, Options
+    return leaf_type, Options
 
 
-def test_model_reports_missing_extension_packages_before_building_runtime_nodes():
+def test_model_reports_missing_leaf_type_packages_before_building_runtime_nodes():
     module = f"missing_{uuid.uuid4().hex}"
     embedders: list[Address] = []
-    extension, Request = build_extension(
+    leaf_type, Request = build_leaf_type(
         requires={module: "example-extension[fast]"},
         embedders=embedders,
     )
@@ -171,17 +171,17 @@ def test_model_reports_missing_extension_packages_before_building_runtime_nodes(
         message = str(raised.value)
         assert raised.value.name == module
         assert "/value" in message
-        assert extension.name in message
+        assert leaf_type.name in message
         assert "uv add 'example-extension[fast]'" in message
         assert embedders == []
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_third_party_extension_receives_one_explicit_context_contract():
+def test_third_party_leaf_type_receives_one_explicit_context_contract():
     marker = object()
     contexts: list[rf.Context] = []
-    extension, Request = build_extension(decoder=False, loss=False, state=marker, contexts=contexts)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False, state=marker, contexts=contexts)
     try:
         model = rf.Model(value=Request(), d_model=8, n_heads=2)
 
@@ -191,11 +191,11 @@ def test_third_party_extension_receives_one_explicit_context_contract():
         assert len(contexts) == 2  # mocked graph input, then the real batch
         assert contexts[-1] == rf.Context(state=marker, salt=0)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_extension_ignore_option_is_independent_of_branch_mask_exemptions():
-    extension, Request = build_extension()
+def test_leaf_type_ignore_option_is_independent_of_branch_mask_exemptions():
+    leaf_type, Request = build_leaf_type()
     try:
         model = rf.Model(preset="small", d_model=8, value=Request(hide="hide", ignore=["unused"]))
         model.update(rf.where("name") == "value", ignore=["another"])
@@ -203,30 +203,30 @@ def test_extension_ignore_option_is_independent_of_branch_mask_exemptions():
         assert field.state.flatten().tolist() == [rf.State.masked, rf.State.valued]
         assert model.schema.requests["/value"].ignore == ["another"]
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_tensorfield_rejects_an_invalid_binding(monkeypatch):
-    extension, Request = build_extension(decoder=False, loss=False)
+def test_encoding_rejects_an_invalid_binding(monkeypatch):
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         model = rf.Model(value=Request(), d_model=8, n_heads=2)
-        new = extension.TensorField.new
+        new = leaf_type.Encoding.new
 
         def invalid(cls, sources, *, schema, context):
             field, observation, _ = new(sources, schema=schema, context=context)
             return field, observation, None
 
-        monkeypatch.setattr(extension.TensorField, "new", classmethod(invalid))
-        with pytest.raises(TypeError, match=r"tensorfield at '/value' must return zero or one binding"):
+        monkeypatch.setattr(leaf_type.Encoding, "new", classmethod(invalid))
+        with pytest.raises(TypeError, match=r"encoding at '/value' must return zero or one binding"):
             model.encode(pa.table({"value": ["abc"]}))
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 @pytest.mark.parametrize("options", [{"predict": True}, {"embed": True}])
 def test_third_party_decoder_attaches_the_live_embedder_context(options):
     marker = object()
-    extension, Request = build_extension(state=marker)
+    leaf_type, Request = build_leaf_type(state=marker)
     try:
         model = rf.Model(value=Request(**options), d_model=8, n_heads=2)
         node = model.nodes[Address("value")]
@@ -241,12 +241,12 @@ def test_third_party_decoder_attaches_the_live_embedder_context(options):
         assert rebuilt.decoder is not node.decoder
         assert rebuilt.decoder.resource is rebuilt.embedder.context is marker
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 @pytest.mark.parametrize("branch", [False, True])
 def test_reconstruction_validates_custom_leaf_and_branch_capabilities(branch):
-    extension, Request = build_extension(decoder=False, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         field = Request()
         fields = (
@@ -255,51 +255,51 @@ def test_reconstruction_validates_custom_leaf_and_branch_capabilities(branch):
             else {"value": field.model_copy(update={"predict": True})}
         )
 
-        with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*Decoder, loss"):
+        with pytest.raises(ValueError, match=rf"leaf type '{leaf_type.name}'.*Decoder, loss"):
             rf.Model(d_model=8, n_heads=2, **fields)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_reconstruction_requires_decoder_and_loss_as_one_capability():
-    extension, Request = build_extension(decoder=True, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=True, loss=False)
     try:
-        with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*required component\(s\): loss"):
+        with pytest.raises(ValueError, match=rf"leaf type '{leaf_type.name}'.*required component\(s\): loss"):
             rf.Model(value=Request(predict=True), d_model=8, n_heads=2)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_leaf_embedding_requires_a_decoder_but_branch_embedding_does_not():
-    extension, Request = build_extension(decoder=False, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
-        with pytest.raises(ValueError, match=rf"embedded leaf '/value'.*extension '{extension.name}'.*Decoder"):
+        with pytest.raises(ValueError, match=rf"embedded leaf '/value'.*leaf type '{leaf_type.name}'.*Decoder"):
             rf.Model(value=Request(embed=True), d_model=8, n_heads=2)
 
         model = rf.Model(value=Request(), d_model=8, n_heads=2, embed=True)
         assert "/" in model.schema.embed
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_failed_capability_mutation_restores_schema_and_runtime_graph():
-    extension, Request = build_extension(decoder=False, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         model = rf.Model(value=Request(), d_model=8, n_heads=2)
         nodes = model.nodes
 
-        with pytest.raises(ValueError, match=rf"extension '{extension.name}'.*Decoder, loss"):
+        with pytest.raises(ValueError, match=rf"leaf type '{leaf_type.name}'.*Decoder, loss"):
             model.update(rf.where("name") == "value", predict=True)
 
         assert model.schema.requests["/value"].predict is False
         assert model.schema.objectives == []
         assert model.nodes is nodes
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_failed_runtime_rebuild_restores_schema_and_runtime_graph():
-    extension, Request = build_extension(explode=True)
+    leaf_type, Request = build_leaf_type(explode=True)
     try:
         model = rf.Model(value=Request(), d_model=8, n_heads=2)
         nodes = model.nodes
@@ -311,11 +311,11 @@ def test_failed_runtime_rebuild_restores_schema_and_runtime_graph():
         assert model.schema.objectives == []
         assert model.nodes is nodes
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_late_extension_schema_round_trip_uses_the_live_registry():
-    extension, Request = build_extension(decoder=False, loss=False)
+def test_late_leaf_type_schema_round_trip_uses_the_live_registry():
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         schema = rf.Schema.from_tree(items=rf.Branch(value=Request(family="bytes"), length=2), d_model=8, n_heads=2)
 
@@ -327,11 +327,11 @@ def test_late_extension_schema_round_trip_uses_the_live_registry():
         assert isinstance(restored_json.requests["/items/value"], Request)
         assert restored_json.requests["/items/value"].family == "bytes"
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_custom_tensordict_trailing_axes_gather_embed_and_scatter():
-    extension, Request = build_extension(decoder=False, loss=False)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         model = rf.Model(
             value=Request(query="record.value"),
@@ -357,11 +357,11 @@ def test_custom_tensordict_trailing_axes_gather_embed_and_scatter():
         assert root.payload[TensorKey.embedding].shape == (3, 8)
         assert torch.equal(root.payload[TensorKey.embedding][1], torch.zeros(8))
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_compact_extension_presence_is_scattered_without_routing_its_payload(monkeypatch):
-    extension, Request = build_extension(decoder=False, loss=False)
+def test_compact_leaf_type_presence_is_scattered_without_routing_its_payload(monkeypatch):
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         model = rf.Model(value=Request(), d_model=8, n_heads=2)
         field = model.encode(pa.table({"value": ["a", "bb"]}), strata=Strata.train)["/value"]
@@ -385,22 +385,22 @@ def test_compact_extension_presence_is_scattered_without_routing_its_payload(mon
         assert parcel.present.tolist() == [[True], [False]]
         assert torch.equal(parcel.payload[1], torch.zeros(1, 8))
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
-def test_source_less_multifamily_extension_without_public_outputs_rejects_prediction():
-    extension, Request = build_extension()
+def test_source_less_multifamily_leaf_type_without_public_outputs_rejects_prediction():
+    leaf_type, Request = build_leaf_type()
     try:
         model = rf.Model(label=Request(predict=True, family="bytes"), d_model=8, n_heads=2)
 
         with pytest.raises(ValueError, match="model has no public prediction outputs"):
             model.predict(pa.table({"unused": [None, None]}))
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_all_skipped_custom_embedder_accepts_zero_sized_parameters():
-    extension, Request = build_extension(decoder=False, loss=False, empty=True)
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False, empty=True)
     try:
         model = rf.Model(
             value=Request(query="record.value"),
@@ -418,4 +418,4 @@ def test_all_skipped_custom_embedder_accepts_zero_sized_parameters():
         assert embedder.empty.grad is not None
         assert embedder.empty.grad.numel() == 0
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)

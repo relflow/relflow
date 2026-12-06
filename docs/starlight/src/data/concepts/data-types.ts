@@ -75,6 +75,6 @@ export const dataTypes: Concept = {
   links: [
     { label: 'Register a custom leaf type', href: '/advanced/custom-data-types/' },
     { label: 'Browse built-in leaf types', href: '/api-map/?section=types' },
-    { label: 'Find field options and extension contracts', href: '/api-map/' },
+    { label: 'Find field options and leaf type contracts', href: '/api-map/' },
   ],
 };

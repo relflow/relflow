@@ -8,7 +8,7 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.data.ragged import coalesce
 from relflow.leaves.base import Context
-from relflow.leaves.set import Decoder, Embedder, TensorField, loss, write
+from relflow.leaves.set import Decoder, Embedder, Encoding, loss, write
 from relflow.leaves.set import output as output_type
 from relflow.leaves.shared.vocabulary import OnlineVocabularyModel
 from relflow.schema.enums import State, Strata, TensorKey
@@ -47,17 +47,17 @@ def vocabulary_state(size: int = CAPACITY):
     return OnlineVocabularyModel(size=size).state
 
 
-def tensorfield(
+def encoding(
     *,
     values: list,
     schema: Schema,
     strata: Strata,
     state,
-) -> TensorField:
+) -> Encoding:
     batch = arrow_table([{"items": [{"tags": value} for value in root]} for (root,) in values])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
         context=Context(state=state),
@@ -78,11 +78,11 @@ def test_set_request_accepts_threshold():
     assert schema.requests[ADDRESS].threshold == 0.8
 
 
-def test_set_tensorfield_encodes_compact_member_ids():
+def test_set_encoding_encodes_compact_member_ids():
     schema = build_schema(p_unavailable=0.0)
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         values=[[[["ALPHA", "BETA"], []]], [[["BETA"]]]],
         schema=schema,
         strata=Strata.train,
@@ -110,7 +110,7 @@ def test_set_nested_mask_string_is_an_ordinary_label():
     schema = build_schema(p_unavailable=0.0)
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         values=[[[["<MASK>", "ALPHA"]]]],
         schema=schema,
         strata=Strata.train,
@@ -122,11 +122,11 @@ def test_set_nested_mask_string_is_an_ordinary_label():
     assert field.content["indices"][0, 0, 0].tolist() == [0, 1]
 
 
-def test_set_tensorfield_reserves_real_vocabulary_in_batch():
+def test_set_encoding_reserves_real_vocabulary_in_batch():
     schema = build_schema(p_unavailable=0.0)
     vocabulary = OnlineVocabularyModel()
 
-    tensorfield(
+    encoding(
         values=[[[["ALPHA", "BETA"], ["ALPHA"]]], [[["BETA"]]]],
         schema=schema,
         strata=Strata.train,
@@ -136,18 +136,18 @@ def test_set_tensorfield_reserves_real_vocabulary_in_batch():
     assert vocabulary.snapshot() == ["ALPHA", "BETA"]
 
 
-def test_set_tensorfield_zeros_oov_content_without_changing_state():
+def test_set_encoding_zeros_oov_content_without_changing_state():
     schema = build_schema(p_unavailable=0.0)
     state = vocabulary_state()
 
-    tensorfield(
+    encoding(
         values=[[[["ALPHA"]]]],
         schema=schema,
         strata=Strata.train,
         state=state,
     )
 
-    field = tensorfield(
+    field = encoding(
         values=[[[["OMEGA"]]]],
         schema=schema,
         strata=Strata.validate,
@@ -159,11 +159,11 @@ def test_set_tensorfield_zeros_oov_content_without_changing_state():
     assert field.content["unavailable"][0, 0, 0] == 1
 
 
-def test_set_tensorfield_simulated_unavailable_zeros_content():
+def test_set_encoding_simulated_unavailable_zeros_content():
     schema = build_schema(p_unavailable=1.0)
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         values=[[[["ALPHA", "BETA"]]]],
         schema=schema,
         strata=Strata.train,
@@ -269,7 +269,7 @@ def test_set_empty_vocabulary_keeps_declared_schema():
 def test_set_loss_does_not_mutate_counter():
     schema = build_schema(p_unavailable=0.0, task=rf.reconstruct())
     state = vocabulary_state()
-    field = tensorfield(
+    field = encoding(
         values=[[[["ALPHA", "BETA"], []]], [[["BETA"]]]],
         schema=schema,
         strata=Strata.train,

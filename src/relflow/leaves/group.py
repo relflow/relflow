@@ -32,9 +32,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -99,7 +99,7 @@ class Metrics(Callback):
                 )
 
 
-group: Extension = Extension(
+group: LeafType = LeafType(
     name="group",
     types=(bool, int, float, str, bytes),
     callbacks=(VocabularySyncCallback, CounterUpdateCallback, Metrics),
@@ -269,9 +269,9 @@ def observe(
     )
 
 
-@group.register(Component.TensorField)
+@group.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     state: torch.Tensor
     content: torch.Tensor
     present: torch.Tensor
@@ -505,7 +505,7 @@ class Embedder(EmbedderBase):
 @group.register(Component.bind)
 def bind(
     module: Model,
-    field: TensorFieldBase,
+    field: EncodingBase,
     observation: TensorDict | None,
     binding: object,
     *,
@@ -519,7 +519,7 @@ def bind(
     embedder = cast(Embedder, module.nodes[address].embedder)
     mapping, size = binding.resolve(embedder.vocab, learn=strata == Strata.train, device=module.device, resize=resize)
     embedder.resize(size, resize)
-    field = cast(TensorField, field)
+    field = cast(Encoding, field)
     field.content = binding.translate(field.content, mapping, address=address)
     if TensorKey.content in field.targets:
         values = cast(torch.Tensor, field.targets[TensorKey.content])
@@ -670,7 +670,7 @@ class Decoder(DecoderBase):
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     embedder: Embedder = cast(Embedder, module.nodes[prediction.address].embedder)

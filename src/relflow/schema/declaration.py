@@ -30,7 +30,7 @@ class Declarations(type):
                 if key in inherited and inherited[key] is not value and key not in local:
                     raise TypeError(f"{name}.{key} has conflicting inherited children; redeclare the child explicitly")
                 if key in namespace:
-                    raise TypeError(f"{name}.{key} must replace an inherited child with a tensorfield or branch")
+                    raise TypeError(f"{name}.{key} must replace an inherited child with a leaf or branch")
                 inherited.setdefault(key, value)
 
         annotations = dict(namespace.get("__annotations__", {}))

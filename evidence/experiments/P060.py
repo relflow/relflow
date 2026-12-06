@@ -126,7 +126,7 @@
 #
 # A ten-seed calibration panel and feature-dependent imbalanced populations
 # remain necessary. This two-label evidence does not establish rare-label recall
-# or calibration of other tensorfield losses.
+# or calibration of other leaf type losses.
 #
 
 # %%

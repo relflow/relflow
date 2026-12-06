@@ -1,4 +1,4 @@
-"""Import every built-in leaf type so each registers its extension."""
+"""Import every built-in leaf type so each registers itself."""
 
 from relflow.leaves import audio as audio
 from relflow.leaves import boolean as boolean

@@ -24,7 +24,7 @@ REQUESTS = [
 
 @pytest.mark.parametrize("constructor, required", REQUESTS, ids=lambda value: getattr(value, "__module__", None))
 @pytest.mark.parametrize("option", ["notes", "n_heeds"])
-def test_tensorfields_reject_undeclared_options(constructor, required, option):
+def test_leaf_types_reject_undeclared_options(constructor, required, option):
     with pytest.raises(pydantic.ValidationError, match=option) as error:
         constructor(**required, **{option: "unexpected"})
     assert error.value.errors()[0]["type"] == "extra_forbidden"
@@ -44,11 +44,11 @@ def test_declared_options_and_descriptions_survive_checkpoint_round_trip(tmp_pat
     assert amount.model_extra is None
 
 
-def test_declared_extension_options_remain_supported():
-    extension = rf.Extension(name="declared_options", types=(float,))
+def test_declared_leaf_type_options_remain_supported():
+    leaf_type = rf.LeafType(name="declared_options", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["declared_options"] = "declared_options"
             scale: float = 1.0
@@ -59,7 +59,7 @@ def test_declared_extension_options_remain_supported():
         with pytest.raises(pydantic.ValidationError, match="note"):
             Request(scale=2.0, note="Custom units")
     finally:
-        rf.TENSORFIELDS.pop("declared_options", None)
+        rf.LEAF_TYPES.pop("declared_options", None)
 
 
 def test_checkpoint_loading_rejects_undeclared_field_options(tmp_path):

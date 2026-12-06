@@ -1,4 +1,4 @@
-"""Authored YAML follows the same schema, extension, and preset contracts as Python."""
+"""Authored YAML follows the same schema, leaf type, and preset contracts as Python."""
 
 from pathlib import Path
 from textwrap import dedent
@@ -8,8 +8,8 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.leaves.base import TENSORFIELDS
-from tests.model.test_extension_contract import build_extension
+from relflow.leaves.base import LEAF_TYPES
+from tests.model.test_leaf_type_contract import build_leaf_type
 
 
 def template(directory: Path, content: str) -> Path:
@@ -247,9 +247,9 @@ def test_yaml_subclass_preserves_preset_through_checkpoint_and_mutation(tmp_path
     assert loaded.schema.requests["/events/value"].n_heads == rf.presets.SMALL.leaf.n_heads
 
 
-def test_yaml_resolves_late_registered_extensions_and_their_validators(tmp_path):
+def test_yaml_resolves_late_registered_leaf_types_and_their_validators(tmp_path):
     rf.Model.from_yaml(template(tmp_path, "preset: small\nd_model: 16\nfields: {amount: {type: number}}"))
-    extension, Request = build_extension()
+    leaf_type, Request = build_leaf_type()
     try:
         path = template(
             tmp_path,
@@ -261,7 +261,7 @@ def test_yaml_resolves_late_registered_extensions_and_their_validators(tmp_path)
                 type: branch
                 fields:
                   payload:
-                    type: {extension.name}
+                    type: {leaf_type.name}
                     family: bytes
                     predict: true
             """,
@@ -281,7 +281,7 @@ def test_yaml_resolves_late_registered_extensions_and_their_validators(tmp_path)
         assert "fields.events.fields.payload" in str(caught.value)
         assert "family" in str(caught.value)
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_shared_yaml_anchors_bind_independent_names_and_mutable_nodes(tmp_path):

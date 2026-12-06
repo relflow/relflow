@@ -20,9 +20,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from relflow.schema.structure import Branch
 
 
-number: Extension = Extension(
+number: LeafType = LeafType(
     name="number",
     types=(int | float,),
     callbacks=(CounterUpdateCallback, Metrics),
@@ -251,9 +251,9 @@ def encode(field: RaggedField, *, address: Address) -> tuple[torch.Tensor, torch
     return torch.from_numpy(data), torch.from_numpy(state)
 
 
-@number.register(Component.TensorField)
+@number.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     content: torch.Tensor
     state: torch.Tensor
     present: torch.Tensor
@@ -494,7 +494,7 @@ class Embedder(EmbedderBase):
                 max_abs = math.nan
 
             logger.bind(
-                component="tensorfield",
+                component="encoding",
                 field_type="number",
                 address=str(self.origin),
                 count=int(unsafe.sum().cpu().item()),
@@ -643,7 +643,7 @@ SOURCE_TERM_SPREAD: float = 6.0
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     address: Address = prediction.address

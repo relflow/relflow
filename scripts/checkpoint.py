@@ -48,7 +48,7 @@ def compare(expected: Any, actual: Any, path: str = "/") -> None:
 
 
 def snapshot(model: rf.Model) -> dict[str, Any]:
-    """Capture extension-owned learned state through the public SDK."""
+    """Capture leaf-type-owned learned state through the public SDK."""
     return {
         "version": model.version,
         "batch_size": model.batch_size,

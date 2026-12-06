@@ -6,8 +6,8 @@ import pyarrow as pa
 import pytest
 
 import relflow as rf
-from relflow.leaves.base import TENSORFIELDS
-from tests.model.test_extension_contract import build_extension
+from relflow.leaves.base import LEAF_TYPES
+from tests.model.test_leaf_type_contract import build_leaf_type
 
 PROFILES = [
     ("small", 128, 2, 1, 4, 2, 1, 4),
@@ -252,8 +252,8 @@ def test_width_override_validates_nested_explicit_heads():
 
 
 @pytest.mark.parametrize("name", [profile[0] for profile in PROFILES])
-def test_common_leaf_defaults_apply_to_late_registered_extensions(name):
-    extension, Request = build_extension()
+def test_common_leaf_defaults_apply_to_late_registered_leaf_types(name):
+    leaf_type, Request = build_leaf_type()
     try:
         model = rf.Model(
             preset=name,
@@ -269,7 +269,7 @@ def test_common_leaf_defaults_apply_to_late_registered_extensions(name):
         assert request.pooling == rf.Attention()
         assert request.predict is True
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_small_predicts_nested_targets_without_padding_and_separate_root_embedding():

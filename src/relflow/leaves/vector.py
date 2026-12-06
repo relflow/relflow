@@ -18,9 +18,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from relflow.schema.structure import Branch
 
 
-vector: Extension = Extension(name="vector", types=(int | float,), lists=True, callbacks=(Metrics,))
+vector: LeafType = LeafType(name="vector", types=(int | float,), lists=True, callbacks=(Metrics,))
 
 
 class Objective(enum.StrEnum):
@@ -86,9 +86,9 @@ class Request(RequestBase):
         ) -> None: ...
 
 
-@vector.register(Component.TensorField)
+@vector.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     dtype: ClassVar[type[np.float32] | type[np.float64]] = np.float32
     content: torch.Tensor
     state: torch.Tensor
@@ -251,7 +251,7 @@ class Decoder(DecoderBase):
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     address: Address = prediction.address

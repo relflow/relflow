@@ -18,7 +18,7 @@ Retain: TypeAlias = tuple[str, ...] | Literal["*"]
 
 
 class Geometry(TensorClass):
-    """Retained collection slots, independent of tensorfield values and masks.
+    """Retained collection slots, independent of leaf encoding values and masks.
 
     Lengths and collection validity use the parent grid. ``slots`` adds the
     resolved branch axis and marks its non-null object records. A branch with

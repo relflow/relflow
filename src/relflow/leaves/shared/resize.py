@@ -90,7 +90,7 @@ class Resize:
         self._publications: list[Callable[[], object]] = []
 
     def publish(self, action: Callable[[], object]) -> None:
-        """Publish extension metadata only after tensor and optimizer validation."""
+        """Publish leaf type metadata only after tensor and optimizer validation."""
         if self._committed:
             raise RuntimeError("cannot publish metadata after commit; create a new Resize plan")
         self._publications.append(action)

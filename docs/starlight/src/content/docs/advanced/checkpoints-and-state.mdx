@@ -66,7 +66,7 @@ Loading reconstructs the graph from the saved resolved schema. Calling
 saved graph. Likewise, loading a model does not create a new supervised task
 merely because the surrounding Python file now declares another target.
 
-The artifact includes registered model parameters, buffers, and extension state
+The artifact includes registered model parameters, buffers, and leaf type state
 owned by the model's state dictionary. That includes learned encoding state
 such as vocabulary metadata and numeric normalizers. A vocabulary index is
 meaningful only beside the corresponding embedding and decoder rows; do not
@@ -225,7 +225,7 @@ averaging; an explicitly supplied EMA callback replaces that default.
   consumer plan, and validate replay after resuming rather than claiming exact
   interrupted-stream continuation from `ckpt_path` alone.
 - **Custom code remains a dependency.** Register custom leaf types before
-  reconstructing their schemas. Keep extension implementations, preprocessor
+  reconstructing their schemas. Keep leaf type implementations, preprocessor
   code, and connector configuration versioned beside the artifact. Serialized
   model state does not package their Python implementations or data sources.
 - **External resources keep their own identity.** A model artifact does not

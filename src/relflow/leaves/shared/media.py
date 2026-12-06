@@ -22,7 +22,7 @@ from tensordict import TensorDict
 
 from relflow.data.ragged import RaggedField, Sources
 from relflow.data.sources import resolve as filesystem
-from relflow.leaves.base import Context, TensorFieldBase, masks, resolve
+from relflow.leaves.base import Context, EncodingBase, masks, resolve
 from relflow.leaves.shared.cache import MAX_FRAME, MAX_ROWS, Payloads
 from relflow.leaves.shared.cache.vectors import VectorCache
 from relflow.leaves.shared.frozen import Embedder as FrozenEmbedder
@@ -33,7 +33,7 @@ from relflow.schema.tree import Address
 if TYPE_CHECKING:
     from relflow.schema.experiment import Schema
 
-FieldT = TypeVar("FieldT", bound=TensorFieldBase[TensorDict])
+FieldT = TypeVar("FieldT", bound=EncodingBase[TensorDict])
 
 
 class MediaOptions(FrozenOptions, Protocol):

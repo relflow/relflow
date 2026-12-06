@@ -124,7 +124,7 @@ layout, using the shared tooltip styles. Descriptions also provide native title 
 | `/concepts/data-flow/` | How do source records become predictions or training updates? |
 | `/concepts/runtime/` | How do I fit, validate, test, and predict using presets? |
 | `/advanced/` | How do I extend, scale, adapt, and deploy the modeling workflow? |
-| `/api-map/` | Which class, method, or extension contract handles this job? |
+| `/api-map/` | Which class, method, or leaf type contract handles this job? |
 | `/benchmarks/` | How does it compare on published tasks? |
 | `/evidence/` | What capabilities have controlled experiments tested? |
 
@@ -148,7 +148,7 @@ the repeated teaching patterns; their typed inputs own the relevant contracts.
 | Learn one leaf type | `DataTypePage` | The leaf name and six Number-style reference sections as Markdown. |
 | Inspect a leaf's learning checks | `LeafEvidence` | The leaf name; shared primary-type tags select proofs, and statuses come from the selected publication. |
 | Recognize a field state | `StateToken` | One of `valued`, `null`, `padded`, `masked`, or `other`. |
-| Understand extension roles | `RegistryContracts` | The shared seven-role pseudocode catalog, including optional Output and Write roles. |
+| Understand leaf type roles | `RegistryContracts` | The shared seven-role pseudocode catalog, including optional Output and Write roles. |
 | Follow a concept across use cases | `ConceptPage` | A `Concept` with six focused examples, principles, and related guides. |
 | Explain how a concept fits together | `ConceptSummary` | Its ID, principles, takeaway, and related links, without a use-case explorer. |
 | Follow records through the pipeline | `DataFlow` | One workspace and a connected vertical stage rail; six canonical cases and prediction/training paths. Views live in `src/data/concepts/data-flow.ts`; stage order and representation handoffs live in `src/lib/data-flow/types.ts`. |
@@ -247,7 +247,7 @@ training code, and these diagrams establish no measured performance result.
 custom data modules and types, online vocabulary, mutations, embeddings,
 distributed training and streaming, checkpoints and model state, masking and
 pretraining, inference and deployment, and the command line. Keep Core Concepts focused on the basic modeling contract;
-these guides own extension protocols and operational lifecycle details.
+these guides own leaf type protocols and operational lifecycle details.
 
 Mutations and embeddings reuse `ConceptPage.astro` and all six original cases,
 with their examples in `src/data/advanced/`. Other advanced guides use focused
@@ -353,7 +353,7 @@ The renderer shows scalar answers, Boolean probabilities of True, returned
 classification candidates, independent membership probabilities, and vector
 coordinates. It preserves original ordering and label types without inventing
 numeric ranges, uncertainty, or confidence. Empty lists and nulls stay distinct.
-`Returned fields` exposes the full state/content/inferred record and extension
+`Returned fields` exposes the full state/content/inferred record and leaf-type-owned
 fields as another value tree. The toolbar expands or collapses the entire
 hierarchy, including all returned fields and their nested values, and
 copies the unchanged complete row as JSON. Native disclosures work without

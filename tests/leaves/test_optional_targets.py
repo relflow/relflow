@@ -1,4 +1,4 @@
-"""Input-only extensions omit answers while preserving geometry and resources."""
+"""Input-only leaf types omit answers while preserving geometry and resources."""
 
 from copy import deepcopy
 from datetime import datetime
@@ -36,7 +36,7 @@ def nested(values):
         pytest.param(field_type, values, options, owner, id=f"{field_type.model_fields['type'].default}-{owner}")
         for field_type, values, options in CASES
         for owner in ("root", "branch", "leaf")
-        # Inherited role selection is shared; every extension still covers every
+        # Inherited role selection is shared; every leaf type still covers every
         # split and objective, and Set covers each inheritance boundary too.
         if owner == "leaf" or field_type is rf.Set
     ],

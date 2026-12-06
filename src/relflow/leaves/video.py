@@ -23,7 +23,7 @@ import torch
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.ragged import Sources
-from relflow.leaves.base import Context, Extension, RequestBase, TensorFieldBase
+from relflow.leaves.base import Context, EncodingBase, LeafType, RequestBase
 from relflow.leaves.shared import media
 from relflow.leaves.shared.cache import Payloads
 from relflow.leaves.shared.counter import CounterUpdateCallback
@@ -43,7 +43,7 @@ DEFAULT_MODEL = "microsoft/xclip-base-patch32"
 DEFAULT_FRAMES = 8
 SEEK_GAP_SECONDS = 4.0
 
-video = Extension(
+video = LeafType(
     name="video",
     types=(str,),
     requires={
@@ -572,9 +572,9 @@ class Store(media.ReferenceStore):
     kind = "video"
 
 
-@video.register(Component.TensorField)
+@video.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[TensorDict]):
+class Encoding(EncodingBase[TensorDict]):
     content: TensorDict
     state: torch.Tensor
     present: torch.Tensor

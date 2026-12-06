@@ -3,12 +3,12 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.model import runtime
 from relflow.model.runtime import execution
 from relflow.schema.enums import Strata, TensorKey
 from relflow.schema.tree import Address
-from tests.model.test_extension_contract import build_extension
+from tests.model.test_leaf_type_contract import build_leaf_type
 
 
 @pytest.mark.parametrize("entry", ["forward", "training_step"])
@@ -72,8 +72,8 @@ def test_host_validation_rejects_invalid_inputs_before_compute(monkeypatch, entr
             model.training_step(inputs, 0)
 
 
-def test_compute_preserves_late_extension_nested_content_and_module_hooks():
-    extension, Request = build_extension(decoder=False, loss=False)
+def test_compute_preserves_late_leaf_type_nested_content_and_module_hooks():
+    leaf_type, Request = build_leaf_type(decoder=False, loss=False)
     try:
         model = rf.Model(preset="small", value=Request(query="record.value"), d_model=8, embed=True)
         inputs = model.encode(
@@ -103,7 +103,7 @@ def test_compute_preserves_late_extension_nested_content_and_module_hooks():
         assert gradient is not None and torch.isfinite(gradient).all()
         assert gradient.abs().sum() > 0
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_execution_plan_follows_schema_updates_resets_and_checkpoint_restore():

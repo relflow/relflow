@@ -11,8 +11,8 @@ from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import RaggedField, Sources, coalesce
-from relflow.leaves import text as text_extension
-from relflow.leaves.base import TENSORFIELDS, Context
+from relflow.leaves import text as text_leaf_type
+from relflow.leaves.base import LEAF_TYPES, Context
 from relflow.leaves.shared import jitter
 from relflow.leaves.text import (
     ATTENTION_MASK,
@@ -21,7 +21,7 @@ from relflow.leaves.text import (
     CachedModel,
     Decoder,
     Embedder,
-    TensorField,
+    Encoding,
     loss,
 )
 from relflow.schema.enums import State, Strata, TensorKey
@@ -83,11 +83,11 @@ def values() -> list:
     ]
 
 
-def tensorfield(*, values: list, schema: Schema, strata: Strata) -> TensorField:
+def encoding(*, values: list, schema: Schema, strata: Strata) -> Encoding:
     batch = arrow_table([{"items": [{"body": value} for value in root]} for (root,) in values])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
     )
@@ -241,7 +241,7 @@ def test_text_raises_when_transformers_is_missing(monkeypatch: pytest.MonkeyPatc
     with pytest.raises(ModuleNotFoundError, match="relflow\\[text\\]"):
         rf.Model(preset="small", body=rf.Text, d_model=8)
 
-    assert TENSORFIELDS["text"].requires == {"transformers": "relflow[text]", "moka_py": "relflow[text]"}
+    assert LEAF_TYPES["text"].requires == {"transformers": "relflow[text]", "moka_py": "relflow[text]"}
 
 
 def test_text_cached_model_reuses_same_model(monkeypatch: pytest.MonkeyPatch):
@@ -319,11 +319,11 @@ def test_frozen_device_transfer_retains_buffer_version_counters():
     assert module.positions._version >= 0
 
 
-def test_text_tensorfield_tokenizes_strings(monkeypatch: pytest.MonkeyPatch):
+def test_text_encoding_tokenizes_strings(monkeypatch: pytest.MonkeyPatch):
     patch_hf(monkeypatch)
 
     schema = build_schema()
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -335,11 +335,11 @@ def test_text_tensorfield_tokenizes_strings(monkeypatch: pytest.MonkeyPatch):
     assert field.content[ATTENTION_MASK][0, 0, 0].tolist() == [1, 1, 0, 0]
 
 
-def test_text_tensorfield_tokenizes_bounded_numpy_batches(monkeypatch: pytest.MonkeyPatch):
+def test_text_encoding_tokenizes_bounded_numpy_batches(monkeypatch: pytest.MonkeyPatch):
     patch_hf(monkeypatch)
 
     schema = build_schema(tokenizer_batch_size=2)
-    field = tensorfield(
+    field = encoding(
         values=[[["a", "bb"]], [["ccc", "dddd"]], [["eeeee", None]]],
         schema=schema,
         strata=Strata.train,
@@ -411,8 +411,8 @@ def test_text_tokenizes_unique_strings_and_restores_sparse_coordinates(
     trainable = present.clone() if objective else torch.zeros_like(present)
     inferred = torch.zeros_like(present)
     projection = SimpleNamespace(split=lambda: (input, target))
-    monkeypatch.setattr(text_extension, "resolve", lambda *args, **kwargs: (projection, kwargs["context"], None, ()))
-    monkeypatch.setattr(text_extension, "masks", lambda _: (present, trainable, inferred))
+    monkeypatch.setattr(text_leaf_type, "resolve", lambda *args, **kwargs: (projection, kwargs["context"], None, ()))
+    monkeypatch.setattr(text_leaf_type, "masks", lambda _: (present, trainable, inferred))
     sources = Sources(
         inputs=(),
         placement=positions,
@@ -422,7 +422,7 @@ def test_text_tokenizes_unique_strings_and_restores_sparse_coordinates(
         address=rf.Address(ADDRESS),
         strata=Strata.train,
     )
-    field, _, _ = TensorField.new(sources, schema=schema, context=Context())
+    field, _, _ = Encoding.new(sources, schema=schema, context=Context())
 
     reference = FakeTokenizer()
     reference.padding_side = padding_side
@@ -444,7 +444,7 @@ def test_text_embedder_and_decoder_shapes(monkeypatch: pytest.MonkeyPatch):
     fake_model = patch_hf(monkeypatch)
 
     schema = build_schema(encoder_batch_size=1)
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -469,7 +469,7 @@ def test_text_jitters_only_training_valued_finite_embeddings(monkeypatch: pytest
     patch_hf(monkeypatch)
 
     schema = build_schema(d_model=4, n_heads=2, encoder_rms=False, jitter=0.5)
-    field = tensorfield(
+    field = encoding(
         values=[[["alpha", None]], [["gamma", "delta"]]],
         schema=schema,
         strata=Strata.train,
@@ -515,7 +515,7 @@ def test_text_forward_never_reads_reconstruction_targets(
         encoder_batch_size=2,
         task=rf.reconstruct(),
     )
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -557,7 +557,7 @@ def test_text_encoder_buckets_by_length_trims_batches_and_restores_order(
 ):
     fake_model = patch_hf(monkeypatch)
     schema = build_schema(encoder_pooling=encoder_pooling, max_length=5)
-    field = tensorfield(
+    field = encoding(
         values=[
             [["a", "abcde"]],
             [["ab", "abcd"]],
@@ -622,7 +622,7 @@ def test_text_encoder_buckets_by_length_trims_batches_and_restores_order(
 def test_text_encoder_keeps_full_width_for_left_padding(monkeypatch: pytest.MonkeyPatch):
     fake_model = patch_hf(monkeypatch)
     schema = build_schema(encoder_pooling="mean", max_length=5)
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -667,7 +667,7 @@ def test_text_encoder_keeps_full_width_for_valued_row_without_attended_tokens(
 ):
     fake_model = patch_hf(monkeypatch)
     schema = build_schema()
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -715,7 +715,7 @@ def test_text_loss_encodes_pristine_targets_without_jitter(monkeypatch: pytest.M
         jitter=0.5,
         task=rf.reconstruct(),
     )
-    field = tensorfield(values=values(), schema=schema, strata=Strata.train)
+    field = encoding(values=values(), schema=schema, strata=Strata.train)
     embedder = Embedder(schema=schema, address=ADDRESS)
     pristine = torch.arange(field.state.numel() * embedder.hidden_size, dtype=torch.float32).reshape(
         *field.state.shape,
@@ -754,7 +754,7 @@ def test_text_loss_reconstructs_frozen_embedding(monkeypatch: pytest.MonkeyPatch
     patch_hf(monkeypatch)
 
     schema = build_schema(objective=objective, task=rf.reconstruct())
-    field = tensorfield(
+    field = encoding(
         values=values(),
         schema=schema,
         strata=Strata.train,
@@ -793,7 +793,7 @@ def test_text_evaluation_metrics_accumulate_across_unequal_batches(monkeypatch: 
     module = DummyModule(schema, embedder, decoder)
     errors = []
     for rows, offset in ((values(), 1.0), ([[["solo", None]]], 4.0)):
-        field = tensorfield(values=rows, schema=schema, strata=Strata.validate)
+        field = encoding(values=rows, schema=schema, strata=Strata.validate)
         targets = embedder.encode(content=field.targets[TensorKey.content], state=field.targets[TensorKey.state])
         state_logits = torch.full((*field.targets[TensorKey.state].shape, len(State)), -50.0)
         state_logits.scatter_(-1, field.targets[TensorKey.state].unsqueeze(-1), 50.0)

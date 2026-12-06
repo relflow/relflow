@@ -1,8 +1,8 @@
 """Public `relflow` SDK surface.
 
 The top-level package exports the constructors and helpers used by most
-applications: `Model(...)` for model construction, tensorfield
-request constructors such as `Category` and `Number`, data modules, schema
+applications: `Model(...)` for model construction, leaf type
+constructors such as `Category` and `Number`, data modules, schema
 mutation predicates, and the `@preprocess` and `@postprocess` decorators.
 """
 
@@ -36,14 +36,14 @@ from relflow.data.sources import source
 from relflow.inference.callback import Writer
 from relflow.inspection import check, inspect
 from relflow.leaves import (
-    TENSORFIELDS,
+    LEAF_TYPES,
     BatchContext,
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
 )
 from relflow.leaves.audio import Request as Audio
@@ -196,7 +196,7 @@ __all__ = [
     "OptimizerConfig",
     "Overflow",
     "OverflowInput",
-    "Extension",
+    "LeafType",
     "Period",
     "PolarsDataModule",
     "Postprocessor",
@@ -219,8 +219,8 @@ __all__ = [
     "Strata",
     "StrataInput",
     "StratumConfig",
-    "TENSORFIELDS",
-    "TensorFieldBase",
+    "LEAF_TYPES",
+    "EncodingBase",
     "TensorInput",
     "TensorKey",
     "Text",

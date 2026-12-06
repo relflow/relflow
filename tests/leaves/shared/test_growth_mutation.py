@@ -1,4 +1,4 @@
-"""Schema edits preserve extension-owned learned vocabulary storage."""
+"""Schema edits preserve leaf-type-owned learned vocabulary storage."""
 
 from copy import deepcopy
 from typing import Literal
@@ -11,7 +11,7 @@ import torch
 
 import relflow as rf
 from relflow.leaves import number
-from relflow.leaves.base import TENSORFIELDS, Extension
+from relflow.leaves.base import LEAF_TYPES, LeafType
 from relflow.leaves.shared.rebuild import Rebuild, compatible
 
 ADDRESS = rf.Address("/value")
@@ -147,15 +147,15 @@ def test_group_count_change_retains_grown_capacity_and_reinitializes_changed_col
 
 def test_third_party_resource_owns_subtree_rebuild_without_architecture_changes():
     name = f"growth_mutation_{uuid4().hex}"
-    extension = Extension(name=name, types=(float,))
+    leaf_type = LeafType(name=name, types=(float,))
 
-    @extension.register(rf.Component.Request)
+    @leaf_type.register(rf.Component.Request)
     class Request(number.Request):
         type: Literal[name] = name
         allocation: int = 2
 
-    @extension.register(rf.Component.TensorField)
-    class TensorField(number.TensorField):
+    @leaf_type.register(rf.Component.Encoding)
+    class Encoding(number.Encoding):
         pass
 
     class Resource(torch.nn.Module):
@@ -169,7 +169,7 @@ def test_third_party_resource_owns_subtree_rebuild_without_architecture_changes(
                 self.table = torch.nn.Embedding(previous.table.num_embeddings, 3)
             return compatible(self.state_dict(), previous.state_dict())
 
-    @extension.register(rf.Component.Embedder)
+    @leaf_type.register(rf.Component.Embedder)
     class Embedder(number.Embedder):
         def __init__(self, schema: rf.Schema, address: rf.Address):
             super().__init__(schema=schema, address=address)
@@ -196,4 +196,4 @@ def test_third_party_resource_owns_subtree_rebuild_without_architecture_changes(
         assert resource.table.num_embeddings == 4
         assert not torch.all(resource.table.weight == 7.25)
     finally:
-        TENSORFIELDS.pop(name, None)
+        LEAF_TYPES.pop(name, None)

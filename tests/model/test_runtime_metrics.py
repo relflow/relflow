@@ -29,9 +29,9 @@ def test_loss_metric_is_uniform_and_weighted_by_batch_rows(monkeypatch):
         assert by_name[name]["batch_size"] == 3
         assert by_name[name]["sync_dist"] is True
         assert by_name[name]["rank_zero_only"] is False
-    extension = [entry for entry in entries if not entry["name"].startswith("loss/")]
-    assert extension
-    assert all(entry["rank_zero_only"] is True and entry["batch_size"] == 8 for entry in extension)
+    leaf_type = [entry for entry in entries if not entry["name"].startswith("loss/")]
+    assert leaf_type
+    assert all(entry["rank_zero_only"] is True and entry["batch_size"] == 8 for entry in leaf_type)
 
 
 def test_rank_without_local_targets_still_emits_the_anchored_loss(monkeypatch):

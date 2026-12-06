@@ -10,7 +10,7 @@ from tensordict import TensorDict
 
 from relflow.data.geometry import Geometry
 from relflow.data.modules.base import EncodedInput
-from relflow.leaves.base import TENSORFIELDS, TensorFieldBase
+from relflow.leaves.base import LEAF_TYPES, EncodingBase
 from relflow.schema.enums import Metric, Strata, TensorKey
 from relflow.schema.packages import Prediction
 from relflow.schema.tasks import Contrast
@@ -45,15 +45,15 @@ class Objective:
 
 def targets(inputs: EncodedInput, strata: Strata, *, address: Address) -> torch.Tensor:
     """Report whether any observation at a leaf is a reconstruction target."""
-    return cast(TensorFieldBase, inputs[address]).trainable.any()
+    return cast(EncodingBase, inputs[address]).trainable.any()
 
 
 def score(
     *, module: "Model", prediction: Prediction, inputs: EncodedInput, strata: Strata, address: Address
 ) -> torch.Tensor:
-    """Evaluate the loss of the extension that owns a leaf."""
-    return TENSORFIELDS[module.schema.requests[address].type].loss(
-        module=module, prediction=prediction, batch=cast(TensorFieldBase, inputs[address]), strata=strata
+    """Evaluate the loss of the leaf type that owns a leaf."""
+    return LEAF_TYPES[module.schema.requests[address].type].loss(
+        module=module, prediction=prediction, batch=cast(EncodingBase, inputs[address]), strata=strata
     )
 
 

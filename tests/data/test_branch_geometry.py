@@ -154,14 +154,14 @@ def test_vacant_training_still_observes_and_learns_every_registered_field(monkey
     )
     calls = []
     for name in ("number", "category", "quantile"):
-        extension = rf.TENSORFIELDS[name]
-        learner = extension.learn
+        leaf_type = rf.LEAF_TYPES[name]
+        learner = leaf_type.learn
 
         def learn(*args, original=learner, **kwargs):
             calls.append(kwargs["address"])
             return original(*args, **kwargs)
 
-        monkeypatch.setitem(extension.components, rf.Component.learn, learn)
+        monkeypatch.setitem(leaf_type.components, rf.Component.learn, learn)
 
     source = pa.table({"unused": [1, 2]}) if missing else pa.table({"events": [None, None]})
     before = {name: value.clone() for name, value in model.state_dict().items() if torch.is_tensor(value)}

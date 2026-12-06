@@ -289,11 +289,11 @@ def test_invalid_class_declarations_identify_the_child():
 
 
 @pytest.mark.parametrize("bare", [False, True])
-def test_late_registered_extensions_use_the_same_declaration_path(bare):
-    extension = rf.Extension(name="class_schema_custom", types=(float,))
+def test_late_registered_leaf_types_use_the_same_declaration_path(bare):
+    leaf_type = rf.LeafType(name="class_schema_custom", types=(float,))
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Custom(rf.RequestBase):
             type: Literal["class_schema_custom"] = "class_schema_custom"
             scale: float = 3.0
@@ -309,7 +309,7 @@ def test_late_registered_extensions_use_the_same_declaration_path(bare):
         assert restored.requests["/items/default"].scale == 3
         assert restored.requests["/items/configured"].scale == 5
     finally:
-        rf.TENSORFIELDS.pop(extension.name, None)
+        rf.LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_saved_schema_is_authoritative_for_base_and_subclass_loading(tmp_path):

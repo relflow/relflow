@@ -883,7 +883,7 @@ def test_shipping_shares_payload_and_observations_before_queue_serialization(con
         }
     )
     batch = next(iter(rf.ArrowDataModule(model=configured, validate=source, shuffle=False).val_dataloader()))
-    # Packing accepts extension-owned tensor layouts without knowing their fields.
+    # Packing accepts leaf-type-owned tensor layouts without knowing their fields.
     batch.tensors["/vendor"] = TensorDict(
         {
             "opaque": torch.arange(6, dtype=torch.int16).reshape(3, 2),

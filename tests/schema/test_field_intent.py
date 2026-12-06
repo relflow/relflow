@@ -79,12 +79,12 @@ def test_binding_nested_definitions_preserves_leaf_intent_and_original_parents()
     assert left.fields[0].fields[0] is not right.fields[0].fields[0]
 
 
-def test_extension_subclasses_keep_custom_defaults_and_intent_when_bound():
-    extension = rf.Extension(name="field_intent", types=(float,))
+def test_leaf_type_subclasses_keep_custom_defaults_and_intent_when_bound():
+    leaf_type = rf.LeafType(name="field_intent", types=(float,))
     generations = count()
     try:
 
-        @extension.register(rf.Component.Request)
+        @leaf_type.register(rf.Component.Request)
         class Request(rf.RequestBase):
             type: Literal["field_intent"] = "field_intent"
             generation: int = pydantic.Field(default_factory=lambda: next(generations))
@@ -105,7 +105,7 @@ def test_extension_subclasses_keep_custom_defaults_and_intent_when_bound():
         bound.scales.append(2.0)
         assert definition.scales == branch.fields[0].scales == [1.0]
     finally:
-        rf.TENSORFIELDS.pop("field_intent", None)
+        rf.LEAF_TYPES.pop("field_intent", None)
 
 
 @pytest.mark.parametrize("constructor", [rf.Model, partial(rf.Model, preset="small")])

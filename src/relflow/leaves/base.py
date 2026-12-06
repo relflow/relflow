@@ -1,4 +1,4 @@
-"""Tensorfield extension base classes and registry."""
+"""Leaf type base classes and registry."""
 
 from __future__ import annotations
 
@@ -87,10 +87,10 @@ class Learn(Protocol):
 
 @runtime_checkable
 class BatchContext(Protocol):
-    """Isolate worker encoding and carry an extension-owned binding to the model.
+    """Isolate worker encoding and carry a leaf-type-owned binding to the model.
 
     The returned pair contains the context used to encode this batch and the
-    metadata supplied to the extension's ``bind`` component before forward.
+    metadata supplied to the leaf type's ``bind`` component before forward.
     """
 
     def batch(self, values: pa.Array | pa.ChunkedArray) -> tuple[object, object]: ...
@@ -102,7 +102,7 @@ class Bind(Protocol):
     def __call__(
         self,
         module: Model,
-        field: TensorFieldBase,
+        field: EncodingBase,
         observation: TensorDict | None,
         binding: object,
         *,
@@ -115,13 +115,11 @@ class Bind(Protocol):
 class Loss(Protocol):
     """Return the scalar objective for selected targets of one field."""
 
-    def __call__(
-        self, module: Model, prediction: Prediction, batch: TensorFieldBase, strata: Strata
-    ) -> torch.Tensor: ...
+    def __call__(self, module: Model, prediction: Prediction, batch: EncodingBase, strata: Strata) -> torch.Tensor: ...
 
 
 class OutputSchema(Protocol):
-    """Declare the extension-owned Arrow fields written at one address."""
+    """Declare the Arrow fields a leaf type writes at one address."""
 
     def __call__(self, module: Model, address: Address) -> pa.StructType | None: ...
 
@@ -203,23 +201,23 @@ def resolve(
     projection = sources.single()
     address = sources.address
     request = schema.requests[address]
-    extension = TENSORFIELDS[request.type]
+    leaf_type = LEAF_TYPES[request.type]
     pristine = projection.pristine
     nulls = pristine.state.to_numpy(zero_copy_only=False) == State.null.value
     if not request.nullable and nulls.any():
         raise ValueError(f"request '{address}' has nullable=False but input contains {int(nulls.sum())} null value(s)")
-    values = pristine.values if projection.vacant else extension.prepare(pristine.values, address=address)
+    values = pristine.values if projection.vacant else leaf_type.prepare(pristine.values, address=address)
     canonical = pristine if values is pristine.values else replace(pristine, values=values)
     binding: tuple[object, ...] = ()
     if isinstance(context.state, BatchContext):
-        if Component.bind not in extension.components:
-            raise RuntimeError(f"extension '{extension.name}' at '{address}' requires a bind component")
+        if Component.bind not in leaf_type.components:
+            raise RuntimeError(f"leaf type '{leaf_type.name}' at '{address}' requires a bind component")
         state, bound = context.state.batch(values)
         context = replace(context, state=state)
         binding = (bound,)
     observation = None
     if sources.strata == Strata.train:
-        observation = extension.observe(
+        observation = leaf_type.observe(
             field=canonical, address=address, schema=schema, state=context.state, learn=True
         )
     if canonical is not pristine:
@@ -228,7 +226,7 @@ def resolve(
 
 
 def masks(projection: Projection) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Convert one projection's routing masks to the tensorfield geometry."""
+    """Convert one projection's routing masks to the encoding geometry."""
     shape = projection.pristine.shape
     return (
         torch.from_numpy(projection.present).reshape(shape),
@@ -238,14 +236,14 @@ def masks(projection: Projection) -> tuple[torch.Tensor, torch.Tensor, torch.Ten
 
 
 class TensorInput(TensorClass):
-    """Compact model input exposed to a tensorfield embedder."""
+    """Compact model input exposed to a leaf embedder."""
 
     state: torch.Tensor
     content: torch.Tensor | TensorDict
 
 
 class EmbedderBase(torch.nn.Module):
-    """Base class for tensorfield embedders."""
+    """Base class for leaf embedders."""
 
     def __init__(self, schema: Schema, address: Address) -> None:
         super().__init__()
@@ -262,7 +260,7 @@ class EmbedderBase(torch.nn.Module):
 
         return None
 
-    def embed(self, field: "TensorFieldBase") -> Parcel:
+    def embed(self, field: "EncodingBase") -> Parcel:
         """Embed present coordinates and restore their fixed schema geometry."""
 
         shape = tuple(field.state.shape)
@@ -317,7 +315,7 @@ class EmbedderBase(torch.nn.Module):
 
 
 class DecoderBase(torch.nn.Module):
-    """Decode field coordinates with extension-owned output heads.
+    """Decode field coordinates with leaf-type-owned output heads.
 
     A concrete decoder may declare ``coordinatewise = True`` when ``decode``
     treats every target coordinate independently. Objective execution can then
@@ -698,7 +696,7 @@ class DecoderBase(torch.nn.Module):
                 destination = cast(torch.Tensor, selected_rows)
 
             def restore(source: TensorDictBase) -> TensorDict:
-                # Extensions may include the target axis in nested batch metadata.
+                # Leaf types may include the target axis in nested batch metadata.
                 batch = list(source.batch_size)
                 if batch:
                     batch[0] = batch_size
@@ -774,8 +772,8 @@ class DecoderBase(torch.nn.Module):
         return combined.masked_fill(~present.any(dim=2).unsqueeze(-1), 0.0)
 
 
-class TensorFieldBase(ABC, Generic[ContentT]):
-    """Tensorized values and targets with an extension-owned content type.
+class EncodingBase(ABC, Generic[ContentT]):
+    """Tensorized values and targets of one leaf, with a leaf-type-owned content type.
 
     Consumers read content through this base interface. Concrete tensorclasses
     declare its storage as either a Tensor or a TensorDict and own replacement.
@@ -813,22 +811,22 @@ class TensorFieldBase(ABC, Generic[ContentT]):
 
         if indices is not None:
             if indices.ndim != 1 or indices.dtype != torch.int64:
-                raise TypeError("tensorfield take indices must be a one-dimensional int64 tensor")
+                raise TypeError("encoding take indices must be a one-dimensional int64 tensor")
             if indices.device != self.state.device:
                 raise ValueError(
-                    f"tensorfield take indices must use state device {self.state.device}, got {indices.device}"
+                    f"encoding take indices must use state device {self.state.device}, got {indices.device}"
                 )
 
         size = math.prod(self.state.shape)
         if indices is not None and indices.numel() and ((indices < 0) | (indices >= size)).any():
-            raise IndexError(f"tensorfield take indices must be between 0 and {size - 1}")
+            raise IndexError(f"encoding take indices must be between 0 and {size - 1}")
         count = size if indices is None else indices.numel()
 
         def gather(value: Any) -> Any:
             if torch.is_tensor(value):
                 if value.ndim < self.state.ndim or tuple(value.shape[: self.state.ndim]) != tuple(self.state.shape):
                     raise ValueError(
-                        f"tensorfield content must start with state shape {tuple(self.state.shape)}, "
+                        f"encoding content must start with state shape {tuple(self.state.shape)}, "
                         f"got {tuple(value.shape)}"
                     )
                 trailing = tuple(value.shape[self.state.ndim :])
@@ -842,7 +840,7 @@ class TensorFieldBase(ABC, Generic[ContentT]):
                     batch_size=[count],
                     device=value.device,
                 )
-            raise TypeError(f"tensorfield content must contain only tensors or TensorDicts, got {type(value).__name__}")
+            raise TypeError(f"encoding content must contain only tensors or TensorDicts, got {type(value).__name__}")
 
         state = self.state.reshape(size)
         return TensorInput(
@@ -852,25 +850,25 @@ class TensorFieldBase(ABC, Generic[ContentT]):
         )
 
 
-TENSORFIELDS: dict[str, "Extension"] = {}
+LEAF_TYPES: dict[str, "LeafType"] = {}
 
 
-class Extension:
-    """Registry object for a tensorfield implementation.
+class LeafType:
+    """One kind of leaf: its name, accepted Arrow values, and registered components.
 
-    Register request, tensorfield, embedder, decoder, loss, output, and write
-    components with ``@extension.register(Component.Request)`` or another explicit
+    Register request, encoding, embedder, decoder, loss, output, and write
+    components with ``@leaf_type.register(Component.Request)`` or another explicit
     role. ``types`` names the Python equivalents
     of accepted canonical Arrow terminal families. Separate tuple entries are
     incompatible; types joined in one PEP 604 union may share one Arrow column.
     ``arrow`` supplies a physical-type matcher for custom Python atoms or
     overrides a standard matcher. ``lists`` admits list-valued records, such as a set of
-    labels or a vector; other extensions receive one scalar per record, and the
+    labels or a vector; other leaf types receive one scalar per record, and the
     boundary rejects list columns for them. ``requires`` maps importable module names to
     their package requirements. ``queries`` declares accepted query counts as
     an integer, tuple, or Python slice; its default is one. ``callbacks`` lists the Lightning callback
-    classes or factories every model using the extension attaches; every rank
-    must declare the same. Creating an extension with an existing name replaces
+    classes or factories every model using the leaf type attaches; every rank
+    must declare the same. Creating a leaf type with an existing name replaces
     the registry entry and emits a warning.
     """
 
@@ -886,19 +884,19 @@ class Extension:
         callbacks: Sequence[CallbackFactory] = (),
     ):
         if not isinstance(name, str):
-            raise TypeError("Extension name must be a string")
+            raise TypeError("LeafType name must be a string")
 
         if not re.match(r"^[a-z0-9_]+$", name):
-            raise ValueError("Extension name must consist of lowercase letters, numbers, and underscores only")
+            raise ValueError("LeafType name must consist of lowercase letters, numbers, and underscores only")
 
         if isinstance(queries, bool):
-            raise TypeError("Extension queries must be a non-negative integer, tuple of counts, or slice")
+            raise TypeError("LeafType queries must be a non-negative integer, tuple of counts, or slice")
         if isinstance(queries, int):
             if queries < 0:
-                raise ValueError("Extension query counts must be non-negative")
+                raise ValueError("LeafType query counts must be non-negative")
         elif isinstance(queries, tuple):
             if not queries or any(type(count) is not int or count < 0 for count in queries):
-                raise ValueError("Extension queries must contain non-negative integer counts")
+                raise ValueError("LeafType queries must contain non-negative integer counts")
         elif isinstance(queries, slice):
             start = 0 if queries.start is None else queries.start
             stop = queries.stop
@@ -910,58 +908,58 @@ class Extension:
                 or type(step) is not int
                 or step <= 0
             ):
-                raise ValueError("Extension query slices require non-negative bounds and a positive step")
+                raise ValueError("LeafType query slices require non-negative bounds and a positive step")
         else:
-            raise TypeError("Extension queries must be a non-negative integer, tuple of counts, or slice")
+            raise TypeError("LeafType queries must be a non-negative integer, tuple of counts, or slice")
 
         if not isinstance(lists, bool):
-            raise TypeError(f"Extension lists must be a bool, got {type(lists).__name__}")
+            raise TypeError(f"LeafType lists must be a bool, got {type(lists).__name__}")
 
         if not isinstance(types, tuple):
-            raise TypeError("Extension types must be a tuple of types or PEP 604 unions")
+            raise TypeError("LeafType types must be a tuple of types or PEP 604 unions")
         if not types:
-            raise ValueError("Extension types must contain at least one value type family")
+            raise ValueError("LeafType types must contain at least one value type family")
 
         families: list[tuple[type[Any], ...]] = []
         type_to_family: dict[type[Any], int] = {}
         for family_index, family in enumerate(types):
             members = get_args(family) if isinstance(family, UnionType) else (family,)
             if not members or any(member is Any or not isinstance(member, type) for member in members):
-                raise TypeError("Extension types must contain only concrete types or PEP 604 unions of concrete types")
+                raise TypeError("LeafType types must contain only concrete types or PEP 604 unions of concrete types")
             if type(None) in members:
-                raise TypeError("Extension types must not include NoneType; null is represented by field state")
+                raise TypeError("LeafType types must not include NoneType; null is represented by field state")
             if any(issubclass(member, (list, tuple, np.ndarray, np.generic, Iterator)) for member in members):
                 raise TypeError(
-                    "Extension types declare canonical terminal Python atoms; "
+                    "LeafType types declare canonical terminal Python atoms; "
                     "sequences, iterators, ndarrays, and NumPy scalar classes are prepared structurally"
                 )
 
             for member in members:
                 if member in type_to_family:
                     raise ValueError(
-                        f"Extension value type {member.__name__} appears in more than one compatibility family"
+                        f"LeafType value type {member.__name__} appears in more than one compatibility family"
                     )
                 type_to_family[member] = family_index
             families.append(cast(tuple[type[Any], ...], tuple(members)))
 
         if arrow is not None and not isinstance(arrow, Mapping):
-            raise TypeError("Extension arrow must be a mapping from declared value types to Arrow matchers")
+            raise TypeError("LeafType arrow must be a mapping from declared value types to Arrow matchers")
         declared = {} if arrow is None else dict(arrow)
         unknown = [member for member in declared if member not in type_to_family]
         if unknown:
             names = ", ".join(getattr(member, "__name__", repr(member)) for member in unknown)
-            raise ValueError(f"Extension arrow matcher type(s) are absent from types: {names}")
+            raise ValueError(f"LeafType arrow matcher type(s) are absent from types: {names}")
         invalid = [member for member, matcher in declared.items() if not callable(matcher)]
         if invalid:
             names = ", ".join(member.__name__ for member in invalid)
-            raise TypeError(f"Extension Arrow matcher(s) must be callable: {names}")
+            raise TypeError(f"LeafType Arrow matcher(s) must be callable: {names}")
         missing = [member for member in type_to_family if member not in MATCHERS and member not in declared]
         if missing:
             names = ", ".join(member.__name__ for member in missing)
-            raise TypeError(f"Extension custom value type(s) require arrow matchers: {names}")
+            raise TypeError(f"LeafType custom value type(s) require arrow matchers: {names}")
 
         if requires is not None and not isinstance(requires, Mapping):
-            raise TypeError("Extension requires must be a mapping from import names to pip requirements")
+            raise TypeError("LeafType requires must be a mapping from import names to pip requirements")
         dependencies = {} if requires is None else dict(requires)
         invalid_imports = [
             module
@@ -970,7 +968,7 @@ class Extension:
         ]
         if invalid_imports:
             names = ", ".join(repr(module) for module in invalid_imports)
-            raise ValueError(f"Extension requires contains invalid Python import name(s): {names}")
+            raise ValueError(f"LeafType requires contains invalid Python import name(s): {names}")
         invalid_requirements = [
             module
             for module, requirement in dependencies.items()
@@ -978,13 +976,13 @@ class Extension:
         ]
         if invalid_requirements:
             names = ", ".join(repr(module) for module in invalid_requirements)
-            raise ValueError(f"Extension requires contains empty or non-string pip requirement(s) for: {names}")
+            raise ValueError(f"LeafType requires contains empty or non-string pip requirement(s) for: {names}")
 
         if isinstance(callbacks, (str, bytes)) or not isinstance(callbacks, Sequence):
-            raise TypeError("Extension callbacks must be a sequence of Lightning Callback classes or factories")
+            raise TypeError("LeafType callbacks must be a sequence of Lightning Callback classes or factories")
         for factory in callbacks:
             if not callable(factory) or not isinstance(factory(), Callback):
-                raise TypeError(f"Extension callback factory for '{name}' must produce a Lightning Callback")
+                raise TypeError(f"LeafType callback factory for '{name}' must produce a Lightning Callback")
 
         self.name: str = name
         self.queries: int | tuple[int, ...] | slice = queries
@@ -1003,14 +1001,14 @@ class Extension:
         self.callback_factories: tuple[CallbackFactory, ...] = tuple(callbacks)
         self.parent_request: type[RequestBase] | None = None
 
-        if name in TENSORFIELDS:
+        if name in LEAF_TYPES:
             warnings.warn(
-                f"Extension '{name}' already registered; overriding existing tensorfield extension",
+                f"leaf type '{name}' already registered; overriding its registration",
                 UserWarning,
                 stacklevel=2,
             )
 
-        TENSORFIELDS[name] = self
+        LEAF_TYPES[name] = self
 
     @classmethod
     def inherit(
@@ -1032,14 +1030,14 @@ class Extension:
         at creation; callbacks append and requirements merge by import name.
         """
         matches = [
-            extension for extension in TENSORFIELDS.values() if extension.components.get(Component.Request) is parent
+            leaf_type for leaf_type in LEAF_TYPES.values() if leaf_type.components.get(Component.Request) is parent
         ]
         if len(matches) != 1:
-            raise ValueError("Extension.inherit requires a uniquely registered tensorfield Request constructor")
+            raise ValueError("LeafType.inherit requires a uniquely registered leaf type Request constructor")
         source = matches[0]
         value_types = source.types if types is None else types
         if not isinstance(value_types, tuple):
-            raise TypeError("Extension types must be a tuple of types or PEP 604 unions")
+            raise TypeError("LeafType types must be a tuple of types or PEP 604 unions")
         members = {
             member
             for family in value_types
@@ -1049,15 +1047,15 @@ class Extension:
         matchers = {member: matcher for member, matcher in source.matchers.items() if member in members}
         if arrow is not None:
             if not isinstance(arrow, Mapping):
-                raise TypeError("Extension arrow must be a mapping from declared value types to Arrow matchers")
+                raise TypeError("LeafType arrow must be a mapping from declared value types to Arrow matchers")
             matchers.update(arrow)
         if requires is not None and not isinstance(requires, Mapping):
-            raise TypeError("Extension requires must be a mapping from import names to pip requirements")
+            raise TypeError("LeafType requires must be a mapping from import names to pip requirements")
         if isinstance(callbacks, (str, bytes)) or not isinstance(callbacks, Sequence):
-            raise TypeError("Extension callbacks must be a sequence of Lightning Callback classes or factories")
+            raise TypeError("LeafType callbacks must be a sequence of Lightning Callback classes or factories")
 
         request = pydantic.create_model(f"{name}_Request", __base__=parent, type=(cast(Any, Literal)[name], name))
-        extension = cls(
+        leaf_type = cls(
             name,
             types=value_types,
             queries=source.queries if queries is None else queries,
@@ -1068,13 +1066,13 @@ class Extension:
         )
         # Pickle resolves dynamic request classes by module and qualified name.
         globals()[request.__name__] = request
-        extension.parent_request = parent
-        extension.components = ChainMap(extension.own_components, {Component.Request: request}, source.components)
-        return extension
+        leaf_type.parent_request = parent
+        leaf_type.components = ChainMap(leaf_type.own_components, {Component.Request: request}, source.components)
+        return leaf_type
 
     @property
     def types(self) -> tuple[ValueTypeFamily, ...]:
-        """Registered canonical atom families consumed by this extension."""
+        """Registered canonical atom families consumed by this leaf type."""
         return self.value_types
 
     def require(self, *, address: Address) -> None:
@@ -1100,7 +1098,7 @@ class Extension:
         modules = ", ".join(repr(module) for module in missing)
         noun = "package" if len(missing) == 1 else "packages"
         raise ModuleNotFoundError(
-            f"model field '{address}' uses extension '{self.name}', which requires uninstalled {noun}: "
+            f"model field '{address}' uses leaf type '{self.name}', which requires uninstalled {noun}: "
             f"{modules}; install with `uv add {command}`",
             name=missing[0],
         )
@@ -1146,7 +1144,7 @@ class Extension:
         return len(families) <= 1
 
     def canonical(self, datatype: pa.DataType) -> pa.DataType:
-        """Resolve Arrow encodings that wrap an extension's declared atom types."""
+        """Resolve Arrow encodings that wrap a leaf type's declared atom types."""
 
         if pa.types.is_dictionary(datatype):
             return self.canonical(datatype.value_type)
@@ -1213,7 +1211,7 @@ class Extension:
         if pa.types.is_union(values.type) and not pa.types.is_union(datatype):
             values = cast(pa.UnionArray, values)
             codes, offsets = variants(values)
-            # nulls accepts any Arrow datatype, including registered extensions.
+            # nulls accepts any Arrow datatype, including registered extension types.
             result = pa.nulls(len(values), type=cast(pa.DataType, datatype))  # pyrefly: ignore [no-matching-overload]
             for index, code in enumerate(values.type.type_codes):
                 selected = codes == code
@@ -1256,7 +1254,7 @@ class Extension:
         return pc.cast(values, datatype, safe=True)
 
     def require_scalar(self, datatype: pa.DataType, *, address: Address) -> None:
-        """Reject list-valued records unless this extension declared ``lists=True``."""
+        """Reject list-valued records unless this leaf type declared ``lists=True``."""
 
         canonical = self.canonical(datatype)
         if self.lists or not (
@@ -1264,7 +1262,7 @@ class Extension:
         ):
             return
         raise TypeError(
-            f"extension '{self.name}' at address '{address}' expects one scalar value per record, "
+            f"leaf type '{self.name}' at address '{address}' expects one scalar value per record, "
             f"got list type {datatype}; select one element with a query such as 'name[0]', "
             f"or reshape the column in a preprocessor"
         )
@@ -1275,17 +1273,17 @@ class Extension:
         *,
         address: Address,
     ) -> pa.Array | pa.ChunkedArray:
-        """Validate one whole Arrow leaf column at the extension boundary."""
+        """Validate one whole Arrow leaf column at the leaf type boundary."""
 
         if not isinstance(values, (pa.Array, pa.ChunkedArray)):
             raise TypeError(
-                f"extension '{self.name}' at address '{address}' requires an Arrow array, got {type(values).__name__}"
+                f"leaf type '{self.name}' at address '{address}' requires an Arrow array, got {type(values).__name__}"
             )
         self.require_scalar(values.type, address=address)
         if not self.accepts(values.type):
             expected = ", ".join(" | ".join(member.__name__ for member in members) for members in self.families)
             raise TypeError(
-                f"extension '{self.name}' at address '{address}' does not accept Arrow type {values.type}; "
+                f"leaf type '{self.name}' at address '{address}' does not accept Arrow type {values.type}; "
                 f"expected terminal atoms compatible with {expected}; normalize it in a preprocessor"
             )
         datatype = self.canonical(values.type)
@@ -1293,7 +1291,7 @@ class Extension:
             return self.normalize(values, datatype)
         except pa.ArrowException as error:
             raise TypeError(
-                f"extension '{self.name}' at address '{address}' cannot safely normalize Arrow type "
+                f"leaf type '{self.name}' at address '{address}' cannot safely normalize Arrow type "
                 f"{values.type} to {datatype}; normalize it in a preprocessor"
             ) from error
 
@@ -1313,7 +1311,7 @@ class Extension:
     ) -> Callable[[RegisterT], RegisterT] | RegisterT | None:
         """Register an explicit role directly or return its identity decorator.
 
-        Class roles require their corresponding extension base class. Hooks
+        Class roles require their corresponding base class. Hooks
         follow the declared protocols without constraining callable names,
         annotations, or introspectable signatures. Only output and write may
         explicitly register None, retaining their optional no-op behavior.
@@ -1322,17 +1320,17 @@ class Extension:
         if obj is OMITTED:
             return partial(self.register, key)
         if key in self.own_components:
-            raise ValueError(f"Component '{key}' already registered in extension '{self.name}'")
+            raise ValueError(f"Component '{key}' already registered in leaf type '{self.name}'")
         if obj is None:
             if key not in {Component.output, Component.write}:
                 raise TypeError(
-                    f"extension '{self.name}' component '{key}' cannot be None; "
+                    f"leaf type '{self.name}' component '{key}' cannot be None; "
                     "only output and write may be registered as None"
                 )
         else:
             base = {
                 Component.Request: RequestBase,
-                Component.TensorField: TensorFieldBase,
+                Component.Encoding: EncodingBase,
                 Component.Embedder: EmbedderBase,
                 Component.Decoder: DecoderBase,
             }.get(key)
@@ -1340,20 +1338,20 @@ class Extension:
                 if not isinstance(obj, type) or not issubclass(obj, base):
                     actual = obj.__name__ if isinstance(obj, type) else type(obj).__name__
                     raise TypeError(
-                        f"extension '{self.name}' component '{key}' must be a subclass of {key}Base, got {actual}"
+                        f"leaf type '{self.name}' component '{key}' must be a subclass of {key}Base, got {actual}"
                     )
                 if key == Component.Request and self.parent_request is not None:
                     request = cast(type[RequestBase], obj)
                     if not issubclass(request, self.parent_request):
-                        raise TypeError(f"extension '{self.name}' Request must inherit its parent Request constructor")
+                        raise TypeError(f"leaf type '{self.name}' Request must inherit its parent Request constructor")
                     field = request.model_fields["type"]
                     if field.default != self.name or get_args(field.annotation) != (self.name,):
                         raise ValueError(
-                            f"extension '{self.name}' Request must retain its '{self.name}' type discriminator; "
-                            "subclass the inherited extension.Request"
+                            f"leaf type '{self.name}' Request must retain its '{self.name}' type discriminator; "
+                            "subclass the inherited leaf_type.Request"
                         )
             elif not callable(obj):
-                raise TypeError(f"extension '{self.name}' component '{key}' must be callable, got {type(obj).__name__}")
+                raise TypeError(f"leaf type '{self.name}' component '{key}' must be callable, got {type(obj).__name__}")
 
         value = cast(ComponentValue | None, obj)
         self.own_components[key] = value
@@ -1383,15 +1381,15 @@ class Extension:
         if component == Component.learn:
             return default_learn
 
-        raise AttributeError(f"Extension '{self.name}' has no component '{component}'")
+        raise AttributeError(f"leaf type '{self.name}' has no component '{component}'")
 
     @property
     def Request(self) -> type[RequestBase]:
         return cast(type[RequestBase], self.component(Component.Request))
 
     @property
-    def TensorField(self) -> type[TensorFieldBase]:
-        return cast(type[TensorFieldBase], self.component(Component.TensorField))
+    def Encoding(self) -> type[EncodingBase]:
+        return cast(type[EncodingBase], self.component(Component.Encoding))
 
     @property
     def Embedder(self) -> type[EmbedderBase]:

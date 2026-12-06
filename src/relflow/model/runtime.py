@@ -27,10 +27,10 @@ from relflow.data.processors import (
 )
 from relflow.distributed import all_reduce_max
 from relflow.leaves.base import (
-    TENSORFIELDS,
+    LEAF_TYPES,
     DecoderBase,
     EmbedderBase,
-    TensorFieldBase,
+    EncodingBase,
 )
 from relflow.logging import logger
 from relflow.model import prediction as output
@@ -152,7 +152,7 @@ def rows(module: Model, inputs: EncodedInput) -> int:
     if inputs.batch_dims:
         return int(inputs.batch_size[0])
     address = next(iter(module.schema.active_requests), None)
-    return 0 if address is None else int(cast(TensorFieldBase, inputs[address]).state.shape[0])
+    return 0 if address is None else int(cast(EncodingBase, inputs[address]).state.shape[0])
 
 
 def ingress(source: PredictionInput) -> pa.Table | pa.RecordBatch:
@@ -212,7 +212,7 @@ def observations(
 def transfer(value: TensorDict, device: torch.device) -> TensorDict:
     """Move encoded tensors to ``device``.
 
-    MPS holds no float64, so tensorfields that keep source values wide
+    MPS holds no float64, so encodings that keep source values wide
     continue there in float32.
     """
     if device.type == "mps":
@@ -277,10 +277,10 @@ def compute(
     geometry = cast(TensorDict, inputs[Address()]) if Address() in inputs.keys() else None
 
     for address in plan.requests:
-        tensorfield = cast(TensorFieldBase, inputs[address])
+        encoding = cast(EncodingBase, inputs[address])
         node_module = cast(NodeModule, module.nodes[address])
         embedder: EmbedderBase = node_module.embedder
-        embedded = locate(embedder.embed(tensorfield), schema=module.schema, geometry=geometry)
+        embedded = locate(embedder.embed(encoding), schema=module.schema, geometry=geometry)
         if embedded.destination is None:
             raise ValueError(f"parcel from '{embedded.origin}' has no destination")
         processed[embedded.destination].append(embedded)
@@ -341,7 +341,7 @@ def compute(
 
     for route in decoders:
         address = route.address
-        tensorfield = cast(TensorFieldBase, inputs[address])
+        encoding = cast(EncodingBase, inputs[address])
         # A reduced ancestor hands the decoders beneath it its summary and its encoded sequence.
         parcels = []
         for item in route.heritage:
@@ -358,18 +358,18 @@ def compute(
         node_module = cast(NodeModule, module.nodes[address])
         decoder: DecoderBase = node_module.decoder
         contexts = [outgoing[item] for item in decoder.context_addresses if item in outgoing]
-        decode = decoder if predict else partial(decoder.objective, selection=tensorfield.trainable)
+        decode = decoder if predict else partial(decoder.objective, selection=encoding.trainable)
         prediction = decode(
             parcels,
             contexts=contexts,
-            batch_size=tensorfield.state.shape[0],
-            device=tensorfield.state.device,
+            batch_size=encoding.state.shape[0],
+            device=encoding.state.device,
             embed=route.embed,
-            target_shape=tuple(tensorfield.state.shape[1:]),
+            target_shape=tuple(encoding.state.shape[1:]),
             geometry=geometry,
         )
         prediction.geometry = geometry
-        prediction.payload[TensorKey.inferred] = (tensorfield.inferred if predict else tensorfield.trainable).flatten(
+        prediction.payload[TensorKey.inferred] = (encoding.inferred if predict else encoding.trainable).flatten(
             start_dim=1
         )
         predictions.append(prediction)
@@ -401,7 +401,7 @@ def objective(
                 for value in prediction.payload.values(include_nested=True, leaves_only=True)
                 if torch.is_tensor(value) and value.requires_grad
             )
-        # Extension losses and scalar metrics stay local to ranks with selected
+        # Leaf type losses and scalar metrics stay local to ranks with selected
         # targets; decoder anchors retain backward participation on their peers.
         if prediction.address not in local:
             continue
@@ -603,9 +603,9 @@ def learn(
         return
 
     learners = {
-        address: TENSORFIELDS[request.type]
+        address: LEAF_TYPES[request.type]
         for address, request in module.schema.active_requests.items()
-        if Component.learn in TENSORFIELDS[request.type].components
+        if Component.learn in LEAF_TYPES[request.type].components
     }
     missing = set(learners) - set(observations)
     extra = set(observations) - set(learners)
@@ -636,7 +636,7 @@ def encode(
     seed: int = 0,
     epoch: int = 0,
 ) -> EncodedInput:
-    """Encode one Polars or Arrow input unit to tensorfields."""
+    """Encode one Polars or Arrow input unit to leaf encodings."""
 
     normalized = Strata.normalize(strata)
     if isinstance(batch, pl.DataFrame):

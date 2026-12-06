@@ -828,7 +828,7 @@ def test_jitter_and_l1_reconstruction_loss(visual, tmp_path):
     model.train()
     predictions = model(batch, strata=rf.Strata.train)
     total_loss = sum(
-        rf.TENSORFIELDS["video"].loss(model, pred, batch[pred.address], rf.Strata.train) for pred in predictions
+        rf.LEAF_TYPES["video"].loss(model, pred, batch[pred.address], rf.Strata.train) for pred in predictions
     )
     assert torch.isfinite(total_loss) and total_loss.item() > 0.0
 

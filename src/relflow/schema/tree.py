@@ -1,4 +1,4 @@
-"""Schema tree node primitives used by models and tensorfields."""
+"""Schema tree node primitives used by models and leaf types."""
 
 import functools
 from collections.abc import Mapping
@@ -70,7 +70,7 @@ class Address(str):
 
 
 class Node(NodeMixin, pydantic.BaseModel):
-    """Base schema tree node shared by branches, tensorfield requests, and twigs."""
+    """Base schema tree node shared by branches, leaf requests, and twigs."""
 
     model_config = pydantic.ConfigDict(extra="forbid")
 
@@ -233,9 +233,9 @@ def selections(node: Field) -> tuple[Selection, ...]:
 
 
 class Leaf(Field):
-    """Base tensorfield request node.
+    """Base leaf request node.
 
-    Concrete tensorfield constructors such as `Number` and `Category` inherit
+    Concrete leaf type constructors such as `Number` and `Category` inherit
     from this class through their registered request models.
     Options must be declared fields; use ``description`` for notes.
     """
@@ -257,7 +257,7 @@ class Leaf(Field):
 
     def __init__(self, **data: Any) -> None:
         if "name" in data:
-            raise TypeError("tensorfield names come from the parent; use field_name=Tensorfield(...)")
+            raise TypeError("leaf names come from the parent; pass it by keyword, such as amount=rf.Number(...)")
         super().__init__(**data)
 
     @pydantic.model_validator(mode="after")
@@ -314,10 +314,10 @@ class Leaf(Field):
     @classmethod
     def check_type(cls, value: str) -> str:
         import relflow.leaves.builtin  # noqa: F401
-        from relflow.leaves.base import TENSORFIELDS
+        from relflow.leaves.base import LEAF_TYPES
 
-        if value not in TENSORFIELDS:
-            raise ValueError(f"unknown tensor field type: {value}")
+        if value not in LEAF_TYPES:
+            raise ValueError(f"unknown leaf type: {value}")
 
         return value
 
@@ -341,10 +341,10 @@ class Leaf(Field):
     def post_bind_validate(self) -> None:
         """Check scoped queries and source counts against the live registry."""
         from relflow.data.query import origin
-        from relflow.leaves.base import TENSORFIELDS
+        from relflow.leaves.base import LEAF_TYPES
 
         count = len(self.queries())
-        expected = TENSORFIELDS[self.type].queries
+        expected = LEAF_TYPES[self.type].queries
         if isinstance(expected, int):
             allowed = count == expected
         elif isinstance(expected, tuple):
@@ -357,7 +357,7 @@ class Leaf(Field):
             )
         if not allowed:
             raise ValueError(
-                f"field '{self.address}' with extension '{self.type}' expects queries {expected!r}, got {count}"
+                f"field '{self.address}' with leaf type '{self.type}' expects queries {expected!r}, got {count}"
             )
         for expression in self.queries():
             origin(expression, address=str(self.address))

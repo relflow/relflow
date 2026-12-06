@@ -75,8 +75,8 @@ class NodeAttribute(pydantic.BaseModel):
     name: str = pydantic.Field(
         description=(
             "Queryable node attribute. Built-ins include name, type, address, parent, "
-            "children, ancestors, descendants, and reconstruct. Declared tensorfield "
-            "options, including description and extension-specific fields, are also queryable."
+            "children, ancestors, descendants, and reconstruct. Declared leaf "
+            "options, including description and leaf-type-specific fields, are also queryable."
         )
     )
 

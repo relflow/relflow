@@ -48,7 +48,7 @@ def test_period_content_loss_and_angle_exclude_null_targets(monkeypatch: pytest.
     tracked = {}
     monkeypatch.setattr(model, "track", lambda names, value, **options: tracked.setdefault(names[2:], value))
 
-    rf.TENSORFIELDS["period"].loss(model, prediction, field, Strata.train)
+    rf.LEAF_TYPES["period"].loss(model, prediction, field, Strata.train)
 
     angle = 2 * math.pi * 3 / 7
     assert tracked[Metric.loss, TensorKey.content, "day_of_week"].item() == pytest.approx((1 - math.cos(angle)) / 2)

@@ -5,7 +5,7 @@ import pytest
 import relflow as rf
 from relflow.data.iterables import encode
 from relflow.data.ragged import coalesce
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.model.binding import bind
 from relflow.schema.enums import State, Strata, TensorKey
 from tests.support.arrow import table as arrow_table
@@ -104,15 +104,15 @@ def test_category_observes_pristine_values_before_mask_projection(options):
 def test_fully_skipped_source_is_prepared_and_observed(monkeypatch):
     configured = rf.Model(preset="small", d_model=8, value=rf.Category(predict=True))
     source = arrow_table([{"value": "A"}, {"value": "B"}])
-    extension = TENSORFIELDS["category"]
-    prepare = extension.prepare
+    leaf_type = LEAF_TYPES["category"]
+    prepare = leaf_type.prepare
     seen = []
 
     def spy(values, *, address):
         seen.append(values.to_pylist())
         return prepare(values, address=address)
 
-    monkeypatch.setattr(extension, "prepare", spy)
+    monkeypatch.setattr(leaf_type, "prepare", spy)
     encoded = encode(
         source,
         configured.schema,
@@ -140,9 +140,9 @@ def test_number_learns_pristine_moments_once_before_forward():
         Strata.train,
         configured.interprocess_encoding_context,
     )
-    extension = TENSORFIELDS["number"]
+    leaf_type = LEAF_TYPES["number"]
 
-    extension.learn(
+    leaf_type.learn(
         module=configured,
         observation=encoded.observations["/value"],
         address="/value",

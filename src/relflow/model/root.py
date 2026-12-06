@@ -24,7 +24,7 @@ from relflow._version import __version__
 from relflow.data.geometry import Encoded, Retain
 from relflow.data.modules.base import EncodedInput, InterprocessEncodingContext
 from relflow.data.processors import PostprocessorInput, PreprocessorInput, arrow, polars
-from relflow.leaves.base import TENSORFIELDS, Extension
+from relflow.leaves.base import LEAF_TYPES, LeafType
 from relflow.logging import logger
 from relflow.logging.throughput import ThroughputLogger
 from relflow.model import compiler, prediction, runtime
@@ -116,7 +116,7 @@ _DEFAULT_REDUCTION = Attention()
 class Model(lit.LightningModule, metaclass=declaration.Declarations):
     """Neural model generated from a `relflow` schema tree.
 
-    `Model` owns the schema tree, tensorfield embedders, branch
+    `Model` owns the schema tree, leaf embedders, branch
     encoders, decoders, and convenience methods for prediction, checkpointing,
     schema display and mutation.
 
@@ -438,7 +438,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
 
         ``encoders`` selects branch encoder stacks; ``pools`` selects learned
         attention pools in branches and decoders. Routing, coordinate encoders,
-        tensorfield operations, and losses keep their existing execution paths.
+        leaf encodings, and losses keep their existing execution paths.
         Each region uses ``torch.compile(fullgraph=True)`` lazily on real inputs.
 
         Calls replace the previous selection. Set both switches to ``False``
@@ -566,8 +566,8 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
             callbacks.append(ThroughputLogger())
 
         for request in self.schema.active_requests.values():
-            extension: Extension = TENSORFIELDS[request.type]
-            for factory in extension.callback_factories:
+            leaf_type: LeafType = LEAF_TYPES[request.type]
+            for factory in leaf_type.callback_factories:
                 if factory in factories:
                     continue
 
@@ -653,7 +653,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
 
     @property
     def interprocess_encoding_context(self) -> InterprocessEncodingContext:
-        """Return extension-owned resources shared with encoding workers."""
+        """Return leaf-type-owned resources shared with encoding workers."""
         contexts: InterprocessEncodingContext = {}
         for address in self.schema.active_requests:
             state = cast(NodeModule, self.nodes[address]).embedder.context
@@ -1132,7 +1132,7 @@ class Model(lit.LightningModule, metaclass=declaration.Declarations):
         return polars(combined, context="prediction output")
 
     def on_before_batch_transfer(self, batch: Any, dataloader_idx: int) -> Any:
-        """Commit extension resources before DDP starts this batch's graph."""
+        """Commit leaf type resources before DDP starts this batch's graph."""
         if isinstance(batch, Encoded):
             trainer = self.trainer
             strata = (

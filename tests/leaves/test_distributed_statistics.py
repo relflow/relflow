@@ -1,4 +1,4 @@
-"""Independent extension statistics share ranks while retaining fresh state."""
+"""Independent leaf type statistics share ranks while retaining fresh state."""
 
 from datetime import timedelta
 from pathlib import Path

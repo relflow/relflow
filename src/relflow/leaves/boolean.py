@@ -24,9 +24,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -44,7 +44,7 @@ if TYPE_CHECKING:
     from relflow.schema.structure import Branch
 
 
-boolean: Extension = Extension(name="boolean", types=(bool,), callbacks=(CounterUpdateCallback,))
+boolean: LeafType = LeafType(name="boolean", types=(bool,), callbacks=(CounterUpdateCallback,))
 BOOLEAN_VALUES = (-1.0, 0.0, 1.0)
 Threshold = Annotated[float, pydantic.Field(ge=0.0, le=1.0)]
 Thresholds = Annotated[list[Threshold], pydantic.Field(min_length=1)]
@@ -149,9 +149,9 @@ def observe(
     )
 
 
-@boolean.register(Component.TensorField)
+@boolean.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     content: torch.Tensor
     state: torch.Tensor
     present: torch.Tensor
@@ -305,7 +305,7 @@ class Decoder(DecoderBase):
 
 
 @boolean.register(Component.loss)
-def loss(module: Model, prediction: Prediction, batch: TensorFieldBase, strata: Strata) -> torch.Tensor:
+def loss(module: Model, prediction: Prediction, batch: EncodingBase, strata: Strata) -> torch.Tensor:
     address = prediction.address
     embedder: Embedder = cast(Embedder, module.nodes[address].embedder)
     trainable = batch.trainable.reshape(-1)

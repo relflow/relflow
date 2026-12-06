@@ -32,7 +32,7 @@ class BranchDefaults(pydantic.BaseModel):
 
 
 class LeafDefaults(pydantic.BaseModel):
-    """Defaults for the common extension decoder contract."""
+    """Defaults for the common leaf decoder contract."""
 
     model_config = pydantic.ConfigDict(frozen=True, extra="forbid")
 

@@ -19,9 +19,9 @@ from relflow.leaves.base import (
     Context,
     DecoderBase,
     EmbedderBase,
-    Extension,
+    EncodingBase,
+    LeafType,
     RequestBase,
-    TensorFieldBase,
     TensorInput,
     masks,
     resolve,
@@ -38,7 +38,7 @@ if TYPE_CHECKING:
     from relflow.schema.structure import Branch
 
 
-hashable: Extension = Extension(name="hash", types=(int, str, bytes), callbacks=(Metrics,))
+hashable: LeafType = LeafType(name="hash", types=(int, str, bytes), callbacks=(Metrics,))
 
 
 class Buckets(Totals):
@@ -66,7 +66,7 @@ _BINARY_SEED: int = 0x62
 
 @hashable.register(Component.Request)
 class Request(RequestBase):
-    """Hash-based tensorfield with no learned identity vocabulary.
+    """Hash-based encoding with no learned identity vocabulary.
 
     Content is a static function of the input value: `n_hashes` independent
     deterministic hash lanes produce a fixed-length integer vector per slot.
@@ -109,9 +109,9 @@ class Request(RequestBase):
         ) -> None: ...
 
 
-@hashable.register(Component.TensorField)
+@hashable.register(Component.Encoding)
 @tensorclass
-class TensorField(TensorFieldBase[torch.Tensor]):
+class Encoding(EncodingBase[torch.Tensor]):
     state: torch.Tensor
     content: torch.Tensor
     present: torch.Tensor
@@ -274,7 +274,7 @@ class Decoder(DecoderBase):
 def loss(
     module: Model,
     prediction: Prediction,
-    batch: TensorFieldBase,
+    batch: EncodingBase,
     strata: Strata,
 ) -> torch.Tensor:
     N: int = cast(torch.Tensor, batch.targets[TensorKey.state]).numel()

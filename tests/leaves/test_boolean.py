@@ -14,7 +14,7 @@ from relflow.leaves.boolean import (
     BooleanCounter,
     Decoder,
     Embedder,
-    TensorField,
+    Encoding,
     loss,
     write,
 )
@@ -41,7 +41,7 @@ def build_schema(*, threshold: float | list[float] = 0.5, predict: bool = False)
     )
 
 
-def tensorfield(groups: list[list[list[Any]]], *, schema: Schema, strata: Strata) -> TensorField:
+def encoding(groups: list[list[list[Any]]], *, schema: Schema, strata: Strata) -> Encoding:
     batch = arrow_table(
         [
             {"groups": [{"items": [{"enabled": value} for value in items]} for items in observation]}
@@ -50,15 +50,15 @@ def tensorfield(groups: list[list[list[Any]]], *, schema: Schema, strata: Strata
     )
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
     )
 
 
-def test_boolean_tensorfield_encodes_nested_values_without_vocabulary():
+def test_boolean_encoding_encodes_nested_values_without_vocabulary():
     schema = build_schema()
-    field = tensorfield(
+    field = encoding(
         groups=[[[False, True, None], [np.bool_(True)]]],
         schema=schema,
         strata=Strata.train,
@@ -75,9 +75,9 @@ def test_boolean_tensorfield_encodes_nested_values_without_vocabulary():
     ]
 
 
-def test_boolean_tensorfield_rejects_integer_lookalikes():
+def test_boolean_encoding_rejects_integer_lookalikes():
     with pytest.raises(TypeError, match="does not accept Arrow type int64.*compatible with bool"):
-        tensorfield(
+        encoding(
             groups=[[[1]]],
             schema=build_schema(),
             strata=Strata.train,
@@ -101,7 +101,7 @@ def test_boolean_embedder_is_vocabulary_free_and_registers_fixed_value_buffer():
 def test_boolean_embedder_maps_false_zero_and_true_to_initialized_rows():
     schema = build_schema()
     embedder = Embedder(schema=schema, address=ADDRESS)
-    field = tensorfield(
+    field = encoding(
         groups=[[[False, True, None]]],
         schema=schema,
         strata=Strata.train,
@@ -128,7 +128,7 @@ class TrackingModule:
 @pytest.mark.parametrize("strata", [Strata.train, Strata.validate])
 def test_boolean_loss_tracks_batch_scores_for_training_and_stateful_evaluation_metrics(strata):
     schema = build_schema(threshold=[0.25, 0.75], predict=True)
-    field = tensorfield(
+    field = encoding(
         groups=[[[False, True]], [[True, False]]],
         schema=schema,
         strata=strata,
@@ -176,7 +176,7 @@ def test_boolean_loss_tracks_batch_scores_for_training_and_stateful_evaluation_m
 def test_boolean_training_metric_states_do_not_retain_the_autograd_graph():
     schema = build_schema(predict=True)
     module = TrackingModule(schema, Embedder(schema, ADDRESS), Decoder(schema, ADDRESS))
-    field = tensorfield(groups=[[[False, True]], [[True, False]]], schema=schema, strata=Strata.train)
+    field = encoding(groups=[[[False, True]], [[True, False]]], schema=schema, strata=Strata.train)
     payload = {
         TensorKey.state: torch.zeros(*field.state.shape, len(State), requires_grad=True),
         TensorKey.content: torch.zeros(*field.content.shape, 1, requires_grad=True),
@@ -197,7 +197,7 @@ def test_boolean_training_without_valued_targets_does_not_repeat_previous_batch_
     schema = build_schema(predict=True)
     module = TrackingModule(schema, Embedder(schema, ADDRESS), Decoder(schema, ADDRESS))
     for groups, missing in [([[[False, True]]], False), ([[[None]]], True)]:
-        field = tensorfield(groups=groups, schema=schema, strata=Strata.train)
+        field = encoding(groups=groups, schema=schema, strata=Strata.train)
         prediction = Prediction(
             address=ADDRESS,
             payload=TensorDict(
@@ -276,7 +276,7 @@ def test_boolean_thresholds_configure_unique_metrics_and_one_auc():
 
 def test_boolean_metrics_ignore_null_and_padded_targets():
     schema = build_schema(predict=True)
-    field = tensorfield(
+    field = encoding(
         groups=[[[False, True, None]]],
         schema=schema,
         strata=Strata.train,
@@ -311,7 +311,7 @@ def test_boolean_metrics_ignore_null_and_padded_targets():
 
 def test_boolean_non_valued_batch_only_trains_state_and_does_not_update_content_metrics():
     schema = build_schema(threshold=[0.25, 0.75], predict=True)
-    field = tensorfield(
+    field = encoding(
         groups=[[[None]]],
         schema=schema,
         strata=Strata.train,

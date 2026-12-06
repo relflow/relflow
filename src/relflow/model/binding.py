@@ -11,7 +11,7 @@ from lightning.pytorch.strategies import DDPStrategy
 from torch.nn.parallel import DistributedDataParallel
 
 from relflow.data.geometry import Encoded
-from relflow.leaves.base import TENSORFIELDS, Bind, TensorFieldBase
+from relflow.leaves.base import LEAF_TYPES, Bind, EncodingBase
 from relflow.leaves.shared.resize import Resize
 from relflow.schema.enums import Component, Strata
 
@@ -72,13 +72,13 @@ def bind(module: Model, batch: Encoded, strata: Strata) -> Encoded:
     tensors = batch.tensors.clone(recurse=False)
     observations = dict(batch.observations)
     for address, binding in sorted(batch.bindings.items()):
-        extension = TENSORFIELDS[module.schema.requests[address].type]
-        field = cast(TensorFieldBase, batch.tensors[address].clone())
+        leaf_type = LEAF_TYPES[module.schema.requests[address].type]
+        field = cast(EncodingBase, batch.tensors[address].clone())
         observation = observations.get(address)
         if observation is not None:
             observation = observation.clone()
             observations[address] = observation
-        cast(Bind, extension.component(Component.bind))(
+        cast(Bind, leaf_type.component(Component.bind))(
             module, field, observation, binding, address=address, strata=strata, resize=resize
         )
         tensors[address] = field

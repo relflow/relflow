@@ -161,7 +161,7 @@ class VocabularyBatch:
         """Map worker IDs to model rows; ``-1`` wraps to the unavailable row the mapping reserves.
 
         Workers issue IDs below this batch's width, so a wider ID means the
-        tensorfield was bound to another batch. Validating here on the host
+        encoding was bound to another batch. Validating here on the host
         keeps the embedder free of per-step device synchronization.
         """
         if values.numel() and bool((values.lt(-1) | values.ge(self.size)).any()):
@@ -249,7 +249,7 @@ class VocabularyState:
         folded = cast(pa.Array, fold(pc.drop_null(array), strip=self.strip, cased=self.cased))
         labels = cast(pa.Array, pc.unique(canonical(folded)))
         if len(labels) and pa.types.is_floating(labels.type):
-            # NaN is never equal to itself, so it cannot key a vocabulary; extensions give it a state instead.
+            # NaN is never equal to itself, so it cannot key a vocabulary; leaf types give it a state instead.
             labels = pc.filter(labels, pc.invert(pc.is_nan(labels)))
         batch = VocabularyBatch(labels=labels, strip=self.strip, cased=self.cased)
         return batch, batch
@@ -495,7 +495,7 @@ class VocabularySyncCallback(Callback):
     """Synchronize vocabularies and warn about low exposure before evaluation.
 
     Exposure checks use an embedder's shared ``vocab`` and ``counters['content']``
-    resources. Extensions without a content Counter retain synchronization only.
+    resources. Leaf types without a content Counter retain synchronization only.
     """
 
     def on_fit_start(self, trainer: Trainer, pl_module: LightningModule) -> None:

@@ -95,7 +95,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   and examples. It composes Data, Model, and Schema using one dataset and its
   matching class schema. `DataExplorer.astro` remains the internal diagram
   renderer; do not embed a standalone source diagram in authored pages.
-  Explicit custom `leaves` map extension names to their descriptions.
+  Explicit custom `leaves` map leaf type names to their descriptions.
   Supply a page-unique `id` and an authored `Dataset` from
   `src/lib/datasets/types.ts`; the renderer does not infer a schema from sample values.
   Keep column descriptions, source types, nested record boundaries, and historical
@@ -146,7 +146,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
 - Refer to relflow field representations as leaf types in reader-facing prose.
   The Leaf Types reference follows the shared document's Continuous data,
   Discrete data, Calendar data, Multimodal data, and Other data groups. Keep
-  extension guidance visible under Other data; list implemented leaf types and
+  custom leaf type guidance visible under Other data; list implemented leaf types and
   retain their actual API names and source paths.
   The Core Concepts Leaf Types page keeps its contracts, states, addresses, and
   `ConceptSummary` explanation without a per-type catalog or use-case explorer.
@@ -185,7 +185,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   inference/deployment. Keep basic predictions in Core Concepts. Mutations and
   embeddings retain the six-case selector through `ConceptPage.astro`, with
   lesson data in `src/data/advanced/`. Other advanced pages may use a focused
-  example. Verify extension protocols and lifecycle claims against named source
+  example. Verify leaf type protocols and lifecycle claims against named source
   revisions and contract tests; distinguish static example checks from executed
   training, serving, accelerator, or learning validation. Do not run those
   workloads while authoring or building the site.
@@ -260,7 +260,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   alignment. Visualize Boolean event probabilities, category candidates, independent
   Set memberships, scalar values, and vector coordinates. Do not invent scalar
   ranges, uncertainty intervals, confidence for Ordinal labels, or normalized Set
-  distributions. Full `state`/`content`/`inferred` and extension fields stay
+  distributions. Full `state`/`content`/`inferred` and leaf-type-owned fields stay
   inspectable in Returned fields; state.valued is not answer confidence.
   Preserve nulls, empty lists, original scalar types, and exact full-row JSON
   copying. Generic nested values use the same component without `predictions`;
@@ -281,7 +281,7 @@ protocol, revisions, controls, seeds, budgets, and provenance.
 - Keep the leaf reference, schemas, and workflow contracts aligned with the
   public SDK in the checkout. Declare supervised targets with `predict=True`,
   and use `task=rf.reconstruct(...)` for reconstruction examples.
-  Compare source exports, registered extensions, pages, examples, and navigation
+  Compare source exports, registered leaf types, pages, examples, and navigation
   together before declaring coverage complete. Use Period for calendar fields.
   Preserve the selected publication and its frozen measurement provenance.
 - Prefer semantic HTML and CSS for small explanatory visuals. Builds use the

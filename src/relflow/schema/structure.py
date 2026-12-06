@@ -1,4 +1,4 @@
-"""Structured schema nodes that group tensorfield requests."""
+"""Structured schema nodes that group leaf requests."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from typing import Annotated, Any, Literal, Self, TypeAlias, cast
 import pydantic
 
 import relflow.leaves.builtin  # noqa: F401
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.schema import declaration
 from relflow.schema.enums import (
     Overflow,
@@ -184,7 +184,7 @@ class Branch(Field, metaclass=BranchMeta):
     @pydantic.field_validator("fields", mode="before")
     @classmethod
     def check_fields(cls, value: Any, info: pydantic.ValidationInfo) -> Any:
-        """Resolve serialized leaf requests against the live extension registry."""
+        """Resolve serialized leaf requests against the live leaf type registry."""
 
         if not isinstance(value, (list, tuple)):
             return value
@@ -208,10 +208,10 @@ class Branch(Field, metaclass=BranchMeta):
             if isinstance(field_type, str) and field_type in TWIGS:
                 fields.append(TWIGS[field_type].model_validate(payload))
                 continue
-            if not isinstance(field_type, str) or field_type not in TENSORFIELDS:
-                raise ValueError(f"unknown tensor field type: {field_type}")
+            if not isinstance(field_type, str) or field_type not in LEAF_TYPES:
+                raise ValueError(f"unknown leaf type: {field_type}")
 
-            fields.append(TENSORFIELDS[field_type].Request.model_validate(payload, context=info.context))
+            fields.append(LEAF_TYPES[field_type].Request.model_validate(payload, context=info.context))
 
         return fields
 

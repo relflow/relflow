@@ -194,7 +194,7 @@ test('rich-looking ordinary records are special only inside an opted-in predicti
   assert.equal(tree(value, { id: 'root-value', predictions: true }).kind, 'record');
 });
 
-test('unrecognized extension content and extra returned fields remain lossless', () => {
+test('unrecognized leaf type content and extra returned fields remain lossless', () => {
   const content = {
     interval: [1.25, 4.75],
     method: 'extension-owned',

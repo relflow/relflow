@@ -12,7 +12,7 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.schema.enums import Strata
 
 
@@ -252,7 +252,7 @@ def test_weighted_schema_objectives_match_independent_full_jacobian(descent, mon
     losses = []
     for prediction in candidate(inputs, strata=Strata.train):
         request = candidate.schema.requests[prediction.address]
-        loss = TENSORFIELDS[request.type].loss(
+        loss = LEAF_TYPES[request.type].loss(
             module=candidate,
             prediction=prediction,
             batch=inputs[prediction.address],
@@ -311,7 +311,7 @@ def test_sparse_nested_objectives_preserve_geometry_and_log_the_raw_loss_sum(des
     for prediction in candidate(inputs, strata=Strata.train):
         request = candidate.schema.requests[prediction.address]
         losses.append(
-            TENSORFIELDS[request.type].loss(
+            LEAF_TYPES[request.type].loss(
                 module=candidate, prediction=prediction, batch=inputs[prediction.address], strata=Strata.train
             )
             * request.weight
@@ -723,7 +723,7 @@ def test_mixed_precision_geometry_retains_double_precision_from_later_parameters
     torch.testing.assert_close(actual, expected)
 
 
-def test_sparse_extension_gradients_fail_with_an_actionable_error(descent):
+def test_sparse_leaf_type_gradients_fail_with_an_actionable_error(descent):
     module = torch.nn.Module()
     module.lookup = torch.nn.Embedding(8, 2, sparse=True)
     module.optimizer = None

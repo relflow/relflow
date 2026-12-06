@@ -5,7 +5,7 @@ import polars as pl
 import torch
 
 import relflow as rf
-from relflow.leaves.base import TENSORFIELDS
+from relflow.leaves.base import LEAF_TYPES
 from relflow.model import runtime
 from relflow.model.runtime import execution
 from relflow.schema.enums import Strata
@@ -54,7 +54,7 @@ def test_training_loss_is_the_exact_weighted_sum_of_leaf_losses(monkeypatch):
     inputs = candidate.encode(source(), strata=Strata.train)
     expected = torch.stack(
         [
-            TENSORFIELDS[candidate.schema.requests[p.address].type].loss(
+            LEAF_TYPES[candidate.schema.requests[p.address].type].loss(
                 module=candidate, prediction=p, batch=inputs[p.address], strata=Strata.train
             )
             * torch.tensor(candidate.schema.requests[p.address].weight)

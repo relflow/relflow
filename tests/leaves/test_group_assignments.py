@@ -11,7 +11,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.leaves.group import Embedder, TensorField
+from relflow.leaves.group import Embedder, Encoding
 from relflow.schema.enums import State, Strata
 from relflow.schema.tree import Address
 
@@ -48,8 +48,8 @@ def assignment(model: rf.Model, token: str) -> int:
     return rf.Group.assignments(model, ADDRESS)[token]["group"]
 
 
-def valued_token(index: int) -> TensorField:
-    return TensorField(
+def valued_token(index: int) -> Encoding:
+    return Encoding(
         state=torch.tensor([[State.valued.value]], dtype=torch.int64),
         content=torch.tensor([[index]], dtype=torch.int64),
         present=torch.ones((1, 1), dtype=torch.bool),

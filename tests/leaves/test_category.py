@@ -12,7 +12,7 @@ from relflow.leaves.base import Context
 from relflow.leaves.category import (
     Decoder,
     Embedder,
-    TensorField,
+    Encoding,
     loss,
     write,
 )
@@ -56,17 +56,17 @@ def vocabulary_state(size: int = CAPACITY):
     return OnlineVocabularyModel(size=size).state
 
 
-def tensorfield(
+def encoding(
     rows: list[list[Any]],
     *,
     schema: Schema,
     strata: Strata,
     state: VocabularyState,
-) -> TensorField:
+) -> Encoding:
     batch = arrow_table([{"items": [{"category": value} for value in row]} for row in rows])
     projection = coalesce(batch, schema=schema, strata=strata).fields[ADDRESS]
     return tensorize(
-        TensorField,
+        Encoding,
         projection,
         schema=schema,
         context=Context(state=state),
@@ -92,11 +92,11 @@ def test_category_vocabulary_batch_dictionary_is_unique_per_call():
     assert vocabulary.snapshot() == []
 
 
-def test_category_tensorfield_separates_state_and_content():
+def test_category_encoding_separates_state_and_content():
     schema = build_schema(p_unavailable=0.0)
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         rows=[["ALPHA", None], ["BETA"]],
         schema=schema,
         strata=Strata.train,
@@ -125,18 +125,18 @@ def test_category_tensorfield_separates_state_and_content():
     )
 
 
-def test_category_tensorfield_marks_oov_as_unavailable_without_changing_state():
+def test_category_encoding_marks_oov_as_unavailable_without_changing_state():
     schema = build_schema(p_unavailable=0.0)
     state = vocabulary_state()
 
-    tensorfield(
+    encoding(
         rows=[["ALPHA"]],
         schema=schema,
         strata=Strata.train,
         state=state,
     )
 
-    field = tensorfield(
+    field = encoding(
         rows=[["OMEGA"]],
         schema=schema,
         strata=Strata.validate,
@@ -153,11 +153,11 @@ def test_category_tensorfield_marks_oov_as_unavailable_without_changing_state():
     )
 
 
-def test_category_tensorfield_can_simulate_unavailable_during_training():
+def test_category_encoding_can_simulate_unavailable_during_training():
     schema = build_schema(p_unavailable=1.0)
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         rows=[["ALPHA", None], ["BETA"]],
         schema=schema,
         strata=Strata.train,
@@ -190,7 +190,7 @@ def test_category_embedder_zeroes_unavailable_and_non_valued_content_contributio
     schema = build_schema(p_unavailable=0.0)
     embedder = Embedder(schema=schema, address=ADDRESS)
     unavailable = -1
-    field = TensorField(
+    field = Encoding(
         state=torch.tensor(
             [
                 [
@@ -322,7 +322,7 @@ def test_category_loss_does_not_mutate_counters():
     schema = build_schema(p_unavailable=0.0, task=rf.reconstruct())
     state = vocabulary_state()
 
-    field = tensorfield(
+    field = encoding(
         rows=[["ALPHA", None], ["BETA"]],
         schema=schema,
         strata=Strata.train,
@@ -360,13 +360,13 @@ def test_category_loss_retains_state_supervision_for_unavailable_content():
     schema = build_schema(p_unavailable=0.0, predict=True)
     state = vocabulary_state()
 
-    tensorfield(
+    encoding(
         rows=[["ALPHA"]],
         schema=schema,
         strata=Strata.train,
         state=state,
     )
-    field = tensorfield(
+    field = encoding(
         rows=[["OMEGA"]],
         schema=schema,
         strata=Strata.validate,

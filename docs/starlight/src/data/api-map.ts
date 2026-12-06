@@ -362,12 +362,12 @@ export const apiCatalog: ApiSection[] = [
     ]
   },
   {
-    "id": "extensions",
+    "id": "leaf-types",
     "title": "Extend the modeling pipeline",
-    "description": "Implement a field type and use the lower-level encoding, neural computation, and writing stages.",
+    "description": "Implement a leaf type and use the lower-level encoding, neural computation, and writing stages.",
     "entries": [
       {
-        "name": "rf.Extension",
+        "name": "rf.LeafType",
         "guide": "/advanced/custom-data-types/"
       },
       {
@@ -375,7 +375,7 @@ export const apiCatalog: ApiSection[] = [
         "guide": "/advanced/custom-data-types/"
       },
       {
-        "name": "rf.TENSORFIELDS"
+        "name": "rf.LEAF_TYPES"
       },
       {
         "name": "rf.RequestBase"
@@ -387,7 +387,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Twig"
       },
       {
-        "name": "rf.TensorFieldBase"
+        "name": "rf.EncodingBase"
       },
       {
         "name": "rf.EmbedderBase"
@@ -413,7 +413,7 @@ export const apiCatalog: ApiSection[] = [
   {
     "id": "contracts",
     "title": "Supporting contracts",
-    "description": "Look up the exported types, enums, and protocols used by model, data, training, and extension APIs.",
+    "description": "Look up the exported types, enums, and protocols used by model, data, training, and leaf type APIs.",
     "entries": [
       {
         "name": "rf.HideInput"
