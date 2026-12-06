@@ -546,7 +546,9 @@ def clips(
         with torch.autocast(device_type="cpu", enabled=False):
             for times in per_window:
                 frames = [decoded[timestamp] for timestamp in times]
-                batch = processor(frames, return_tensors="np")
+                # Frames are height x width x RGB. Left to infer, newer processors read a frame
+                # 1, 3, or 4 pixels tall as channels-first and fail to normalize it.
+                batch = processor(frames, return_tensors="np", input_data_format="channels_last")
                 values = batch.get("pixel_values")
                 if values is None:
                     values = batch.get("pixel_values_videos")

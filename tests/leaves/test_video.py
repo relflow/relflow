@@ -628,7 +628,7 @@ def test_deterministic_span_selection_pooling_and_invalid_outputs(visual, tmp_pa
     assert out.shape == (1, 1, 3) and max(visual.batches) <= 2 and sum(visual.batches) == 3
 
     # Reject a 2D image-only processor returning 4D tensors instead of 5D video tensors.
-    def bad_processor(frames, *, return_tensors="np"):
+    def bad_processor(frames, *, return_tensors="np", input_data_format=None):
         return {"pixel_values": np.zeros((4, 3, 16, 16), dtype=np.float32)}
 
     with pytest.raises(ValueError, match=r"expected \(1, 4, C, H, W\)"):
