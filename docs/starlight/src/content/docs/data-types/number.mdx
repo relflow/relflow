@@ -139,7 +139,7 @@ dictionary does not change the model.
 - **Sending integers beyond ±2^53.** Number rejects these values because its
   float64 representation cannot preserve every integer there. Use Hash for
   identifiers; keep exact large-integer arithmetic in your data preparation.
-  [Precision-boundary test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_number.py#L796-L799)
+  [Precision-boundary test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_number.py#L757-L760)
 - **Choosing a numeric representation from one average score.** In P079's
   generated heavy-tail task, error relative to the known optimum was higher in
   the tail than in the bulk, and changed with the training budget. Check your

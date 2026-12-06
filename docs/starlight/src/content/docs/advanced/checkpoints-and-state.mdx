@@ -18,7 +18,7 @@ before continuing training or deploying a model.
 
 The filename suffix does not determine which fields exist. Renaming a file
 written by `model.save` to `.ckpt` does not add optimizer or Trainer state.
-The [model artifact implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/checkpoint.py#L79)
+The [model artifact implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/checkpoint.py#L79)
 saves a model state dictionary and relflow metadata, not a running Trainer.
 
 Inspect an existing artifact before constructing its neural graph:
@@ -71,7 +71,7 @@ owned by the model's state dictionary. That includes learned encoding state
 such as vocabulary metadata and numeric normalizers. A vocabulary index is
 meaningful only beside the corresponding embedding and decoder rows; do not
 rebuild or reorder the vocabulary separately after loading. See the
-[grown-vocabulary checkpoint test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/shared/test_vocabulary_growth.py#L255).
+[grown-vocabulary checkpoint test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/shared/test_vocabulary_growth.py#L255).
 
 ## Start a new fit from learned state
 
@@ -194,7 +194,7 @@ changing a restored optimizer's schedule.
 If the original run used a scheduler, a precision plugin with state, or other
 stateful callbacks, recreate compatible components so their saved state has
 an owner during restoration. A model-only artifact lacks those framework
-states. The [fit implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/root.py#L719)
+states. The [fit implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L719)
 forwards `ckpt_path` to Lightning; it does not implement a second resume format.
 
 ## Know which weights averaging saves
@@ -209,7 +209,7 @@ retains live parameters for optimizer-consistent continuation. On resume, the
 EMA callback restores the live snapshot before training resumes. Recreate the
 callback; `rf.Model.load` alone loads the exported model weights, not a Trainer
 and its averaging lifecycle. See the
-[full-resume test with growing vocabularies](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/training/test_averaging.py#L325).
+[full-resume test with growing vocabularies](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/training/test_averaging.py#L325).
 
 Replacing a parameter or changing its shape starts a new average for that
 tensor. Do not assume that an old averaged prefix can be copied to newly
@@ -245,8 +245,8 @@ averaging; an explicitly supplied EMA callback replaces that default.
   artifact in the intended runtime rather than treating version metadata as a
   compatibility guarantee.
 
-The [checkpoint version tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_checkpoint_version.py#L68)
-and [transactional restore tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_checkpoint_restore.py#L73)
+The [checkpoint version tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_checkpoint_version.py#L68)
+and [transactional restore tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_checkpoint_restore.py#L73)
 pin the model-state behavior described here.
 
 Continue with [online vocabulary](/advanced/online-vocabulary/) for encoding

@@ -129,9 +129,9 @@ vocabulary or per-label counts helper.
 
 ### Footguns
 
-- **Assuming numeric labels keep their original spacing.** Declared `values=(10, 20, 30)` assigns consecutive ranks `0`, `1`, and `2`; declaration order defines the ordering. Omit `values` when source integers and their gaps should be ranks directly, and check that the resulting distances match your task. The [rank encoding tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_ordinal.py#L57) distinguish these contracts.
-- **Expecting a fractional rank to survive output writing.** The writer bounds the readout to the declared label range or supported integer range, then rounds to the nearest integer with ties to even. Inspect per-rank held-out errors and boundary behavior; use Number for a continuous readout. The [writer checks](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_ordinal.py#L239) cover rounding and saturation.
-- **Reading state probabilities as label confidence.** `state` describes valued, null, padded, masked, and other states; Ordinal `content` has no class-probability distribution or top-k candidates. Use Enum or Category when you need those outputs. See the [Ordinal output contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/ordinal.py).
+- **Assuming numeric labels keep their original spacing.** Declared `values=(10, 20, 30)` assigns consecutive ranks `0`, `1`, and `2`; declaration order defines the ordering. Omit `values` when source integers and their gaps should be ranks directly, and check that the resulting distances match your task. The [rank encoding tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_ordinal.py#L57) distinguish these contracts.
+- **Expecting a fractional rank to survive output writing.** The writer bounds the readout to the declared label range or supported integer range, then rounds to the nearest integer with ties to even. Inspect per-rank held-out errors and boundary behavior; use Number for a continuous readout. The [writer checks](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_ordinal.py#L239) cover rounding and saturation.
+- **Reading state probabilities as label confidence.** `state` describes valued, null, padded, masked, and other states; Ordinal `content` has no class-probability distribution or top-k candidates. Use Enum or Category when you need those outputs. See the [Ordinal output contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/ordinal.py).
 - **Treating accepted unseen ranks as demonstrated generalization.** Open integer ranks do not require vocabulary admission, but predictive quality on withheld ranks still needs evaluation. Hold out the ranks that matter in your application; [P100](/evidence/#P100) proposes this comparison and has no selected measurement in the retained publication.
 
 ## Relevant evidence
@@ -139,7 +139,7 @@ vocabulary or per-label counts helper.
 <LeafEvidence type="Ordinal" />
 
 The input, rounding, native-label, and normalization contracts are covered by
-the [Ordinal API tests at revision a1d0be3](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_ordinal.py).
+the [Ordinal API tests at revision a1d0be3](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_ordinal.py).
 The output tree is illustrative, not an execution of those tests or a new
 learning measurement.
 

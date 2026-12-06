@@ -36,7 +36,7 @@ An input-only type defines its request and provides tensorization and an embedde
 Its fields can use `hide` during training. A field with `predict=True` or a
 reconstruction `task` needs a registered decoder and loss.
 relflow checks the requested capabilities when constructing or
-mutating the graph. The [leaf type contract tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_extension_contract.py#L248)
+mutating the graph. The [leaf type contract tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py#L248)
 cover missing decoder/loss pairs and the separate leaf-embedding requirement.
 
 ## Specialize an existing type
@@ -125,13 +125,13 @@ such as `(int | float,)` permits compatible atoms within one family. Do not
 declare `list`, `np.ndarray`, or `None` as atom types: containers are structural,
 and null is represented by state. Dictionary and compatible union wrappers
 are prepared before tensorization. These boundaries are enforced by the
-[registration and Arrow-family tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_base_extension.py).
+[registration and Arrow-family tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_leaf_type.py).
 
 ## Implement the input-only field
 
 Save this module as `bearing.py`. Importing it registers the type; it does not
 construct a model. The example uses the same encoding and compact-embedder
-protocols as the [third-party leaf type fixture](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_extension_contract.py#L51).
+protocols as the [third-party leaf type fixture](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py#L51).
 
 The pipeline passes selected query values and their geometry in `sources`, and
 resources in `context`. Resolve a single source to capture observations and
@@ -263,14 +263,14 @@ record presence from `content != 0`: a bearing of zero degrees is a legitimate
 value, and null, masked, and padded positions have separate meanings. Branch
 geometry remains owned by the shared data pipeline. The field can therefore
 be placed inside a nested branch without reconstructing its parent’s offsets.
-See the [RaggedField contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/data/ragged.py#L104).
+See the [RaggedField contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/ragged.py#L104).
 
 The base embedder compacts present coordinates before calling `forward`. This
 implementation receives `K` states and a `[K, 2]` content tensor, and returns a
 `[K, d_model]` payload with Boolean presence of shape `[K]`. The base restores
 the field’s geometry afterward. Returning a dense branch-shaped tensor from
 this compact call would violate the contract. The
-[base embedder](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/base.py#L247)
+[base embedder](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/base.py#L245)
 checks payload shape, presence shape, and origin/destination addresses.
 
 ## Use the field in a class schema
@@ -309,7 +309,7 @@ not establish a predictive advantage; evaluate the representation against your
 existing model on your own split.
 
 The class-schema application follows the
-[schema API](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/root.py#L116).
+[schema API](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L116).
 The registration, encoding, and embedder interfaces use the same source
 revision.
 
@@ -326,7 +326,7 @@ An output-capable leaf type owns the whole result contract:
    result fields the leaf type owns. A `rf.Component.write` callable materializes
    those fields with that exact type. List children use Arrow’s `element` name.
 
-Use the [Vector decoder, loss, and writer](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/vector.py)
+Use the [Vector decoder, loss, and writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/vector.py)
 as a complete supervised implementation. It keeps scalar field states separate
 from vector content and handles a fixed trailing feature axis. Copying only its
 decoder would omit the objective, public result schema, and writing behavior.
@@ -364,7 +364,7 @@ For a custom Python atom, declare its Arrow physical matcher explicitly, such
 as `arrow={Decimal: pa.types.is_decimal}` alongside `types=(Decimal,)`. This
 declares accepted storage; it does not provide semantic validation or a neural
 representation for Decimal. The
-[custom atom tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_base_extension.py#L201)
+[custom atom tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_leaf_type.py#L201)
 also cover Arrow extension types and storage fallback.
 
 ## Combine several source fields
@@ -405,7 +405,7 @@ Before using a new type in a larger model, check its independent contracts:
 - Round-trip schemas and checkpoints after registering the leaf type in a new
   process; check that its configuration and owned resources are restored.
 
-The [third-party contract tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_extension_contract.py)
+The [third-party contract tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py)
 provide existing examples for missing capabilities, live context attachment,
 late schema registration, nested tensor content, compact presence, and empty
 inputs. These are API contract checks, separate from measured learning

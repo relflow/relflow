@@ -96,11 +96,11 @@ dictionary does not change the model.
 - **Turning an unresolved outcome into `False`.** That supplies a known
   negative label. Keep unknown outcomes distinct and wait for the complete
   outcome window before assigning negatives; see the
-  [null-target checks](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_boolean.py#L277).
+  [null-target checks](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_boolean.py#L277).
 - **Expecting `threshold` to change prediction scores.** It configures decision
   metrics; your application still receives a probability. Apply the decision
   rule explicitly and compare its costs on held-out data. The
-  [writer test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_boolean.py#L377)
+  [writer test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_boolean.py#L377)
   checks that thresholds leave written scores unchanged.
 - **Treating confidence as evidence of useful inputs.** Compare against a
   constant prevalence baseline as well as your chosen decision metrics.

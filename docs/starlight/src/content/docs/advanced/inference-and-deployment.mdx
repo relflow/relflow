@@ -53,7 +53,7 @@ nonempty sequence of small Python mappings. Collect a `LazyFrame` before passing
 it directly. Put file paths, Arrow Datasets, and repeatable streams on an
 `ArrowDataModule`. For zero observations, supply a Polars frame or Arrow object
 with an explicit schema. See the
-[direct prediction implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/root.py#L1048).
+[direct prediction implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L1048).
 
 ## Stream a prediction job to files
 
@@ -95,7 +95,7 @@ preprocessor can still materialize a split, so streaming files alone does not
 make every preprocessing operation streaming.
 Passing direct-call `preprocess`, `postprocess`, or `retain` arguments alongside
 `datamodule` is rejected. The
-[streaming loop test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/training/test_model_loops.py#L308)
+[streaming loop test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/training/test_model_loops.py#L308)
 checks that disabling return collection leaves no retained prediction-loop
 tables.
 
@@ -154,7 +154,7 @@ result.write_ipc("purchase-predictions.arrow")
 ```
 
 The
-[sparse fixed-list tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/inference/test_callback.py#L259)
+[sparse fixed-list tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/inference/test_callback.py#L259)
 cover the rejected null layouts.
 
 ## Serve the trained artifact
@@ -216,7 +216,7 @@ processes load separate model resources. The bundled multi-process `serve()` pat
 requires a checkpoint path and rejects in-process request/response signatures,
 preprocessors, postprocessors, and queued schema updates. The example uses one
 worker because it attaches a signature with `forge`. See the
-[deployment implementation](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/inference/deployment.py#L400)
+[deployment implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/inference/deployment.py#L400)
 for those startup boundaries.
 
 ## Choose the wire format explicitly
@@ -283,7 +283,7 @@ produce one final output row for each valid request. The runtime checks row
 count; equal counts cannot detect reordered identities. On a JSON data error,
 the runtime may bisect a microbatch and retry its subsets to isolate the bad
 row. Keep preprocessing and postprocessing repeatable for those subsets.
-The [HTTP tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/inference/test_deployment_batching.py)
+The [HTTP tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/inference/test_deployment_batching.py)
 cover request isolation, schemas, row ordering, and queue capacity.
 
 ## Tune the whole request path
@@ -323,7 +323,7 @@ which regions are eligible. Schema mutations, model copies, and checkpoint
 rebuilds clear the compiled selection; configure it again on the final serving
 model after edits or loading. See
 [mutations](/advanced/mutations/) and the
-[compile contract](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/root.py#L428).
+[compile contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L428).
 
 The built-in server does not compile or issue a warmup prediction automatically.
 `GET /health` reports server health; it does not prove that a representative
@@ -356,7 +356,7 @@ and HTTP mirrors it as `X-RelFlow-Model-Version`. That is a package/checkpoint
 version marker, not a unique fingerprint of trained weights.
 Keep an application artifact identifier or hash with the model and its
 deployment configuration. The
-[transport parity tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/inference/test_transport_parity.py)
+[transport parity tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/inference/test_transport_parity.py)
 check selected columns and metadata across direct, Parquet, Arrow, and JSON
 boundaries. For restoration and training continuation, follow
 [checkpoints and state](/advanced/checkpoints-and-state/).

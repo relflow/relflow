@@ -49,9 +49,9 @@ for streaming output ownership.
 
 ## Source and contract checks
 
-The [output schema and coordinate writer](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/model/prediction.py#L378)
+The [output schema and coordinate writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/prediction.py#L378)
 define the representation contract. The
-[embedding output tests](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/model/test_arrow_runtime.py#L444)
+[embedding output tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_arrow_runtime.py#L444)
 cover root outputs, multiple reductions, pass-through tokens, and nested parent
 coordinates. These are API checks; they do not measure retrieval or downstream
 model quality.

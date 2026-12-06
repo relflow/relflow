@@ -117,7 +117,7 @@ rather than a count of distinct records or a prediction confidence.
 - **Using a closed declaration for labels that arrive unannounced.** An
   undeclared non-null label raises an error even when masked. Validate source
   contracts before fitting or serving; choose Category for a growing vocabulary.
-  The [undeclared-value test](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/tests/leaves/test_enum.py#L183)
+  The [undeclared-value test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_enum.py#L183)
   covers every execution stage.
 - **Expecting priority names to impose rank distances.** Enum trains a
   classifier, so declaring `"low"`, `"normal"`, and `"high"` does not make
@@ -127,7 +127,7 @@ rather than a count of distinct records or a prediction confidence.
 - **Joining decoded numeric labels as integers.** Enum writes its selected
   label and candidates as strings, including integer declarations. Normalize
   application join keys to the output type; the
-  [prediction writer](https://github.com/relflow/relflow/blob/4de3cfc7498c12131368844413af2237d925983c/src/relflow/leaves/enum.py#L506)
+  [prediction writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/enum.py#L506)
   performs that conversion explicitly.
 
 ## Relevant evidence
