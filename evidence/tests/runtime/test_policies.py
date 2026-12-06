@@ -20,8 +20,8 @@ def historical():
     return rf.presets.Preset(
         name="xs",
         d_model=64,
-        root=rf.presets.BranchDefaults(n_layers=1, n_heads=2, reduction=rf.Attention()),
-        branch=rf.presets.BranchDefaults(n_layers=1, n_heads=2, reduction=rf.Attention()),
+        root=rf.presets.BranchDefaults(mixer=rf.Transformer(n_layers=1), n_heads=2, reduction=rf.Attention()),
+        branch=rf.presets.BranchDefaults(mixer=rf.Transformer(n_layers=1), n_heads=2, reduction=rf.Attention()),
         leaf=rf.presets.LeafDefaults(n_heads=2),
     )
 
@@ -43,7 +43,7 @@ def test_task_declarations_preserve_selection_on_each_split(split):
     selection = "inferred" if split == "predict" else "trainable"
     assert not batch["/label"].present.any() and getattr(batch["/label"], selection).all()
     assert batch["/imputed"].present.all()
-    assert torch.equal(batch["/imputed"].state.flatten() == rf.Tokens.masked, held)
+    assert torch.equal(batch["/imputed"].state.flatten() == rf.State.masked, held)
     assert torch.equal(getattr(batch["/imputed"], selection).flatten(), held)
     selected = getattr(batch["/union"], selection).flatten()
     sampled = getattr(batch["/sampled"], selection).flatten()
@@ -68,7 +68,7 @@ def test_internal_registration_is_unique_and_leaves_public_policies_unchanged():
         (module.CONTROL, "d_model", 128),
         (module.CONTROL.root, "n_heads", 4),
         (module.CONTROL.branch.reduction, "n_outputs", 2),
-        (module.CONTROL.leaf, "n_linear", 2),
+        (module.CONTROL.leaf, "ffnx", 2),
     ):
         with pytest.raises(ValidationError, match="frozen"):
             setattr(policy, field, value)

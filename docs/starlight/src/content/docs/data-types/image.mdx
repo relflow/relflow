@@ -6,7 +6,7 @@ description: Use the visual content of a photo or scan alongside the other field
 import DataTypePage from '../../../components/DataTypePage.astro';
 import LeafEvidence from '../../../components/LeafEvidence.astro';
 import ValueTree from '../../../components/ValueTree.astro';
-import { outputs } from '../../../datatypes/predictions';
+import { outputs } from '../../../data/data-types/predictions';
 
 Use `rf.Image` when an inspection photo, product image, or scan should help predict another field. Each image supplies one vector. The rest of the model learns how much that visual evidence matters for the task.
 
@@ -69,7 +69,7 @@ model = Inspection(preset="small")
 | `memory` | `None` | Set the shared RAM budget in MiB. The default is 64 MiB. |
 | `resident` | `None` | Set the device table budget in MiB. CUDA defaults to one eighth of free memory up to 512 MiB. Other devices default to zero. |
 | `objective` | `"l2"` | Choose `"l1"` or `"l2"` coordinate error for a reconstruction objective. |
-| `jitter` | `rf.Jitter()` | Perturb pooled image vectors during training. |
+| `jitter` | `0.0` | Add up to this much noise to pooled image vectors during training. |
 
 ### Request methods
 
@@ -91,6 +91,6 @@ A failed file read identifies the affected path. A local file that changes betwe
 
 ### Related types
 
-[Vector](/data-types/vector/) accepts image embeddings already produced by an upstream pipeline. [Text](/data-types/text/) supplies semantic context from prose, and [Audio](/data-types/audio/) handles spoken and acoustic media references with the same cache architecture.
+[Vector](/data-types/vector/) accepts image embeddings already produced by an upstream pipeline. [Text](/data-types/text/) supplies semantic context from prose, [Audio](/data-types/audio/) handles spoken and acoustic media references, and [Video](/data-types/video/) handles motion video references with the same cache architecture.
 
 </DataTypePage>

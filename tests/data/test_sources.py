@@ -20,7 +20,7 @@ import torch.multiprocessing as multiprocessing
 
 import relflow as rf
 from relflow.data import sources
-from relflow.data.datasets import arrow
+from relflow.data.modules import arrow
 from relflow.data.sources import Source, matches
 
 

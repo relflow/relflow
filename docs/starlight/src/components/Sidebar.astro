@@ -2,7 +2,7 @@
 import DefaultSidebar from '@astrojs/starlight/components/Sidebar.astro';
 import type { StarlightRouteData } from '@astrojs/starlight/route-data';
 import { getCollection } from 'astro:content';
-import '../sidebar/summaries.css';
+import '../styles/summaries.css';
 
 type Entry = StarlightRouteData['sidebar'][number];
 const pages = await getCollection('docs');
@@ -52,6 +52,6 @@ Astro.locals.starlightRoute.sidebar = summarize(Astro.locals.starlightRoute.side
 </div>
 
 <script>
-  import '../sidebar/summaries';
-  import '../code/notes-client';
+  import '../lib/sidebar/summaries';
+  import '../lib/code/notes-client';
 </script>

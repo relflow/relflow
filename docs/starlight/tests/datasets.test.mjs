@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { layout } from '../src/datasets/types.ts';
+import { layout } from '../src/lib/datasets/types.ts';
 
 const names = [
   'boolean',

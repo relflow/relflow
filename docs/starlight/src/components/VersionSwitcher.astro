@@ -1,6 +1,6 @@
 ---
-import { versions } from '../versions/sample';
-import '../versions/style.css';
+import { versions } from '../data/versions';
+import '../styles/versions.css';
 
 // Only the local development server supplies illustrative versions.
 const sample = import.meta.env.DEV
@@ -64,5 +64,5 @@ const sample = import.meta.env.DEV
 </aside>
 
 <script>
-  import '../versions/client';
+  import '../lib/versions/client';
 </script>

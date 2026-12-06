@@ -2,7 +2,7 @@
 
 `relflow-native` is the optional native distribution for relflow. Python owns
 the public API; focused Rust modules own substantial kernels and local runtime
-state. The initial module is the shared tensorfield artifact cache. Future
+state. The initial module is the shared leaf type artifact cache. Future
 helpers belong beside `src/cache/` in this crate, with their own bindings and
 contracts; they do not require another Python distribution or build system.
 
@@ -55,7 +55,7 @@ compatibility version independently of the package version.
 
 ## Shared cache
 
-The extension owns preparation identity, payload codecs, encoder versions and
+The leaf type owns preparation identity, payload codecs, encoder versions and
 device representation. The store handles opaque bytes and never interprets
 text, images, audio or video. See [`src/cache/PROTOCOL.md`](src/cache/PROTOCOL.md).
 
@@ -91,4 +91,4 @@ They load the installed cache code without importing the model stack, require
 the Rust owner, and exercise both transports against both owner implementations.
 The required CI gate also tests wheel installation and source-distribution
 rebuilds, the minimum Rust version, and current stable Rust. Ordinary relflow
-cache and Text tests remain under the repository's `tests/tensorfields/`.
+cache and Text tests remain under the repository's `tests/leaves/`.

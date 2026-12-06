@@ -109,7 +109,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -185,7 +185,7 @@ def build(kind: str) -> rf.Model:
         model_type = Model
     else:
         model_type = CategoryModel
-    return model_type(d_model=16, n_layers=1, n_heads=4, dropout=0.0)
+    return model_type(d_model=16, mixer=rf.Transformer(n_layers=1), n_heads=4, dropout=0.0)
 
 
 def predict(model: rf.Model, rows: list[dict], kind: str) -> np.ndarray:

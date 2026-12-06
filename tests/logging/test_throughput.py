@@ -5,9 +5,9 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded
+from relflow.data.geometry import Encoded
 from relflow.logging.throughput import ThroughputLogger
-from relflow.structs.enums import Metric, Strata
+from relflow.schema.enums import Metric, Strata
 
 
 @pytest.mark.parametrize(

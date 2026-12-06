@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { catalog } from '../src/versions/catalog.ts';
+import { catalog } from '../src/lib/versions/catalog.ts';
 
 const currentURL = 'https://docs.example.org/latest/concepts/models/';
 

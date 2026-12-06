@@ -13,7 +13,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from relflow.data.arrow import variants
+from relflow.data.geometry import variants
 from relflow.data.positions import place
 from relflow.data.query import (
     Literal,
@@ -29,16 +29,17 @@ from relflow.data.query import (
     query,
 )
 from relflow.data.query import Projection as SourceProjection
+from relflow.data.window import NO_WINDOW, reach
 from relflow.logging.config import logger
-from relflow.structs.enums import Overflow, Strata, Tokens
-from relflow.structs.tree import Address, Leaf, selections
-from relflow.structs.twigs import Twig, indexed
+from relflow.schema.enums import Overflow, State, Strata
+from relflow.schema.tree import Address, Leaf, selections
+from relflow.schema.twigs import Twig, indexed
 
 if TYPE_CHECKING:
-    from relflow.structs.experiment import Schema
-    from relflow.structs.structure import Branch
-    from relflow.structs.tasks import Selection
-    from relflow.structs.tree import Field
+    from relflow.schema.experiment import Schema
+    from relflow.schema.structure import Branch
+    from relflow.schema.tasks import Selection
+    from relflow.schema.tree import Field
 
 
 @cache
@@ -155,6 +156,7 @@ class Layout:
     lengths: np.ndarray
     present: np.ndarray
     valid: np.ndarray
+    final: np.ndarray
     collections: tuple[Collection, ...] = ()
 
     def retaining(self, kept: np.ndarray) -> Layout:
@@ -218,7 +220,7 @@ class RaggedField:
                 f"{len(self.placement)} placements"
             )
         states = self.state.to_numpy(zero_copy_only=False)
-        if len(states) and (states.min() < Tokens.valued.value or states.max() > Tokens.other.value):
+        if len(states) and (states.min() < State.valued.value or states.max() > State.other.value):
             raise ValueError("RaggedField state contains an unknown token")
 
         positions = self.placement.to_numpy(zero_copy_only=False)
@@ -226,7 +228,7 @@ class RaggedField:
             raise ValueError("RaggedField placement contains an out-of-range dense position")
         if len(positions) > 1 and np.any(positions[1:] <= positions[:-1]):
             raise ValueError("RaggedField placement must be strictly increasing")
-        valued = states == Tokens.valued.value
+        valued = states == State.valued.value
         if len(positions) != np.count_nonzero(valued) or not valued[positions].all():
             raise ValueError("RaggedField placement must contain every valued state position exactly once")
 
@@ -307,12 +309,12 @@ class Projection:
         placement = self.pristine.placement.to_numpy(zero_copy_only=False)
 
         input_state = state.copy()
-        input_state[~self.present] = Tokens.padded.value
-        input_state[self.present & ~self.visible] = Tokens.masked.value
+        input_state[~self.present] = State.padded.value
+        input_state[self.present & ~self.visible] = State.masked.value
         input_values = self.visible[placement]
         input_placement = placement[input_values]
 
-        target_state = np.full(len(state), Tokens.padded.value, dtype=np.int8)
+        target_state = np.full(len(state), State.padded.value, dtype=np.int8)
         target_state[self.trainable] = state[self.trainable]
         target_values = self.trainable[placement]
         target_placement = placement[target_values]
@@ -338,7 +340,7 @@ class Projection:
 
 @dataclass(frozen=True, slots=True)
 class Sources:
-    """Arrow query inputs and owner coordinates for one tensorfield.
+    """Arrow query inputs and owner coordinates for one leaf.
 
     Inputs follow the request's query order. Each provides Arrow values and
     structural presence for the retained owner records. ``select`` applies
@@ -455,6 +457,7 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
             lengths=np.ones(rows, dtype=np.int64),
             present=np.ones(rows, dtype=bool),
             valid=np.ones(rows, dtype=bool),
+            final=np.zeros(rows, dtype=np.int64),
         )
 
     selected = query(records, branch.query, address=str(branch.address))
@@ -471,6 +474,7 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
         lengths=np.ones(rows, dtype=np.int64),
         present=np.ones(rows, dtype=bool),
         valid=np.ones(rows, dtype=bool),
+        final=np.zeros(rows, dtype=np.int64),
     )
 
 
@@ -513,6 +517,8 @@ def descend(
 
     parent_size = math.prod(layout.shape)
     retained_lengths = np.zeros(parent_size, dtype=np.int64)
+    window = next((rule for rule in selections(branch) if rule.last and rule.action != "hide"), NO_WINDOW)
+    final = np.zeros(parent_size, dtype=np.int64)
     collection_present = np.zeros(parent_size, dtype=bool)
     collection_valid = np.zeros(parent_size, dtype=bool)
     owners = layout.placement
@@ -539,6 +545,7 @@ def descend(
             lengths=retained_lengths.reshape(layout.shape),
             present=collection_present.reshape(layout.shape),
             valid=collection_valid.reshape(layout.shape),
+            final=final.reshape(layout.shape),
         )
     if selected.present.type != pa.bool_():
         raise ValueError(f"branch query {expression!r} must select one list per parent")
@@ -549,7 +556,7 @@ def descend(
     source = compact(selected.values)
     chunks = source.chunks if isinstance(source, pa.ChunkedArray) else [source]
     retained: list[tuple[np.ndarray, np.ndarray, pa.Array, np.ndarray, np.ndarray]] = []
-    randomized = branch.overflow == Overflow.random and strata == Strata.train
+    randomized = branch.length is not None and branch.overflow == Overflow.random and strata == Strata.train
     ranges = np.zeros(parent_size, dtype=np.int64) if randomized else None
     tail = branch.overflow == Overflow.tail or (branch.overflow == Overflow.random and not randomized)
     offset = 0
@@ -571,7 +578,15 @@ def descend(
             axis = len(layout.shape)
             raise ValueError(f"branch overflow at dimension {axis} for {address}: capacity is {branch.length}")
 
-        counts = np.where(available, lengths if branch.length is None else np.minimum(lengths, branch.length), 0)
+        counts, final[parent_placement] = reach(
+            children=children,
+            offsets=list_offsets,
+            branch=branch,
+            rule=window,
+            strata=strata,
+            available=available,
+            owners=parent_placement,
+        )
         retained_lengths[parent_placement] = counts
         starts = list_offsets[:-1] + (lengths - counts if tail else 0)
         if ranges is not None:
@@ -641,15 +656,16 @@ def descend(
         present=collection_present.reshape(layout.shape),
         valid=collection_valid.reshape(layout.shape),
         collections=tuple(collections),
+        final=final.reshape(layout.shape),
     )
 
 
 def vacancy(shape: tuple[int, ...]) -> RaggedField:
-    """Represent a source-less leaf without inventing an extension datatype."""
+    """Represent a source-less leaf without inventing a leaf type."""
 
     return RaggedField(
         values=pa.nulls(0),
-        state=pa.array(np.full(math.prod(shape), Tokens.padded.value, dtype=np.int8)),
+        state=pa.array(np.full(math.prod(shape), State.padded.value, dtype=np.int8)),
         placement=pa.array([], type=pa.int64()),
         shape=shape,
     )
@@ -707,16 +723,16 @@ def selected(
 def pristine(
     placement: np.ndarray, shape: tuple[int, ...], selected: SourceProjection[pa.Array | pa.ChunkedArray]
 ) -> RaggedField:
-    """Project one untouched leaf while preserving extension-owned Arrow values."""
+    """Project one untouched leaf while preserving Arrow values its leaf type owns."""
     present = (
         boolean(selected.present) if selected.present.type == pa.bool_() else boolean(pc.is_valid(selected.present))
     )
     available = valid(selected.values)
     valued = present & available
 
-    state = np.full(math.prod(shape), Tokens.padded.value, dtype=np.int8)
-    state[placement[present]] = Tokens.null.value
-    state[placement[valued]] = Tokens.valued.value
+    state = np.full(math.prod(shape), State.padded.value, dtype=np.int8)
+    state[placement[present]] = State.null.value
+    state[placement[valued]] = State.valued.value
     placement = placement[valued]
     return RaggedField(
         values=retain(selected.values, valued),
@@ -729,7 +745,7 @@ def pristine(
 def active(rule: Selection, strata: Strata) -> bool:
     """Return whether one normalized policy applies in a stratum."""
 
-    if strata == Strata.train:
+    if strata == Strata.train or rule.last:
         return True
     if rule.action == "hide":
         return False
@@ -854,6 +870,10 @@ def select(
     dense = np.zeros(math.prod(layout.shape), dtype=bool)
     if not len(chosen):
         return dense
+    if rule.last:
+        parent, slot = np.divmod(layout.placement, layout.shape[-1])
+        final = layout.final.reshape(-1)
+        chosen = chosen & (slot >= layout.lengths.reshape(-1)[parent] - final[parent])
     if rule.rate is not None and rule.rate < 1:
         # Each row in a long eligible run has up to span candidate starts.
         # P(at least one start) = 1 - (1 - start_probability) ** span.
@@ -905,7 +925,7 @@ def resolve(
         )
         for rule in selections(node)
         if active(rule, strata)
-        and (not rule.ignore or any(child.name not in rule.ignore for child in node.fields))
+        and (not rule.scoped or any(rule.covers(name=child.name) for child in node.fields))
         and (rule.fields is None or (node.address, rule) in sampled)
     )
 
@@ -967,7 +987,7 @@ def route(
 ) -> Projection:
     """Route pristine values to visible inputs, training answers and predictions."""
     state = field.state.to_numpy(zero_copy_only=False)
-    observed = state != Tokens.padded.value
+    observed = state != State.padded.value
     owner = np.zeros(len(state), dtype=bool)
     owner[placement] = True
     requested = np.zeros(len(state), dtype=bool)
@@ -1054,7 +1074,7 @@ def coalesce(
             # Twigs shape their branch's geometry above; they are never coalesced as fields.
             if isinstance(child, Twig):
                 continue
-            scoped = (*inherited, *(decision for decision in owned if child.name not in decision.rule.ignore))
+            scoped = (*inherited, *(decision for decision in owned if decision.rule.covers(name=child.name)))
             if getattr(child, "type", None) == "branch":
                 child = cast("Branch", child)
                 active = descendants.get(child.address, [])

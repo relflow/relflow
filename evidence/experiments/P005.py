@@ -97,7 +97,7 @@
 #
 # ### How it works
 #
-# The schema matches the [in-range count control](visible-count-sum.html).
+# The schema matches the [in-range count control](P004.py).
 # A Mean item branch has no item attention. Its averaged content is unchanged
 # by repeating equal values; its current structural count lane retains multiplicity.
 # The root additionally receives `item_count` as an ordinary Number. This is not
@@ -113,7 +113,7 @@
 #
 # Repeat across seeds and broaden the input distributions beyond repeated
 # values. This evidence establishes a route with an explicitly supplied count;
-# [Attention without a count field](attention-sum-unseen-lengths.html) covers the
+# [Attention without a count field](P002.py) covers the
 # separate structural-cardinality claim.
 #
 # The family’s promotion target is at least three core seeds and ten lightweight
@@ -128,7 +128,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -217,7 +217,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention=None, n_layers=2, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     item_count = rf.Number
     total = rf.Number(predict=True, objective="mse")
 
@@ -229,7 +229,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     train = list(random_records(rows=1024, seed=seed + 1))
     unseen = list(random_records(rows=512, seed=seed + 3, minimum=7, maximum=10))
     short = list(random_records(rows=256, seed=seed + 4, maximum=5))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: random_records(rows=1024, seed=seed + 1),
         validate=lambda: random_records(rows=256, seed=seed + 2),

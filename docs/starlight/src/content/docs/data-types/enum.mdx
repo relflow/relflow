@@ -7,7 +7,7 @@ import TypeChoice from '../../../components/TypeChoice.astro';
 import DataTypePage from '../../../components/DataTypePage.astro';
 import LeafEvidence from '../../../components/LeafEvidence.astro';
 import ValueTree from '../../../components/ValueTree.astro';
-import { outputs } from '../../../datatypes/predictions';
+import { outputs } from '../../../data/data-types/predictions';
 
 Use `rf.Enum` when the allowed labels are part of the data contract:
 workflow states, priority levels, or a fixed set of outcomes. Declare those
@@ -111,13 +111,13 @@ rather than a count of distinct records or a prediction confidence.
 ### Footguns
 
 - **Counting a declared class as a trained class.** Inspect exposure counts
-  and evaluate every class you need to predict. Recorded 0.4.2
-  [P070](/evidence/#P070) kept a withheld class eligible for output, but
-  useful predictions for that class required its later training examples.
+  and evaluate every class you need to predict. [P070](/evidence/#P070)
+  keeps a withheld class eligible for output, but useful predictions for that
+  class require its later training examples.
 - **Using a closed declaration for labels that arrive unannounced.** An
   undeclared non-null label raises an error even when masked. Validate source
   contracts before fitting or serving; choose Category for a growing vocabulary.
-  The [undeclared-value test](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_enum.py#L167)
+  The [undeclared-value test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_enum.py#L183)
   covers every execution stage.
 - **Expecting priority names to impose rank distances.** Enum trains a
   classifier, so declaring `"low"`, `"normal"`, and `"high"` does not make
@@ -127,7 +127,7 @@ rather than a count of distinct records or a prediction confidence.
 - **Joining decoded numeric labels as integers.** Enum writes its selected
   label and candidates as strings, including integer declarations. Normalize
   application join keys to the output type; the
-  [prediction writer](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/enum.py#L501)
+  [prediction writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/enum.py#L506)
   performs that conversion explicitly.
 
 ## Relevant evidence

@@ -100,7 +100,7 @@
 # Repeat across three core seeds and ten calibration seeds, then vary candidate
 # count, selection rule, and payload type. This establishes a three-candidate
 # learning behavior; exact application retrieval belongs in preprocessing.
-# Compare the [attention route](attention-number-payload.html).
+# Compare the [attention route](P022.py).
 #
 
 # %%
@@ -111,7 +111,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -182,14 +182,14 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=LENGTH, overflow="error", n_layers=2, n_heads=4, reduction=None)
+    items = Item(length=LENGTH, overflow="error", mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=None)
     answer = rf.Number(predict=True)
 
 
 @experiment("P023", seed=23)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=1, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=48, n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=4096, seed=seed + 1),
         validate=partial(records, rows=1024, seed=seed + 2),

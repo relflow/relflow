@@ -1,4 +1,4 @@
-"""Check experiment populations, controls, and matched tensorfield inputs."""
+"""Check experiment populations, controls, and matched leaf inputs."""
 
 import importlib.util
 import sys
@@ -56,7 +56,7 @@ def test_duration_and_prepared_number_encode_the_same_retained_values_and_states
     states = elapsed["/events/gap"].state.reshape(-1).tolist()
     assert age == [row["age"] for row in rows]
     assert gap == [row["gap"] for row in rows]
-    assert states == [rf.Tokens.valued if len(row["events"]) > 1 else rf.Tokens.null for row in rows]
+    assert states == [rf.State.valued if len(row["events"]) > 1 else rf.State.null for row in rows]
 
 
 @pytest.mark.parametrize("feature", ["age", "gap"])
@@ -145,7 +145,7 @@ def test_duration_target_arms_tensorize_the_same_supervision_before_masking():
         field = model.encode(proof.frame(rows, arm=arm), strata="train")["/target"]
         # Arrow and Python can round the same microsecond interval a few float64 ULPs apart.
         torch.testing.assert_close(field.targets[rf.TensorKey.content].reshape(-1), expected, rtol=0, atol=1e-13)
-        assert field.targets[rf.TensorKey.state].eq(rf.Tokens.valued).all()
+        assert field.targets[rf.TensorKey.state].eq(rf.State.valued).all()
         assert not field.present.any()
 
 

@@ -66,7 +66,7 @@
 # %%
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.6.0", "torch"]
+# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.7.0", "torch"]
 #
 # [tool.relflow.evidence]
 # capability = "structure"
@@ -98,7 +98,7 @@ def redact(frame: pl.DataFrame) -> pl.DataFrame:
 
 
 class Model(rf.Model):
-    events = rf.Branch(length=10, marker=rf.Boolean)
+    events = rf.Branch(length=10, overflow="head", marker=rf.Boolean)
     separated = rf.Boolean(predict=True)
 
 

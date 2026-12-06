@@ -1,10 +1,10 @@
 ---
 import { flowCases } from '../data/concepts/data-flow';
-import { flowPaths } from '../data-flow/types';
+import { flowPaths } from '../lib/data-flow/types';
 import ExampleSelection from './ExampleSelection.astro';
 import CasePicker from './CasePicker.astro';
 import FlowStage from './FlowStage.astro';
-import '../data-flow/style.css';
+import '../styles/data-flow.css';
 
 interface Props {
   id?: string;
@@ -148,6 +148,6 @@ const modes = [
 </section>
 
 <script>
-  import '../concepts/selection';
-  import '../data-flow/client';
+  import '../lib/concepts/selection';
+  import '../lib/data-flow/client';
 </script>

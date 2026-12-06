@@ -10,8 +10,8 @@ from lightning.pytorch.utilities.types import LRSchedulerConfigType
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.architecture.runtime import Output
-from relflow.structs.packages import Prediction
+from relflow.model.runtime import Output
+from relflow.schema.packages import Prediction
 
 
 class Classifier(rf.Model):
@@ -22,7 +22,6 @@ class Classifier(rf.Model):
 def model_api(table: pa.Table, batch: TensorDict, loss: torch.Tensor) -> None:
     model = Classifier(
         d_model=32,
-        n_layers=1,
         n_heads=4,
         amount=rf.Number,
         age=rf.Duration(query=("created_at", "observed_at"), granularity="hours"),
@@ -41,10 +40,10 @@ def model_api(table: pa.Table, batch: TensorDict, loss: torch.Tensor) -> None:
     assert_type(Classifier(preset="small", amount=rf.Number, label=rf.Category(predict=True)), Classifier)
     assert_type(Classifier(preset="small", amount=rf.Number, n_heads=2), Classifier)
     assert_type(Classifier(preset="medium", amount=rf.Number, reduction=None), Classifier)
-    assert_type(Classifier(preset="medium", amount=rf.Number, attention=None), Classifier)
+    assert_type(Classifier(preset="medium", amount=rf.Number, attention=False, mixer=None), Classifier)
     assert_type(Classifier(preset="medium", amount=rf.Number, dropout=None, optimizer=rf.adamw(1e-3)), Classifier)
     assert_type(rf.Model(preset="medium", fields={"size": rf.Number}, scheduler=schedule), rf.Model)
-    assert_type(Classifier(preset="application-preset", amount=rf.Number, n_layers=2), Classifier)
+    assert_type(Classifier(preset="application-preset", amount=rf.Number, mixer=rf.Transformer(n_layers=2)), Classifier)
     assert_type(model.track(("loss", "train"), loss), torch.Tensor)
     assert_type(model.track(("throughput", "train"), loss, on_step=True, on_epoch=False), torch.Tensor)
     assert_type(model.track(("loss", "train_epoch"), loss, on_step=False, on_epoch=True, logger=False), torch.Tensor)
@@ -93,8 +92,8 @@ def model_api(table: pa.Table, batch: TensorDict, loss: torch.Tensor) -> None:
     assert_type(model.write([], source=pl.DataFrame(schema={"amount": pl.Float64})), pl.DataFrame)
     rf.Model(model.schema, optimizer=rf.adamw(1e-3))
     rf.Model(schema=model.schema, optimizer=rf.adamw(1e-3))
-    rf.Model(d_model=32, n_heads=4, n_layers=1, fields={"name": rf.Number, "batch_size": rf.Boolean})
-    rf.Model(d_model=32, n_heads=4, n_layers=1, name=rf.Category())
+    rf.Model(d_model=32, n_heads=4, fields={"name": rf.Number, "batch_size": rf.Boolean})
+    rf.Model(d_model=32, n_heads=4, name=rf.Category())
     model.extend(rf.where("address") == "/", risk_score=rf.Number)
     model.extend(fields={"fields": rf.Number})
 
@@ -113,10 +112,8 @@ def schedulers(schema: rf.Schema, optimizer: torch.optim.Optimizer) -> None:
     )
 
 
-def wrapper(
-    field: rf.TreeFieldInput, hide: rf.HideInput, attention: rf.AttentionInput, task: rf.Task | None
-) -> rf.Model:
-    return rf.Model(d_model=32, n_layers=1, n_heads=4, field=field, hide=hide, attention=attention, task=task)
+def wrapper(field: rf.TreeFieldInput, hide: rf.HideInput, attention: bool, task: rf.Task | None) -> rf.Model:
+    return rf.Model(d_model=32, n_heads=4, field=field, hide=hide, attention=attention, task=task)
 
 
 class CustomScheduler:

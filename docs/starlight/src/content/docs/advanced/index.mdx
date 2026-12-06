@@ -34,7 +34,7 @@ or [reach out to our community on Discord](https://discord.gg/DVyZUkvTFA)!
 
 ## Keep the surrounding contract explicit
 
-An extension fits into a larger workflow. Define the observation and its cutoff,
+A custom leaf type fits into a larger workflow. Define the observation and its cutoff,
 the information available at prediction time, and the outputs your application
 expects. Preserve record boundaries and target alignment as data moves through
 the pipeline.
@@ -44,7 +44,7 @@ the pipeline.
 | Join, filter, rename, sort, or derive source values | `rf.Preprocessor`. |
 | Select values already present in the prepared observation | The schema’s explicit node queries. |
 | Deliver observations repeatedly for training and evaluation | A source factory or data module. |
-| Represent a new kind of value and/or learn from it in a chosen manner | A tensorfield extension. |
+| Represent a new kind of value and/or learn from it in a chosen manner | A custom leaf type. |
 | Choose a decision from a prediction | Application policy or an `rf.Postprocessor`. |
 
 For example, grouping transactions into customer histories belongs to data
@@ -55,7 +55,7 @@ operations meet at the model schema.
 ## State is part of the model
 
 A deployed model has parameters and field-owned state. Vocabulary order,
-normalization statistics, and extension resources affect how source values are
+normalization statistics, and leaf type resources affect how source values are
 represented. Reusing a schema does not by itself establish that two model
 instances have the same learned state.
 
@@ -82,7 +82,7 @@ ownership, and output identity belong to that plan as well as the model’s sche
 
 The guides link to the source definitions and contract tests behind their
 examples. The [API map](/api-map/) identifies the documented source revisions
-and the public extension bases. The [Evidence library](/evidence/) provides
+and the public leaf type bases. The [Evidence library](/evidence/) provides
 separately recorded learning experiments, with their original revisions and
 protocols.
 

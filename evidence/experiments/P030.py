@@ -108,7 +108,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -192,7 +192,7 @@ class Item(rf.Branch):
 
 
 class Model(rf.Model):
-    items = Item(length=LENGTH, overflow="error", n_layers=2)
+    items = Item(length=LENGTH, overflow="error", mixer=rf.Transformer(n_layers=2))
 
 
 @experiment("P030", seed=31)

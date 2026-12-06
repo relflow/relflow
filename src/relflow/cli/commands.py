@@ -13,14 +13,14 @@ from relflow._version import __version__
 from relflow.cli.config import Format, Level, Stage, location, processor, read
 from relflow.cli.jobs import Job, digest, snapshot
 from relflow.cli.terminal import report
-from relflow.data.datasets.arrow import ArrowDataModule
+from relflow.data.modules.arrow import ArrowDataModule
 from relflow.data.processors import Postprocessor, Preprocessor
 from relflow.data.sources import source
 from relflow.inference.callback import Writer
 from relflow.inspection import Artifact
 from relflow.inspection import check as check_model
 from relflow.inspection import inspect as inspect_model
-from relflow.structs.enums import Strata
+from relflow.schema.enums import Strata
 
 __all__ = ["app"]
 
@@ -35,7 +35,8 @@ app = typer.Typer(
 Model = Annotated[Path, typer.Argument(help="Model architecture YAML or learned checkpoint.")]
 Config = Annotated[Path | None, typer.Option(help="Version 1 run YAML; data paths are relative to this file.")]
 Imports = Annotated[
-    list[str] | None, typer.Option("--import", help="Import an installed extension module; repeat for more.")
+    list[str] | None,
+    typer.Option("--import", help="Import an installed module that registers leaf types; repeat for more."),
 ]
 Json = Annotated[bool, typer.Option("--json", help="Write one machine-readable report to stdout.")]
 Debug = Annotated[bool, typer.Option(help="Include failure tracebacks on stderr.")]

@@ -11,8 +11,8 @@ from urllib.parse import urlsplit
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from relflow.architecture.template import Loader
 from relflow.data.processors import Postprocessor, Preprocessor
+from relflow.schema.template import Loader
 
 __all__ = ["Run", "read", "processor", "location"]
 

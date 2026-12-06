@@ -11,17 +11,17 @@ import pyarrow as pa
 import torch
 
 from relflow._version import __version__
-from relflow.architecture import template
-from relflow.architecture.checkpoint import CheckpointState
 from relflow.data.processors import Preprocessor, PreprocessorInput
 from relflow.data.ragged import coalesce
 from relflow.data.sources import Source, source
+from relflow.model.checkpoint import CheckpointState
 from relflow.presets.base import Preset, resolve
-from relflow.structs.enums import Strata
-from relflow.structs.experiment import Schema
+from relflow.schema import template
+from relflow.schema.enums import Strata
+from relflow.schema.experiment import Schema
 
 if TYPE_CHECKING:
-    from relflow.architecture.root import Model
+    from relflow.model.root import Model
 
 __all__ = ["check", "inspect"]
 
@@ -60,7 +60,7 @@ class Artifact:
         return self.state is not None and "optimizer_states" in self.state and "loops" in self.state
 
     def build(self) -> Model:
-        from relflow.architecture.root import Model
+        from relflow.model.root import Model
 
         if self.state is not None:
             return CheckpointState.build(Model, self.state)
@@ -92,7 +92,7 @@ class Artifact:
                 {"kind": binding.task.kind, "owners": list(binding.owners), "targets": list(binding.targets)}
                 for binding in self.schema.tasks
             ],
-            "objectives": list(map(str, self.schema.objectives)),
+            "objectives": list(map(str, self.schema.scored)),
             "predictions": list(map(str, self.schema.decodes)),
             "representations": list(map(str, self.schema.embed)),
             "stored_tensors": len(tensors),
@@ -154,7 +154,7 @@ def check(
                 limitations="populated collection paths and datatype semantics require --execute",
             )
         else:
-            from relflow.data.datasets.arrow import ArrowDataModule
+            from relflow.data.modules.arrow import ArrowDataModule
 
             batches = []
             rows = 0

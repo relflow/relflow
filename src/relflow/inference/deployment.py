@@ -26,14 +26,14 @@ from pydantic import AliasChoices, Field, field_validator
 from pydantic_core import to_jsonable_python
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from relflow.architecture.output import metadata
-from relflow.architecture.root import Model
-from relflow.data.arrow import Retain, mappings, retention
+from relflow.data.geometry import Retain, mappings, retention
 from relflow.data.processors import Postprocessor, PostprocessorInput, Preprocessor, PreprocessorInput, arrow
 from relflow.logging import logger
 from relflow.logging.config import LEVELS, configure
-from relflow.structs.experiment import NodeAttribute, NodePredicate
-from relflow.structs.tree import Node
+from relflow.model.prediction import metadata
+from relflow.model.root import Model
+from relflow.schema.experiment import NodeAttribute, NodePredicate
+from relflow.schema.tree import Node
 
 Input: TypeAlias = dict[str, Any]
 ModelSource: TypeAlias = str | Path | Model
@@ -42,7 +42,7 @@ DeploymentType = TypeVar("DeploymentType", bound="Deployment")
 T = TypeVar("T")
 JSON_MEDIA_TYPE = "application/json"
 ARROW_MEDIA_TYPE = "application/vnd.apache.arrow.stream"
-# Request content failures raised by Arrow conversion, preprocessing, and tensorfields.
+# Request content failures raised by Arrow conversion, preprocessing, and leaf encoding.
 DATA_ERRORS = (TypeError, ValueError, KeyError, pa.ArrowException)
 RETRY_HEADERS = {"Retry-After": "1"}
 

@@ -1,10 +1,10 @@
 ---
 title: API map
-description: Find the classes, methods, and extension contracts for each step of building and using a relflow model.
+description: Find the classes, methods, and leaf type contracts for each step of building and using a relflow model.
 ---
 
 import ApiMap from '../../components/ApiMap.astro';
-import { apiSources } from '../../api/reference';
+import { apiSources } from '../../lib/api/reference';
 
 Find an API by the job you need to do, or search for a name you already know.
 Names use `import relflow as rf`; `model` means an instance of your model class.
@@ -24,7 +24,7 @@ uses the trained model. The schema also determines where nested predictions
 belong in the returned Polars DataFrame.
 
 Entries marked **serving** require the optional [`relflow[serving]` installation](/installation/#optional-dependencies).
-Supporting type aliases and extension contracts are listed separately so you can
+Supporting type aliases and leaf type contracts are listed separately so you can
 find them when integrating your own code.
 
 The reference is generated from the Python source in this documentation version.

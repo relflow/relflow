@@ -107,7 +107,7 @@
 #
 # ### How it works
 #
-# The item branch uses `attention=None` and `rf.Mean()`. Every item in a
+# The item branch uses `attention=False` and `rf.Mean()`. Every item in a
 # record repeats the same randomly drawn contribution, so averaging its
 # identical encoded tokens gives the same content for one repetition or six.
 # Mean adds a learned direction scaled by the number of present items over the
@@ -123,8 +123,8 @@
 #
 # Check the count lane across seeds and at lengths the training data never
 # showed. Count-preserving routes without the lane are covered separately by
-# [Attention sums](attention-sum-unseen-lengths.html) and
-# [visible count with Mean](visible-count-sum.html).
+# [Attention sums](P002.py) and
+# [visible count with Mean](P004.py).
 #
 # The family’s promotion target is at least three core seeds and ten lightweight
 # calibration seeds.
@@ -138,7 +138,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -210,7 +210,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, attention=None, reduction=rf.Mean())
+    items = Item(length=ITEMS, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     mean_contribution = rf.Number(predict=True, objective="mse")
     weighted_sum = rf.Number(predict=True, objective="mse")
 
@@ -221,7 +221,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(repeated_contribution_records(rows=1024, seed=seed + 1))
     test = list(repeated_contribution_records(rows=512, seed=seed + 3))
-    model = PredictionModel(d_model=24, n_layers=1, n_heads=4)
+    model = PredictionModel(d_model=24, n_heads=4)
     datamodule = rf.SyntheticDataModule(
         train=lambda: repeated_contribution_records(rows=1024, seed=seed + 1),
         validate=lambda: repeated_contribution_records(rows=256, seed=seed + 2),

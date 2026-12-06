@@ -26,5 +26,5 @@ def test_schema_binding_preserves_sparse_coordinates() -> None:
         ),
     )
     encoded = model.encode(observation)
-    assert encoded["/events/ip_country"].state.tolist() == [[[rf.Tokens.valued, rf.Tokens.null, rf.Tokens.valued]]]
-    assert encoded["/events/amount"].state.tolist() == [[[rf.Tokens.null, rf.Tokens.valued, rf.Tokens.null]]]
+    assert encoded["/events/ip_country"].state.tolist() == [[[rf.State.valued, rf.State.null, rf.State.valued]]]
+    assert encoded["/events/amount"].state.tolist() == [[[rf.State.null, rf.State.valued, rf.State.null]]]

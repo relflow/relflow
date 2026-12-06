@@ -5,8 +5,8 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded, mappings, variants
-from relflow.structs.tree import Address
+from relflow.data.geometry import Encoded, mappings, variants
+from relflow.schema.tree import Address
 
 
 def test_mappings_reuses_uniform_dicts_without_rebuilding_rows():
@@ -89,7 +89,7 @@ def test_encoded_pins_every_tensor_payload(monkeypatch: pytest.MonkeyPatch):
     assert pinned.bindings["/value"] is binding
 
 
-def test_encoded_copies_and_validates_extension_bindings():
+def test_encoded_copies_and_validates_leaf_type_bindings():
     source = pa.table({"value": [10]})
     tensors = TensorDict({}, batch_size=[])
     binding = object()

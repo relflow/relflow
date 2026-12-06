@@ -6,7 +6,7 @@ description: Learn shared group representations for repeated identities through 
 import DataTypePage from '../../../components/DataTypePage.astro';
 import LeafEvidence from '../../../components/LeafEvidence.astro';
 import ValueTree from '../../../components/ValueTree.astro';
-import { outputs } from '../../../datatypes/predictions';
+import { outputs } from '../../../data/data-types/predictions';
 
 Use `rf.Group` for repeated identities that may share predictive behavior:
 merchants, sellers, accounts, or products. Each known identity learns an
@@ -148,30 +148,30 @@ before saving or changing the schema, and avoid nested override contexts.
   reconstruction loss trains the state head, without a group-label objective.
   Keep the identity visible to a downstream prediction task, and inspect input
   routing with `rf.Group.assignments`; a decoder's `group.probability` is not
-  that assignment. See the [learning contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/group.py#L112)
-  and [reconstruction loss](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/group.py#L663).
+  that assignment. See the [learning contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/group.py#L115)
+  and [reconstruction loss](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/group.py#L669).
 - **An unseen identity has no learned assignment of its own.** Unknown labels use
   one shared unavailable assignment. Evaluate known and previously unseen
   identities separately when a deployment will encounter both;
   a good score on familiar merchants does not establish useful grouping of new
-  merchants. This follows from the [input routing](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/group.py#L394).
+  merchants. This follows from the [input routing](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/group.py#L400).
 - **A fixed group count does not mean fixed vocabulary memory.** Each identity
   still stores `n_groups` trainable logits. Track vocabulary size alongside
   model memory, and consider [Hash](/data-types/hash/) when matching relationships
-  are sufficient. The [identity table and resize path](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/group.py#L350)
+  are sufficient. The [identity table and resize path](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/group.py#L357)
   retain a row per admitted identity.
 - **Assignment experiments can leave changed model state behind.** `assign`
   persists its edits. Use `override` for a temporary comparison, on an idle
   model with unshared vocabulary state, and leave the context before saving or
-  changing the schema. The [mutation guards and override lifecycle](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/group.py#L583)
+  changing the schema. The [mutation guards and override lifecycle](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/group.py#L589)
   enforce these boundaries.
 
 ## Relevant evidence
 
 <LeafEvidence type="Group" />
 
-The pinned [Group API tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_group_bindings.py)
-and [assignment tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_group_assignments.py)
+The pinned [Group API tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_group_bindings.py)
+and [assignment tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_group_assignments.py)
 specify the inspection and mutation contracts. These are API checks, rather
 than measurements of application quality.
 

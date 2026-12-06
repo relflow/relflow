@@ -1,6 +1,6 @@
 [project]
 name = "relflow"
-version = "0.6.0"
+version = "0.7.0"
 description = "Relationship Flow: schema-first PyTorch models for hierarchical, nested, and sequence data"
 readme = "README.md"
 authors = [
@@ -69,6 +69,12 @@ audio = [
     "soxr>=0.5.0",
     "moka-py>=0.5,<0.6",
 ]
+video = [
+    "transformers>=5.9.0",
+    "av>=14.0.0",
+    "pillow>=11",
+    "moka-py>=0.5,<0.6",
+]
 typing = [
     "pyarrow-stubs>=20.0.0.20260819",
     "types-PyYAML>=6.0.12",
@@ -97,6 +103,7 @@ dev = [
     "pillow>=11",
     "soundfile>=0.13.0",
     "soxr>=0.5.0",
+    "av>=14.0.0",
     "duckdb>=1.5.0",
 ]
 
@@ -108,7 +115,7 @@ build-backend = "setuptools.build_meta"
 package-dir = { "" = "src" }
 
 [tool.setuptools.package-data]
-relflow = ["py.typed", "presets/provenance.json"]
+relflow = ["py.typed"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -195,9 +202,6 @@ files = [
     "docs/starlight/AGENTS.md",
     "docs/starlight/README.md",
     "docs/starlight/astro.config.mjs",
-    "docs/assets/branding/site/README.md",
-    "docs/assets/branding/site/header.typ",
-    "docs/assets/branding/site/render.py",
     "docs/starlight/ec.config.mjs",
     "docs/starlight/package-lock.json",
     "docs/starlight/package.json",
@@ -219,6 +223,7 @@ files = [
     "evidence/fixtures/audio.py",
     "evidence/fixtures/media.py",
     "evidence/fixtures/questions.py",
+    "evidence/fixtures/video.py",
     "evidence/hosted.md",
     "evidence/hosted.py",
     "evidence/observations.py",
@@ -243,7 +248,6 @@ files = [
     "scripts/imports.py",
     "scripts/release.py",
     "scripts/tree.py",
-    "src/relflow/presets/provenance.json",
     "src/relflow/py.typed",
     "tests/typing/rejected.py.txt",
     "uv.lock",
@@ -274,8 +278,9 @@ blocked = [
 ".github/ISSUE_TEMPLATE/*" = [".yml"]
 "src/relflow/**" = [".py"]
 "tests/**" = [".py"]
+"tests/model/golden/*" = [".arrow", ".pt", ".json", ".yaml"]
 "docs/tests/test_*" = [".py"]
-"docs/assets/branding/**" = [".svg", ".png", ".typ"]
+"docs/assets/branding/*" = [".typ"]
 "docs/assets/fonts/*" = [".otf", ".woff2"]
 "docs/starlight/src/**" = [".astro", ".css", ".json", ".md", ".mdx", ".mjs", ".ts", ".svg", ".woff2"]
 "docs/starlight/tests/**" = [".ts", ".mjs"]

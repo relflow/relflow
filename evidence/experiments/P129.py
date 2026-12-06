@@ -69,7 +69,7 @@
 # %%
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.6.0", "torch"]
+# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.7.0", "torch"]
 #
 # [tool.relflow.evidence]
 # capability = "training"
@@ -104,6 +104,7 @@ class Sample(rf.Branch):
 class Model(rf.Model):
     series = Sample(
         length=8,
+        overflow="head",
         reduction=None,
         hide="redacted",
         ignore="reference",

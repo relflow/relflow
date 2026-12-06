@@ -78,7 +78,7 @@ uv run relflow --version
 ```
 
 With pip, use `python -m pip install relflow`. Media fields use
-`uv add "relflow[image,audio]"`. For text encoders and HTTP serving, use
+`uv add "relflow[image,audio,video]"`. For text encoders and HTTP serving, use
 `uv add "relflow[text,serving]"`. See
 [Installation](https://www.relflow.ai/latest/installation/) for the full list.
 
@@ -89,7 +89,7 @@ Download the script and its fictional customer records into an empty directory.
 ```sh
 curl -fsSLO https://raw.githubusercontent.com/relflow/relflow/main/docs/starlight/public/examples/churn/churn.py
 curl -fsSLO https://raw.githubusercontent.com/relflow/relflow/main/docs/starlight/public/examples/churn/customers.json
-uv run --no-project --python 3.12 --with "relflow==0.5.4" python churn.py
+uv run --no-project --python 3.12 --with "relflow==0.7.0" python churn.py
 ```
 
 The script writes the fixture to temporary Parquet files, streams one training

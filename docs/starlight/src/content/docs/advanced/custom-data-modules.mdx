@@ -13,7 +13,7 @@ or `rf.ArrowDataModule` when your connector already returns Arrow.
 A complete Lightning data module is useful when you also need to replace
 batching and loader scheduling.
 
-The examples use the 0.5.0 API and application-supplied files.
+The examples read application-supplied files.
 
 ## Choose the boundary you need
 
@@ -28,7 +28,7 @@ The examples use the 0.5.0 API and application-supplied files.
 `rf.CustomDataModule` is an adapter over the Arrow pipeline. It converts bounded
 groups of mappings once, then uses the same preprocessing, schema queries,
 shuffling, batching, and tensorization as `rf.ArrowDataModule`.
-The [adapter implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/datasets/custom.py#L115)
+The [adapter implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/modules/custom.py#L115)
 defines that boundary.
 
 ## Keep one decision in each source record
@@ -143,7 +143,7 @@ because it omits the answer. Without an explicit schema, the adapter infers
 from its first ingress chunk; empty sources, all-null top-level fields, and
 fields introduced in later chunks require an explicit schema. Both source and
 preprocessed schemas are then checked on later scans.
-See the [schema and restart tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_arrow_datamodules.py#L949).
+See the [schema and restart tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_arrow_datamodules.py#L1028).
 
 ## Separate ingress, shuffle, and model batches
 
@@ -167,7 +167,7 @@ shuffling, it limits that window to the cap. These limits apply after
 preprocessing and sampling; an ingress chunk or connector can read more source
 rows before the pipeline slices it. This is a row budget, not a wall-clock
 timeout or an acknowledgement protocol for a message queue.
-The [iteration implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/datasets/arrow.py#L498)
+The [iteration implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/modules/arrow.py#L588)
 defines these limits.
 
 ## Return a fresh Arrow stream from a connector
@@ -208,7 +208,7 @@ Keep the returned schema stable across units and passes, including metadata.
 Missing fields and changing list element types are schema drift, not automatic
 schema mutation. Factory sources do not support dataset-scoped preprocessing
 in this revision; use partition-scoped preprocessing or prepare a materialized
-source first. See [source acceptance and schema locking](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/datasets/arrow.py#L113).
+source first. See [source acceptance and schema locking](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/modules/arrow.py#L113).
 
 ## Treat workers and distributed ranks as separate owners
 
@@ -233,7 +233,7 @@ apply another partitioning policy before relflow divides the stream.
 Changing worker count, batching, or source order can also change sampled history
 windows and masking plans. Seeded replay requires the same consumer plan, not
 just the same integer seed. The
-[worker and distributed ownership tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_arrow_datamodules.py#L267)
+[worker and distributed ownership tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_arrow_datamodules.py#L267)
 cover these structural guarantees; they are not a throughput benchmark.
 
 ## Understand the contract before replacing the loader
@@ -243,7 +243,7 @@ A plain Lightning data module is accepted by `model.fit`, but an arbitrary
 
 | Path | What the model expects |
 | --- | --- |
-| Built-in Arrow-backed data modules | An encoded batch retaining tensor inputs, Arrow source, extension observations, and resource bindings. |
+| Built-in Arrow-backed data modules | An encoded batch retaining tensor inputs, Arrow source, leaf type observations, and resource bindings. |
 | Custom training, validation, or test loader | Compatible tensor inputs, such as the TensorDict returned by `model.encode(...)`, with the correct stratum and batch axis. |
 | Data-module prediction | Encoded batches retaining their Arrow source so collection geometry, retained columns, and prediction writing remain aligned. |
 
@@ -264,7 +264,7 @@ A plain TensorDict is sufficient for the supported training/evaluation step
 boundary, but it is not a complete data-module prediction batch. The latter
 needs the Arrow carrier produced by the data pipeline. Keep that pipeline for
 prediction rather than reconstructing an internal batch wrapper. The
-[step contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/runtime.py#L455)
+[step contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/runtime.py#L501)
 explicitly enforces this distinction.
 
 When subclassing a built-in module or composing its loaders, preserve these
@@ -279,15 +279,15 @@ invariants:
 - **Device transfer:** preserve the model's `on_before_batch_transfer` resource
   binding and `transfer_batch_to_device` behavior. Tensor payloads move to the
   accelerator; Arrow source stays on CPU. Dropping these hooks can break
-  extension resources, especially before distributed forward execution.
+  leaf type resources, especially before distributed forward execution.
 - **Nested geometry:** preserve the complete encoded TensorDict, including
   structural entries under the reserved root address `/`. Do not infer record
   lengths or null collections from leaf values or independently slice siblings.
   A null collection, an empty collection, and a null record slot are different
   structures.
 
-The [binding and transfer hooks](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/root.py#L1092)
-and [data-module binding contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/datasets/arrow.py#L870)
+The [binding and transfer hooks](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L1134)
+and [data-module binding contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/modules/arrow.py#L964)
 are the implementation reference for this revision.
 
 Continue with [data modules and data flow](/advanced/data-modules/) for the six

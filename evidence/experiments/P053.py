@@ -154,7 +154,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -217,7 +217,7 @@ class View(rf.Branch):
 
 
 class Model(rf.Model):
-    views = View(length=2)
+    views = View(length=2, overflow="head")
     target = rf.Number(predict=True, objective="mse")
 
 

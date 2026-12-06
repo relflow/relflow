@@ -65,7 +65,7 @@
 # %%
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.6.0", "torch"]
+# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.7.0", "torch"]
 #
 # [tool.relflow.evidence]
 # capability = "reliability"
@@ -97,7 +97,7 @@ class Reading(rf.Branch):
 
 class Model(rf.Model):
     offset = rf.Number
-    history = Reading(length=4, ablate=0.5)
+    history = Reading(length=4, overflow="head", ablate=0.5)
     total = rf.Number(predict=True, objective="mse")
 
 

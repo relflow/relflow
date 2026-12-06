@@ -126,7 +126,7 @@
 #
 # A ten-seed calibration panel and feature-dependent imbalanced populations
 # remain necessary. This two-label evidence does not establish rare-label recall
-# or calibration of other tensorfield losses.
+# or calibration of other leaf type losses.
 #
 
 # %%
@@ -138,7 +138,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -164,7 +164,7 @@ import polars as pl
 import pyarrow as pa
 import relflow as rf
 from policies import CONTROL
-from relflow.tensorfields.shared.resize import Resize
+from relflow.leaves.shared.resize import Resize
 from reporting import experiment, report
 
 BUDGET = 400

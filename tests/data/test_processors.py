@@ -6,9 +6,9 @@ import polars as pl
 import pyarrow as pa
 
 import relflow as rf
-from relflow.data.datasets.arrow import process
+from relflow.data.modules.arrow import process
 from relflow.data.processors import apply, equivalent
-from relflow.structs.enums import Strata
+from relflow.schema.enums import Strata
 
 
 def envelope() -> pa.Table:

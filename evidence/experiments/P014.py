@@ -106,7 +106,7 @@
 # breaking their pairing. Scoring these changed inputs against the original labels
 # must worsen error. Reordering complete items should leave the answer stable;
 # scaling every weight by 0.75 should scale the prediction by the same factor.
-# The [supplied-contribution control](supplied-contribution-sum.html) isolates the
+# The [supplied-contribution control](P015.py) isolates the
 # summation part of this task.
 #
 # ### Remaining work
@@ -127,7 +127,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -246,7 +246,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, n_layers=2, reduction=rf.Attention(n_layers=2))
+    items = Item(length=ITEMS, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
     weighted_sum = rf.Number(predict=True, objective="mse")
 
 
@@ -256,7 +256,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(weighted_records(rows=1024, length=ITEMS, seed=seed + 1))
     test = list(weighted_records(rows=512, length=ITEMS, seed=seed + 3))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: weighted_records(rows=1024, length=ITEMS, seed=seed + 1),
         validate=lambda: weighted_records(rows=256, length=ITEMS, seed=seed + 2),

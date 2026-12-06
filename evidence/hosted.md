@@ -14,14 +14,14 @@ wheel to package tests, Evidence, and release. The baseline comes from the
 actual comparison revision: PR or merge-group base, pre-push commit, or the
 manual first parent or explicit ancestor selected by `evidence_base`.
 
-The active suite requires relflow **0.6.0 or newer**. If the event base predates
-0.6, compare against the first 0.6 commit on `main`,
-`69f495d54257f5a74a57bca1d1304523ba6caf05`. An authenticated forced push whose
+The active suite requires relflow **0.7.0 or newer**. If the event base predates
+0.7, compare against the commit with the final 0.7 code,
+`b9b09bccdb0f32de28059e21dcbe28df1958600e`. An authenticated forced push whose
 old head is unavailable or no longer an ancestor uses that same anchor. Other
 missing or unrelated bases fail. The chosen baseline must always be a supported
 ancestor of the candidate. `comparison.json` and the report manifest preserve
 the actual event base, measured baseline, package versions, and selection reason;
-these runs do not measure a regression against 0.5.4. Once the event base is a
+these runs do not measure a regression against 0.6. Once the event base is a
 supported ancestor, normal comparisons use it directly. Both roles still run
 the full catalog with the original checks, seeds, and budgets.
 
@@ -36,7 +36,7 @@ The wheel preparation job reads the reviewed resolver by its exact Git blob ID.
 When changing `evidence/resolve.py`, update `RESOLVER_BLOB` with the result of
 `git hash-object evidence/resolve.py`. The selector and hosted executor retain
 their own revision pins. The CPU dependency graph includes relflow's Text,
-Image, and Audio extras. Frozen encoder weights are unnecessary for the cached media proofs.
+Image, Audio, and Video extras. Frozen encoder weights are unnecessary for the cached media proofs.
 The reviewed resolver uses pinned uv to resolve Linux CPU wheel metadata while
 constraining selected distribution versions to the candidate's lock. Torch uses
 the corresponding `+cpu` wheel; unused CUDA dependencies do not enter the CPU

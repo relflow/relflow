@@ -158,7 +158,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -219,7 +219,7 @@ class Model(rf.Model):
 
 
 class ContextModel(Model):
-    examples = rf.Branch(length=4, reduction=None, x=rf.Number, y=rf.Number)
+    examples = rf.Branch(length=4, overflow="head", reduction=None, x=rf.Number, y=rf.Number)
 
 
 def build(*, context: bool = True) -> rf.Model:

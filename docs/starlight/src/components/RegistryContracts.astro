@@ -6,8 +6,8 @@ const contracts = [
     role: 'Validate the leaf’s configuration.',
   },
   {
-    name: 'Tensorfield',
-    signature: 'class TensorField(tensordict.TensorClass): ...',
+    name: 'Encoding',
+    signature: 'class Encoding(tensordict.TensorClass): ...',
     role: 'Hold tensorized content, state, and masks.',
   },
   {
@@ -40,7 +40,7 @@ const contracts = [
 ];
 ---
 
-<dl class="registry-contracts not-content" aria-label="Leaf extension components">
+<dl class="registry-contracts not-content" aria-label="Leaf type components">
   {
     contracts.map((contract, index) => (
       <div class="contract">

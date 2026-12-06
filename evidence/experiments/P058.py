@@ -117,7 +117,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -164,7 +164,7 @@ class PredictionModel(rf.Model):
 
 
 def build() -> rf.Model:
-    return PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0)
+    return PredictionModel(d_model=32, n_heads=4, dropout=0.0)
 
 
 def prediction(model: rf.Model, rows: list[dict]) -> tuple[np.ndarray, list[set[str]]]:
@@ -255,7 +255,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
         "Unknown and duplicate members leave regression unchanged": metrics["unknown_and_duplicate_drift"] < 1e-5,
         "Unknown and duplicate members leave reconstructed sets unchanged": labels == repeated_labels,
         "All-unknown and empty inputs have identical known membership bits": bool(
-            input_field.state[:2].eq(rf.Tokens.valued).all()
+            input_field.state[:2].eq(rf.State.valued).all()
         )
         and bool((input_field.content["indices"][0] == input_field.content["indices"][1]).all()),
         "All-unknown and empty targets have identical membership bits": bool((target_bits[0] == target_bits[1]).all()),

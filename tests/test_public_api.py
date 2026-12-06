@@ -6,7 +6,7 @@ import pytest
 
 import relflow
 import relflow.inference as inference
-import relflow.tensorfields as tensorfields
+import relflow.leaves as leaves
 
 
 def test_common_resources_are_available_from_package_root():
@@ -15,7 +15,6 @@ def test_common_resources_are_available_from_package_root():
     assert relflow.presets.MEDIUM.name == "medium"
     assert relflow.presets.FitDefaults is not None
     assert relflow.Attention().type == "attention"
-    assert relflow.AttentionMode.mha == "mha"
     assert relflow.Mean().type == "mean"
     assert relflow.ReductionConfig is not None
     assert relflow.ArrowDataModule.__name__ == "ArrowDataModule"
@@ -28,16 +27,25 @@ def test_common_resources_are_available_from_package_root():
     assert relflow.Address("transactions", "amount") == "/transactions/amount"
     assert relflow.Address() == "/"
     assert relflow.Branch.__name__ == "Branch"
-    assert relflow.Extension.__name__ == "Extension"
-    assert tensorfields.Extension is relflow.Extension
+    assert relflow.LeafType.__name__ == "LeafType"
+    assert leaves.LeafType is relflow.LeafType
     assert isinstance(relflow.reconstruct(rate=0.25), relflow.Reconstruction)
     assert not hasattr(relflow, "Mask")
     assert not hasattr(relflow, "MaskInput")
-    assert relflow.Jitter.model_fields["add"].default == 0.0
-    assert relflow.Jitter.model_fields["multiply"].default == 0.0
-    assert relflow.Jitter.model_fields["normalize"].default is True
-    for tensorfield in (relflow.Number, relflow.Vector, relflow.Period, relflow.Text, relflow.Image, relflow.Audio):
-        assert isinstance(tensorfield.model_fields["jitter"].default_factory(), relflow.Jitter)
+    assert not hasattr(relflow, "Jitter")
+    for encoding in (
+        relflow.Number,
+        relflow.Duration,
+        relflow.Ordinal,
+        relflow.Vector,
+        relflow.Coordinates,
+        relflow.Period,
+        relflow.Text,
+        relflow.Image,
+        relflow.Audio,
+        relflow.Video,
+    ):
+        assert encoding.model_fields["jitter"].default == 0.0
     assert relflow.where("type").name == "type"
     assert relflow.preprocess.__name__ == "preprocess"
     assert relflow.postprocess.__name__ == "postprocess"
@@ -63,33 +71,34 @@ def test_common_resources_are_available_from_package_root():
     assert relflow.Enum.model_fields["values"].is_required()
     assert relflow.Boolean.model_fields["type"].default == "boolean"
     assert relflow.Number.model_fields["type"].default == "number"
-    assert relflow.Audio is relflow.TENSORFIELDS["audio"].Request
-    assert relflow.Duration is relflow.TENSORFIELDS["duration"].Request
-    assert relflow.Ordinal is relflow.TENSORFIELDS["ordinal"].Request
+    assert relflow.Audio is relflow.LEAF_TYPES["audio"].Request
+    assert relflow.Video is relflow.LEAF_TYPES["video"].Request
+    assert relflow.Duration is relflow.LEAF_TYPES["duration"].Request
+    assert relflow.Ordinal is relflow.LEAF_TYPES["ordinal"].Request
     assert relflow.Quantile.model_fields["type"].default == "quantile"
     assert relflow.Set.model_fields["type"].default == "set"
     assert relflow.Hash.model_fields["type"].default == "hash"
     assert relflow.Overflow.tail == "tail"
     assert relflow.VocabularySyncCallback.__name__ == "VocabularySyncCallback"
-    assert "number" in relflow.TENSORFIELDS
-    assert "enum" in relflow.TENSORFIELDS
-    assert "quantile" in relflow.TENSORFIELDS
-    assert "boolean" in relflow.TENSORFIELDS
-    assert "set" in relflow.TENSORFIELDS
-    assert "hash" in relflow.TENSORFIELDS
+    assert "number" in relflow.LEAF_TYPES
+    assert "enum" in relflow.LEAF_TYPES
+    assert "quantile" in relflow.LEAF_TYPES
+    assert "boolean" in relflow.LEAF_TYPES
+    assert "set" in relflow.LEAF_TYPES
+    assert "hash" in relflow.LEAF_TYPES
 
 
 def test_period_is_the_public_calendar_request():
-    from relflow.tensorfields.extensions import period
+    from relflow.leaves import period
 
-    assert relflow.Period is period.Request is relflow.TENSORFIELDS["period"].Request
+    assert relflow.Period is period.Request is relflow.LEAF_TYPES["period"].Request
     assert "Periods" not in relflow.__all__
     namespace: dict[str, object] = {}
     exec("from relflow import *", namespace)
     assert namespace["Period"] is relflow.Period
 
 
-def test_tensorfield_source_construction_replaces_the_derive_role():
+def test_encoding_source_construction_replaces_the_derive_role():
     assert not hasattr(relflow, "Sources")
     assert not hasattr(relflow.Component, "derive")
     assert not hasattr(relflow, "Derive")

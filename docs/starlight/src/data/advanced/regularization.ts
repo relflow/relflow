@@ -25,14 +25,14 @@ class RegularizedTicket(TicketModel):
   },
   churn: {
     title: 'Perturb usage without changing the cancellation label',
-    description: 'Keep the existing churn target and try small multiplicative noise on observed usage. Sample a contiguous usage window only when the supplied history exceeds its cap.',
+    description: 'Keep the existing churn target and try small noise on observed usage. Sample a contiguous usage window only when the supplied history exceeds its cap.',
     blocks: [{
       label: 'Usage noise and optional support history', lang: 'python',
       code: `class RegularizedUsage(MonthlyUsage):
     """A usage month with training-only noise on continuous inputs."""
 
-    minutes = rf.Number(jitter=rf.Jitter(multiply=0.05, normalize=False))
-    data_gb = rf.Number(jitter=rf.Jitter(multiply=0.05, normalize=False))
+    minutes = rf.Number(jitter=0.05)
+    data_gb = rf.Number(jitter=0.05)
 
 
 class RegularizedChurn(ChurnModel):
@@ -40,7 +40,7 @@ class RegularizedChurn(ChurnModel):
 
     monthly_usage = RegularizedUsage(length=12, overflow="random")
     support_tickets = SupportTicket(length=32, overflow="tail", ablate=0.1)`,
-      note: 'normalize=False puts this multiplicative jitter on the raw numeric representation. The source values and churn_90d answers are unchanged; ablate=0.1 makes the entire support history inactive for a sampled subscriber during training.',
+      note: 'jitter=0.05 moves each usage value by up to 0.05 standard-normal units of rank through its own training distribution, so heavy users and light users are perturbed proportionately. The source values and churn_90d answers are unchanged; ablate=0.1 makes the entire support history inactive for a sampled subscriber during training.',
     }],
     takeaway: 'Usage noise, sampled months, and hidden support context are separate choices. Compare them on a held-out subscriber cohort.',
   },
@@ -50,11 +50,9 @@ class RegularizedChurn(ChurnModel):
     blocks: [{
       label: 'Only the observed history gets a random window', lang: 'python',
       code: `class RegularizedSalesWeek(SalesWeek):
-    """An observed sales week with training-only magnitude noise."""
+    """An observed sales week with training-only noise."""
 
-    units_sold = rf.Number(
-        jitter=rf.Jitter(multiply=0.03, normalize=False),
-    )
+    units_sold = rf.Number(jitter=0.03)
 
 
 class RegularizedDemand(DemandModel):
@@ -75,7 +73,7 @@ class RegularizedDemand(DemandModel):
       code: `class RegularizedAccount(CreditAccount):
     """A credit account with training-only input perturbations."""
 
-    balance = rf.Number(jitter=rf.Jitter(add=0.02))
+    balance = rf.Number(jitter=0.02)
     missed_payments = rf.Number(hide=0.05)
 
 
@@ -85,7 +83,7 @@ class RegularizedCredit(CreditModel):
     accounts = RegularizedAccount(
         length=64, overflow="error", dropout=0.1,
     )`,
-      note: 'Jitter defaults to normalize=True, so add=0.02 is a bound in standardized representation units, not currency units. These illustrative rates need validation on the intended population.',
+      note: 'jitter=0.02 bounds each move in standard-normal units of the balance distribution\u2019s rank, not currency units. These illustrative rates need validation on the intended population.',
     }],
     takeaway: 'Keep the account set intact while testing sensitivity to individual attributes. Validate the added perturbations against the same held-out application records.',
   },
@@ -97,8 +95,8 @@ class RegularizedCredit(CreditModel):
       code: `class RegularizedReading(SensorReading):
     """A sensor observation with training-only continuous noise."""
 
-    vibration = rf.Number(jitter=rf.Jitter(add=0.02))
-    temperature = rf.Number(jitter=rf.Jitter(add=0.02))
+    vibration = rf.Number(jitter=0.02)
+    temperature = rf.Number(jitter=0.02)
 
 
 class RegularizedMaintenance(MaintenanceModel):
@@ -119,7 +117,7 @@ class RegularizedMaintenance(MaintenanceModel):
       code: `class RegularizedLineItem(LineItem):
     """A billed item with training-only amount noise."""
 
-    amount = rf.Number(jitter=rf.Jitter(multiply=0.02, normalize=False))
+    amount = rf.Number(jitter=0.02)
 
 
 class RegularizedInvoice(Invoice):
@@ -154,7 +152,7 @@ export const regularization: Concept = {
   ],
   principles: [
     { title: 'Declare targets and input masking independently', text: 'predict=True hides a supervised target on every split. The hide option accepts a probability or a Boolean source flag and hides selected inputs during training. A branch shares each masking decision across the children of a selected row.' },
-    { title: 'Choose the boundary for noise', text: 'Jitter perturbs supported continuous training representations, while dropout configures neural attention/feed-forward regularization. Jitter uses standardized Number values by default; normalize=False selects its raw representation. Neither edits source records or target values.' },
+    { title: 'Choose the boundary for noise', text: 'Jitter perturbs supported continuous training representations, while dropout configures neural attention/feed-forward regularization. Number, Duration, and Ordinal jitter moves values by rank through each field\u2019s training distribution; other leaf types add bounded noise to their one continuous representation. Neither edits source records or target values.' },
     { title: 'Sample history without changing the question', text: 'A bounded history with overflow="random" uses a contiguous random training window and retains the tail for validation, test, and prediction. Supply more than the cap for sampling to vary and bound the candidate pool separately' },
   ],
   examples: scenarios.map(({ id }) => ({ caseId: id, ...examples[id] })),
@@ -162,7 +160,6 @@ export const regularization: Concept = {
   links: [
     { label: 'Advanced masking and pretraining', href: '/advanced/masking-and-pretraining/' },
     { label: 'Reconstruction selection', href: '/api-map/#api-rf-reconstruct' },
-    { label: 'Jitter configuration', href: '/api-map/#api-rf-jitter' },
     { label: 'Number inputs and outputs', href: '/data-types/number/' },
     { label: 'Controlled learning experiments', href: '/evidence/' },
   ],

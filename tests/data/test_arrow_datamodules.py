@@ -15,11 +15,11 @@ from tensordict import TensorDict
 from torch.utils.data import IterableDataset
 
 import relflow as rf
-from relflow.data.arrow import Encoded
-from relflow.data.datasets import arrow
-from relflow.data.datasets.custom import Adapter
-from relflow.structs.enums import Strata
-from relflow.structs.tree import Address
+from relflow.data.geometry import Encoded
+from relflow.data.modules import arrow
+from relflow.data.modules.custom import Adapter
+from relflow.schema.enums import Strata
+from relflow.schema.tree import Address
 
 
 def model(batch_size: int = 2) -> rf.Model:
@@ -393,7 +393,6 @@ def test_list_views_read_like_lists_even_when_their_views_are_out_of_order(monke
     )
     configured = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         tags=rf.Set,
         items=rf.Branch(length=2, qty=rf.Number),
@@ -420,7 +419,6 @@ def test_string_and_binary_views_read_like_their_large_layouts(monkeypatch: pyte
 
     configured = rf.Model(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         code=rf.Category,
         items=rf.Branch(length=4, sku=rf.Category, tag=rf.Hash),
@@ -885,7 +883,7 @@ def test_shipping_shares_payload_and_observations_before_queue_serialization(con
         }
     )
     batch = next(iter(rf.ArrowDataModule(model=configured, validate=source, shuffle=False).val_dataloader()))
-    # Packing accepts extension-owned tensor layouts without knowing their fields.
+    # Packing accepts leaf-type-owned tensor layouts without knowing their fields.
     batch.tensors["/vendor"] = TensorDict(
         {
             "opaque": torch.arange(6, dtype=torch.int16).reshape(3, 2),

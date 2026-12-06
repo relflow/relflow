@@ -7,15 +7,15 @@ import torch
 
 import relflow as rf
 from relflow.data import ragged
-from relflow.data.arrow import Geometry
+from relflow.data.geometry import Geometry
 from relflow.data.iterables import encode, mock
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Strata, Tokens
-from relflow.structs.experiment import Schema
+from relflow.schema.enums import State, Strata
+from relflow.schema.experiment import Schema
 
 
 def schema(**fields):
-    return Schema.from_tree(d_model=8, n_layers=1, n_heads=2, **fields)
+    return Schema.from_tree(d_model=8, n_heads=2, **fields)
 
 
 def events(rows):
@@ -37,7 +37,7 @@ def test_null_objects_count_as_slots_before_leaf_values_and_masks():
     assert layout.placement.tolist() == [0, 2]
     assert all(field.single().pristine.shape == layout.shape for field in resolved.fields.values())
     assert resolved.fields["/events/left"].single().pristine.dense[0].tolist() == [
-        [Tokens.null, Tokens.padded, Tokens.null]
+        [State.null, State.padded, State.null]
     ]
     assert not np.asarray(resolved.fields["/events/right"].single().present).any()
 
@@ -154,14 +154,14 @@ def test_vacant_training_still_observes_and_learns_every_registered_field(monkey
     )
     calls = []
     for name in ("number", "category", "quantile"):
-        extension = rf.TENSORFIELDS[name]
-        learner = extension.learn
+        leaf_type = rf.LEAF_TYPES[name]
+        learner = leaf_type.learn
 
         def learn(*args, original=learner, **kwargs):
             calls.append(kwargs["address"])
             return original(*args, **kwargs)
 
-        monkeypatch.setitem(extension.components, rf.Component.learn, learn)
+        monkeypatch.setitem(leaf_type.components, rf.Component.learn, learn)
 
     source = pa.table({"unused": [1, 2]}) if missing else pa.table({"events": [None, None]})
     before = {name: value.clone() for name, value in model.state_dict().items() if torch.is_tensor(value)}

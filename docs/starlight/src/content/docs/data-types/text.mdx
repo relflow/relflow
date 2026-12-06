@@ -6,7 +6,7 @@ description: Use the meaning of prose as context for a predictive model.
 import DataTypePage from '../../../components/DataTypePage.astro';
 import LeafEvidence from '../../../components/LeafEvidence.astro';
 import ValueTree from '../../../components/ValueTree.astro';
-import { outputs } from '../../../datatypes/predictions';
+import { outputs } from '../../../data/data-types/predictions';
 
 Use `rf.Text` for messages, descriptions, and other prose whose meaning should
 help a prediction. A frozen text encoder turns each string into a vector;
@@ -125,7 +125,7 @@ message = rf.Text(
 | `memory` | `None` | Budget the store's shared RAM cache payload in MiB. `None` uses 64 MiB; process overhead and the OS file cache are additional. |
 | `resident` | `None` | Budget device cache tables and replacement workspace in MiB. CUDA defaults to one eighth of free memory, up to 512 MiB; other devices default to `0`. Set `0` to disable the device tier. |
 | `objective` | `"l2"` | Choose `"l1"` or `"l2"` error for a reconstruction objective. |
-| `jitter` | `rf.Jitter()` | Perturb pooled training representations after pristine frozen vectors have been cached; reconstruction targets stay unchanged. |
+| `jitter` | `0.0` | Add up to this much noise to pooled training representations after pristine frozen vectors have been cached; reconstruction targets stay unchanged. |
 
 ### Request methods
 
@@ -141,10 +141,10 @@ This type has no type-specific request methods.
 
 ### Footguns
 
-- **Expecting fitting to fine-tune the text encoder.** The [encoder is frozen](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/text.py#L130); relflow learns how its representations support your declared targets. Choose an encoder suited to your language and domain, then evaluate the downstream task. Text reconstruction does not generate a reply or completion.
-- **Counting characters instead of tokens.** `max_length` bounds tokenized input, and [tokenization truncates longer strings](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/text_cache/context.py#L155). Check tokenized lengths so decisive information survives, and choose a limit supported by the encoder.
-- **Treating cache budgets as the entire resource footprint.** `memory` bounds shared hot payloads and `resident` budgets device cache tables; encoder/model memory, process overhead, and the OS file cache are additional. Disk entries persist without a built-in size limit. Set appropriate budgets and manage the writable store separately; the [cache contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/text.py#L173) distinguishes these resources.
-- **Assuming the saved model contains every text resource.** Frozen encoder weights are [excluded from the field's state dictionary](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_text.py#L682), and cache contents are not checkpoint state. Provision the encoder and tokenizer in the prediction environment, make the selected store available for persistent reuse, then check loading and prediction there.
+- **Expecting fitting to fine-tune the text encoder.** The [encoder is frozen](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/shared/frozen.py#L102); relflow learns how its representations support your declared targets. Choose an encoder suited to your language and domain, then evaluate the downstream task. Text reconstruction does not generate a reply or completion.
+- **Counting characters instead of tokens.** `max_length` bounds tokenized input, and [tokenization truncates longer strings](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/text.py#L341). Check tokenized lengths so decisive information survives, and choose a limit supported by the encoder.
+- **Treating cache budgets as the entire resource footprint.** `memory` bounds shared hot payloads and `resident` budgets device cache tables; encoder/model memory, process overhead, and the OS file cache are additional. Disk entries persist without a built-in size limit. Set appropriate budgets and manage the writable store separately; the [cache contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/text.py#L120) distinguishes these resources.
+- **Assuming the saved model contains every text resource.** Frozen encoder weights are [excluded from the field's state dictionary](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_text.py#L689), and cache contents are not checkpoint state. Provision the encoder and tokenizer in the prediction environment, make the selected store available for persistent reuse, then check loading and prediction there.
 
 ## Relevant evidence
 

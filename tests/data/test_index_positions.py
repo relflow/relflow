@@ -8,14 +8,14 @@ import pytest
 import torch
 
 import relflow as rf
-from relflow.data.datasets.arrow import ship
 from relflow.data.iterables import encode, geometry
+from relflow.data.modules.arrow import ship
 from relflow.data.ragged import coalesce
-from relflow.structs.experiment import Schema
+from relflow.schema.experiment import Schema
 
 
 def schema(index: rf.Index | type[rf.Index] = rf.Index, **options) -> Schema:
-    return Schema.from_tree(d_model=8, n_layers=1, n_heads=2, events=rf.Branch(at=index, amount=rf.Number, **options))
+    return Schema.from_tree(d_model=8, n_heads=2, events=rf.Branch(at=index, amount=rf.Number, **options))
 
 
 def positions(source: pa.Table, configured: Schema, strata: rf.Strata = rf.Strata.predict) -> np.ndarray:
@@ -95,7 +95,6 @@ def test_index_rejects_missing_values_unsupported_types_and_granular_integers():
 def test_nested_indexes_position_each_grandchild_collection_independently():
     configured = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         orders=rf.Branch(items=rf.Branch(step=rf.Index, price=rf.Number), total=rf.Number),
     )
@@ -119,7 +118,6 @@ def test_nested_indexes_position_each_grandchild_collection_independently():
 def test_encoded_geometry_carries_float32_positions_only_for_indexed_branches_through_shipping():
     configured = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(at=rf.Index, amount=rf.Number),
         plain=rf.Branch(amount=rf.Number),
@@ -136,7 +134,7 @@ def test_encoded_geometry_carries_float32_positions_only_for_indexed_branches_th
     assert axes["/events"].positions.tolist() == [[[2.0, 0.0]]]
     assert axes["/plain"].positions is None and axes["/"].positions is None
 
-    model = rf.Model(d_model=8, n_layers=1, n_heads=2, events=rf.Branch(at=rf.Index, amount=rf.Number))
+    model = rf.Model(d_model=8, n_heads=2, events=rf.Branch(at=rf.Index, amount=rf.Number))
     encoded = encode(source, model.schema, rf.Strata.predict, model.interprocess_encoding_context)
     shipped = ship(encoded).tensors[rf.Address()]
     assert shipped["/events"].positions.tolist() == [[[2.0, 0.0]]]

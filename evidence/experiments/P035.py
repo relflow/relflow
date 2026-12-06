@@ -96,8 +96,8 @@
 #
 # Repeat three core seeds and ten calibration seeds. Test varying cardinality,
 # empty collections, and missing values, and tighten the equivariance contract.
-# The [grouped case](grouped-peer-deviation.html) adds membership selection;
-# the [supplied-mean control](supplied-peer-mean-control.html) removes aggregation.
+# The [grouped case](P032.py) adds membership selection;
+# the [supplied-mean control](P034.py) removes aggregation.
 #
 
 # %%
@@ -108,7 +108,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -206,17 +206,22 @@ def permute_items(rows: list[dict], seed: int) -> tuple[list[dict], np.ndarray]:
 
 class Item(rf.Branch):
     value = rf.Number
-    deviation = rf.Number(predict=True, objective="mse", n_linear=2)
+    deviation = rf.Number(predict=True, objective="mse", pooling=rf.Attention(n_layers=2))
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="error", n_layers=2, reduction=rf.Attention(n_outputs=1, n_layers=2))
+    items = Item(
+        length=ITEMS,
+        overflow="error",
+        mixer=rf.Transformer(n_layers=2),
+        reduction=rf.Attention(n_outputs=1, n_layers=2),
+    )
 
 
 @experiment("P035", seed=3710)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=3, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=1536, seed=seed + 1),
         validate=partial(records, rows=384, seed=seed + 2),

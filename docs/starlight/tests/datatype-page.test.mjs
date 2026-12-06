@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkSections } from '../src/datatypes/page.ts';
+import { checkSections } from '../src/lib/data-types/page.ts';
 
 const contract = [
   ['input-values', 'Input values'],

@@ -13,9 +13,9 @@ import polars as pl
 import pyarrow as pa
 
 from relflow.data.query import listed
-from relflow.structs import experiment
-from relflow.structs.enums import Strata
-from relflow.structs.tree import Address
+from relflow.schema import experiment
+from relflow.schema.enums import Strata
+from relflow.schema.tree import Address
 
 EMPTY = inspect.Signature.empty
 Scope = Literal["partition", "dataset"]

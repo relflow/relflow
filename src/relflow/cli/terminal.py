@@ -17,7 +17,7 @@ from rich.text import Text
 from rich.tree import Tree
 
 from relflow.logging import configure
-from relflow.structs.tree import Address
+from relflow.schema.tree import Address
 
 __all__ = ["report", "render"]
 

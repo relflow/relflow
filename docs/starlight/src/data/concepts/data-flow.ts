@@ -1,7 +1,7 @@
-import type { Value } from '../../values/types';
-import type { FlowCase, FlowMode } from '../../data-flow/types.ts';
-import type { TreeNode } from '../../tree/types.ts';
-import { parseSchema, type ModelNode } from '../../model-explainer/schema.ts';
+import type { Value } from '../../lib/values/types';
+import type { FlowCase, FlowMode } from '../../lib/data-flow/types.ts';
+import type { TreeNode } from '../../lib/tree/types.ts';
+import { parseSchema, type ModelNode } from '../../lib/model-explainer/schema.ts';
 import { scenarios } from './scenarios.ts';
 import { predictions } from './predictions.ts';
 
@@ -130,7 +130,7 @@ export const flowCases: FlowCase[] = scenarios.map((scenario) => {
       {
         id: 'prepare', title: 'Prepare inputs',
         summary: 'Resolve field paths, encode typed values, and bind model resources.',
-        description: 'Schema names and explicit queries select values inside each record. Type extensions tensorize those values and their states; branch geometry keeps collections aligned. Model resources are then bound before the forward pass.',
+        description: 'Schema names and explicit queries select values inside each record. Leaf types encode those values and their states; branch geometry keeps collections aligned. Model resources are then bound before the forward pass.',
         views: [
           { kind: 'tree', label: 'Schematic input contract', mode: 'predict', nodes: prepared(parsed.nodes, 'predict') },
           { kind: 'tree', label: 'Schematic input contract', mode: 'train', nodes: prepared(parsed.nodes, 'train') },

@@ -101,7 +101,7 @@
 #
 # Repeat three core seeds and ten calibration seeds, then sweep 2, 4, 8, and 16
 # entities. Add explicit permutation/equivariance tests, absent sources, duplicate
-# keys, padding, and Hash collisions. The [Category control](category-identity.html)
+# keys, padding, and Hash collisions. The [Category control](P036.py)
 # uses recurring identities and succeeds under the tested compression. Exact
 # production retrieval can use a preprocessing join.
 #
@@ -114,7 +114,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -194,10 +194,14 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
             value = rf.Number(predict=True, objective="mse")
 
         class PredictionModel(rf.Model):
-            source = SourceRecord(length=PAIR_COUNT, n_layers=2, reduction=reduction)
-            target = TargetRecord(length=PAIR_COUNT, n_layers=2, reduction=reduction)
+            source = SourceRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
+            target = TargetRecord(
+                length=PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=reduction
+            )
 
-        model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=reduction)
+        model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=reduction)
         data = rf.SyntheticDataModule(
             train=partial(records, rows=2048, seed=seed + 1, namespace="train"),
             validate=partial(records, rows=512, seed=seed + 2, namespace="validate"),

@@ -5,7 +5,7 @@ import pytest
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.data.arrow import Encoded
+from relflow.data.geometry import Encoded
 
 
 @pytest.mark.parametrize(

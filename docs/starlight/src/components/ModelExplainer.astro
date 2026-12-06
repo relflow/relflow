@@ -2,11 +2,11 @@
 import { Code } from '@astrojs/starlight/components';
 import type { CaseId } from '../data/concepts/types';
 import { explainerByCase } from '../data/model-explainer';
-import { flatten } from '../model-explainer/schema';
-import { explain } from '../model-explainer/explanation';
-import { codePlan } from '../model-explainer/code.mjs';
+import { flatten } from '../lib/model-explainer/schema';
+import { explain } from '../lib/model-explainer/explanation';
+import { codePlan } from '../lib/model-explainer/code.mjs';
 import ModelNode from './ModelNode.astro';
-import '../model-explainer/style.css';
+import '../styles/model-explainer.css';
 
 interface Props {
   caseId: CaseId;
@@ -250,5 +250,5 @@ const source = JSON.stringify(payload)
 </div>
 
 <script>
-  import '../model-explainer/client';
+  import '../lib/model-explainer/client';
 </script>

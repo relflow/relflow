@@ -91,7 +91,7 @@
 # ### Remaining work
 #
 # Repeat three core seeds and ten calibration seeds, then test missing operands
-# and variable lengths. The [raw ungrouped case](ungrouped-peer-deviation.html)
+# and variable lengths. The [raw ungrouped case](P035.py)
 # removes the supplied mean to test learned aggregation.
 #
 
@@ -103,7 +103,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -181,17 +181,17 @@ def rmse(actual: np.ndarray, predicted: np.ndarray | float) -> float:
 class Item(rf.Branch):
     value = rf.Number
     peer_mean = rf.Number
-    deviation = rf.Number(predict=True, objective="mse", n_linear=2)
+    deviation = rf.Number(predict=True, objective="mse", pooling=rf.Attention(n_layers=2))
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, overflow="error", n_layers=2, reduction=None)
+    items = Item(length=ITEMS, overflow="error", mixer=rf.Transformer(n_layers=2), reduction=None)
 
 
 @experiment("P034", seed=3700)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=48, n_layers=3, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=48, mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=1024, seed=seed + 1),
         validate=partial(records, rows=256, seed=seed + 2),

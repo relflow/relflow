@@ -1,4 +1,4 @@
-import type { Value } from '../../values/types';
+import type { Value } from '../../lib/values/types';
 import { prediction } from '../type-example.ts';
 import type { Concept } from './types';
 import { scenarios } from './scenarios.ts';
@@ -72,7 +72,7 @@ export const predictions: Concept = {
     'Each example assumes a model already trained for the selected schema and a Polars or Arrow input containing its known records. The tree visualizes one illustrative prediction row. Expand Returned fields to inspect its complete state, content, and inferred values; these examples are not executed results or evidence of application quality.',
   ],
   principles: [
-    { title: 'Read the type’s content contract', text: 'A rich leaf contains state probabilities, extension-owned content, and an inferred flag. Each extension may contain different fields under content. Refer to each data type\'s documentation to learn more.' },
+    { title: 'Read the type’s content contract', text: 'A rich leaf contains state probabilities, leaf-type-owned content, and an inferred flag. Each leaf type may contain different fields under content. Refer to each data type\'s documentation to learn more.' },
     { title: 'Preserve the supplied collection structure', text: 'Targets inside branches produce aligned list records, including nested structures and structural nulls. Supply the requested records before inference; a nested target is not an instruction to generate a new collection.' },
   ],
   examples: scenarios.map((scenario): Concept['examples'][number] => {

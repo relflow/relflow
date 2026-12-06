@@ -106,7 +106,7 @@
 # while retaining all label counts and numerical values. The control keeps the
 # original answer, so a group-sensitive model should score worse. Permuting
 # complete items should leave predictions stable. The
-# [raw-pair evidence](selected-group-raw-weighted-sum.html) adds the multiplication
+# [raw-pair evidence](P010.py) adds the multiplication
 # requirement that this diagnostic deliberately supplies.
 #
 # ### Remaining work
@@ -127,7 +127,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -237,7 +237,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, n_layers=2, reduction=None)
+    items = Item(length=ITEMS, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
     selected_group = rf.Category(p_unavailable=0.0)
     answer = rf.Number(predict=True, objective="mse")
 
@@ -248,7 +248,9 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(records(bags=384, seed=seed + 1))
     test = list(records(bags=192, seed=seed + 3))
-    model = PredictionModel(d_model=48, n_layers=2, n_heads=4, reduction=rf.Attention(n_outputs=ITEMS, n_layers=2))
+    model = PredictionModel(
+        d_model=48, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_outputs=ITEMS, n_layers=2)
+    )
     datamodule = rf.SyntheticDataModule(
         train=lambda: records(bags=384, seed=seed + 1),
         validate=lambda: records(bags=96, seed=seed + 2),

@@ -27,9 +27,13 @@ relflow builds PyTorch/Lightning models from JSON-like schemas. Users normally i
 import relflow as rf
 ```
 
-The public surface should stay usable from `relflow` directly: `Model`, `Branch`, built-in tensorfields, data modules, preprocessors, inference writers, deployment helpers, mutation predicates, and extension base classes.
+The public surface should stay usable from `relflow` directly: `Model`, `Branch`, built-in leaf types, data modules, preprocessors, inference writers, deployment helpers, mutation predicates, and leaf type base classes.
 
-The schema is the architecture. `Model(...)` receives field constructors and branch nodes, then builds the root branch, tensorfield embedders, context encoders, decoders, losses, and prediction outputs.
+The schema is the architecture. `Model(...)` receives field constructors and branch nodes, then builds the root branch, leaf embedders, context encoders, decoders, losses, and prediction outputs.
+
+[CONTRIBUTING.md](CONTRIBUTING.md#repository-structure) maps the package and
+test layout: `schema/`, `leaves/`, `nn/`, `model/`, `training/`, and `data/`,
+with `tests/` mirroring them.
 
 ## Common API Patterns
 
@@ -38,8 +42,8 @@ Minimal supervised model:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     amount=rf.Number,
     merchant=rf.Category,
     label=rf.Category(predict=True),
@@ -51,8 +55,8 @@ Nested repeated context:
 ```python
 model = rf.Model(
     d_model=64,
-    n_layers=2,
     n_heads=4,
+    mixer=rf.Transformer(n_layers=2),
     line_items=rf.Branch(
         length=32,
         sku=rf.Category,
@@ -69,7 +73,6 @@ with `/`, such as `/amount` or `/line_items/sku`.
 ```python
 model = rf.Model(
     d_model=32,
-    n_layers=1,
     n_heads=4,
     embed=True,
     amount=rf.Number,
@@ -112,10 +115,10 @@ model = rf.Model(
   generated schemas or child names that collide with parent configuration:
   `rf.Branch(length=8, fields={"length": rf.Number})`.
   `model.extend(predicate, risk_score=rf.Number)` follows the same rule.
-- Use bare tensorfield classes such as `rf.Category` when no options are needed;
+- Use bare leaf type classes such as `rf.Category` when no options are needed;
   call them only to configure fields, such as `rf.Category(predict=True)`.
-- Tensorfield options must be declared fields; pass them directly or unpack a
-  mapping with `**options`. Use `description` for notes, and declare extension
+- Leaf type options must be declared fields; pass them directly or unpack a
+  mapping with `**options`. Use `description` for notes, and declare custom
   options on `RequestBase` subclasses. Undeclared options are rejected.
 - Processed observation names and nesting match the schema by default. A node
   may opt into relflow's node-relative structural query syntax with paths such
@@ -126,9 +129,9 @@ model = rf.Model(
   leaves read keys such as `amount` from each child mapping.
 - `Branch.length` defaults to `None`: collection width follows the largest
   retained collection in each batch, without changing the schema or parameters.
-  A positive integer sets a hard limit; omitted overflow then defaults to
-  `"head"`. Use `length=N, overflow="tail"` for recency-ordered histories or
-  `overflow="error"` to reject excess rows. With a finite cap,
+  A positive integer sets a hard limit, and `overflow` defaults to `"tail"`,
+  which keeps the most recent rows; an unbounded branch ignores it. Use `overflow="head"` to keep the
+  first rows or `overflow="error"` to reject excess rows. With a finite cap,
   `overflow="random"` draws a uniformly selected contiguous window during
   training and retains the tail during validation, test, and prediction.
   Whole records, their fields, and nested children stay aligned. The source
@@ -136,15 +139,14 @@ model = rf.Model(
   a separate resource bound to that candidate pool. Crops repeat for a fixed
   data seed, epoch, batch ordinal, branch address, and parent position;
   changing batching, worker assignment, or row order can change them.
-  Unbounded branches require
-  `overflow=None` and log one resource-exhaustion warning per model generation.
+  Unbounded branches log one resource-exhaustion warning per model generation.
   The anonymous root remains `length=1, overflow="error"`.
 - Bounded axes also compact execution to the observed batch width, up to their
   cap. Prediction writes every record collection as a variable Arrow list,
   even for bounded branches, without cap padding. Structural offsets and
   validity preserve null collections, empty collections, and null items.
   Tensorized input keeps branch `Geometry` under the reserved root address `/`
-  alongside leaf tensorfields, so cloning, device transfer, and row selection
+  alongside leaf encodings, so cloning, device transfer, and row selection
   preserve lengths and structural holes. Do not infer geometry from leaf values
   or masks.
 - `predict=True` on a leaf or child branch permanently hides and supervises
@@ -167,8 +169,13 @@ model = rf.Model(
   resolved policies for inspection.
 - `embed=True` emits an embedding in prediction output. It does not make the field a supervised target.
 - `ffnx` is a positive integer feed-forward multiplier, defaulting to `8` on
-  each node. The model root, child branches, and tensorfield decoders configure
-  it independently. Hidden neural activations use tanh GELU and normalization
+  each node. The model root, child branches, and leaf decoders configure
+  it independently. Without a preset, a branch or leaf that leaves `n_heads`
+  unset takes its parent's; a preset sets `n_heads` for every node it binds.
+  Leaf decoders pool with `pooling=rf.Attention(...)` (default) or
+  `rf.Mean()`, the same settings as branch reductions; a leaf takes its output
+  count from its target shape, and an unset `position` turns on for targets
+  with more than one slot. Hidden neural activations use tanh GELU and normalization
   uses RMSNorm; these have no configuration knobs.
 - Node `dropout` retains live-token encoder packing and selected-target decoding
   for compatible modules. Attention and feed-forward dropout keep their declared
@@ -200,6 +207,41 @@ model = rf.Model(
   its Branch collection, in source order and before cropping; records without
   a predecessor have a null duration. Endpoints must agree
   on aware versus naive semantics.
+- `Branch(fieldwise=, mixer=, causal=)` choose the sequence of a child
+  branch: `fieldwise=True` (default) keeps a token per row-field cell and
+  `False` one per row; `mixer=rf.Transformer(n_layers=1, kv_heads=None)`
+  (default), `rf.Conv()`, which needs `fieldwise=False` and reads row order,
+  not `Index`, or `None`, which leaves the tokens unmixed; `causal=True` lets a
+  row see only the rows at or before it, needs `fieldwise=False`, and rejects
+  a target in a child branch below it; the root rejects `causal`. Conv,
+  `causal=True` and `rf.contrast` imply `fieldwise=False` when it is left
+  unset; an explicit `fieldwise=True` raises. An unset `rf.Conv(n_blocks=...)`
+  takes the fewest blocks whose receptive field `1 + 4 * (2**n_blocks - 1)`
+  covers the branch capacity (six when unbounded). Under a preset, an explicit
+  `rf.Transformer(...)` takes the preset mixer's options it leaves unset.
+  `attention=` on a `Branch` or `Model` turns the attention between the
+  fields of one row on or off; `cross=True` replaces it with a multiplicative
+  cross and implies `attention=False`. Sequence depth and head sharing belong
+  to `rf.Transformer`, whose `kv_heads` must divide its query heads. `n_heads`
+  on a branch sets the heads of all its attention; `rf.Transformer(n_heads=...)`
+  and `rf.Attention(n_heads=...)` override it for the mixer and the reduction. `Model(mixer=...)` sets the root
+  mixer. `Branch.chronological(length=...)` is a plain `Branch` with
+  `fieldwise=False`, Conv and `causal=True`; whole-series targets need
+  `causal=False`. A row-wise branch with `reduction=None` and `embed=True`
+  writes one representation per row.
+- `task=rf.forecast(horizon=, targets=, known=())` needs a finite `length` with
+  `overflow` `"tail"` or `"random"`. Learning reads `length + horizon` rows,
+  hides the last `horizon` except `known` leaves, and supervises `targets`. At
+  prediction the future rows are the trailing rows with null targets (every row
+  when none is observed), at most `horizon`, with `known` and `Index` values;
+  too many raise and none forecast nothing.
+- `task=rf.contrast(width=None, overlap=0.5, mask=0.5, weight=1.0)` implies
+  `fieldwise=False` and hides and answers no field. An unset width takes the
+  widest two crops that fit in the branch capacity, at most 128 rows. Training, validation and test
+  score it; prediction does not. The two crops share at least
+  `ceil(overlap * width)` rows; their draws derive from the seed, stratum, batch
+  ordinal and, in training, the epoch, so validation crops repeat every epoch.
+  The loss is scored in float32 and monitors `loss/validate` like any other.
 - `rf.Index` is a twig: a third node kind beside `Branch` and `Leaf`, declared
   like a field (`at=rf.Index`, `rf.Index(query=..., granularity="hours")`) but
   never embedded, masked, decoded, or written. It reads one integer, date, or
@@ -208,8 +250,8 @@ model = rf.Model(
   collection's smallest value, instead of its ordinal; routed sequences and
   decoders keep structural positions. Integers reject `granularity`; dates and
   timestamps default to days. At most one Index per Branch, none at the root,
-  nulls rejected, and the Branch needs attention or a positional Attention
-  reduction. Positions travel as float32 `Geometry.positions`.
+  nulls rejected, and the Branch needs a Transformer mixer or a positional
+  Attention reduction. Positions travel as float32 `Geometry.positions`.
 - `Period` is for calendar parts, selected positionally or with `parts=`.
   Use `Duration` for elapsed time, or `Number` when it is already derived upstream.
   Zone-aware timestamps describe their own wall clock; strings carrying an offset
@@ -244,22 +286,36 @@ model = rf.Model(
   overlapping windows; `clip="head"`, `"center"`, and `"tail"` seek to a
   single window. Freshness, `immutable=True`, caching, `jitter`, and
   representation/reconstruction contracts match `Image` and `Text`.
-- `rf.Jitter(add=..., multiply=..., normalize=...)` is a shared frozen
-  configuration whose `apply(inputs, mask)` method owns the vectorized affine
-  tensor operation. Consumers own training activation, eligible coordinates,
-  and normalization placement. `Number`, `Vector`, `Period`, `Text`, `Image`,
-  and `Audio` consume it. `Number` uses `normalize` to choose between raw and
-  standardized values. The other built-ins have one continuous representation
-  and apply jitter there without creating another normalizer.
-- Tensorfield extensions declare canonical Arrow atom compatibility families with
-  `Extension(types=...)`; custom Python atoms add extension-owned physical matchers
-  with `Extension(..., arrow={Type: matcher})`. Extensions receive one scalar
+- `Video` accepts local video paths and Arrow object-store URIs. Install
+  `relflow[video]`. PyAV decodes distinct misses in bounded threads with
+  keyframe seeking, display-rotation normalization, and PIL frame
+  preprocessing before a frozen video encoder (`microsoft/xclip-base-patch32`
+  by default; VideoMAE, V-JEPA 2, ViViT, and TimeSformer are also supported
+  without `torchvision`) produces one pristine vector per video. With
+  `window=None`, `num_frames` frames are sampled uniformly across the span;
+  setting `window` enables `clip="chunks"`, `"head"`, `"center"`, or `"tail"`
+  with `stride` and `max_windows`. Freshness, `immutable=True`, caching,
+  `jitter`, and representation/reconstruction contracts match `Image`, `Audio`,
+  and `Text`.
+- `jitter` is a nonnegative float on each leaf type that supports it; there is
+  no jitter configuration class. `Number`, `Duration`, and `Ordinal` learn a
+  t-digest of each field's training values and move each training input by up
+  to `jitter` standard-normal units through that quantile table
+  (`leaves/shared/copula.py`), so one amount moves a value equally far in rank
+  on skewed, heavy-tailed, or placeholder-ridden fields. They apply no jitter
+  until 64 values have been seen. `Vector`, `Coordinates`, `Period`, `Text`,
+  `Image`, `Audio`, and `Video` add triangular noise of up to `jitter` to their
+  one continuous representation through `leaves/shared/jitter.py`. Consumers
+  own training activation and eligible coordinates; targets stay pristine.
+- Leaf types declare canonical Arrow atom compatibility families with
+  `LeafType(types=...)`; custom Python atoms add leaf-type-owned physical matchers
+  with `LeafType(..., arrow={Type: matcher})`. Leaf types receive one scalar
   per record unless they declare `lists=True`, as `Set` and `Vector` do; the
   shared boundary rejects list columns for the rest with the field address.
   Keep datatype contracts out of `Request` and the shared ragged engine.
 - Register components by role, such as
-  `@extension.register(rf.Component.Request)` or
-  `extension.register(rf.Component.write, custom_writer)`. Python names are
+  `@leaf_type.register(rf.Component.Request)` or
+  `leaf_type.register(rf.Component.write, custom_writer)`. Python names are
   independent of component roles; implementations follow the declared base-class
   and callable protocols.
 - Preprocessors accept and return eager `polars.DataFrame` objects before
@@ -314,7 +370,7 @@ Prefer Polars specifically for user-facing in-memory examples: `pl.DataFrame` wi
 `model.predict(...)`, `model.encode(...)`, or `model.write(source=...)`, and
 `rf.PolarsDataModule(...)` for training and evaluation. Use `ArrowDataModule`
 with file paths for streaming; ordinary examples should not require PyArrow
-imports. Keep Arrow explicit in extension contracts, transport, and internal
+imports. Keep Arrow explicit in leaf type contracts, transport, and internal
 data-plane documentation. Documentation uses static illustrations; use tiny
 data only in executable tests and proofs:
 
@@ -342,13 +398,19 @@ pickles at its own size rather than its shuffle window's. In-process batches
 are untouched. Keep `pin_memory` off with workers; pinning is a main-process
 cost, not an overlap.
 
+Workers encode vocabulary fields against each batch's own labels, and the
+model's `bind` maps them to rows, so loaders share a live vocabulary only when
+a preprocessor requests `encoding_context`. Contexts that workers read live,
+such as Quantile digests, share one process-wide manager
+(`leaves/shared/interprocess.py`) rather than one per field.
+
 `model.predict(...)` and `model.write(...)` return eager `polars.DataFrame`
 objects. Prediction accepts eager Polars DataFrames and Arrow inputs directly
 and retains a nonempty sequence of mappings as a small interactive convenience;
 pass a Polars DataFrame or Arrow object with an explicit schema when there are
 no rows. Collect a Polars LazyFrame before prediction. Canonical decoded
 results use actual schema child names under `predictions`, with branches stored
-as `list<struct<...>>`. Rich leaf results retain `state`, extension-owned output,
+as `list<struct<...>>`. Rich leaf results retain `state`, leaf-type-owned output,
 and `inferred`. Requested embeddings are separate `representations` records:
 `path` segments (root `[]`), repeated ancestor `parents` ordinals, intrinsic
 `output_index`, and a fixed-width `embedding`. Omit unconfigured output columns;
@@ -357,7 +419,7 @@ reject prediction. Polars output uses `Struct`, variable `List`, and fixed-width
 `Array` types; it does not carry Arrow schema or field metadata. Read the model's
 recorded relflow version from `model.version`. Batch `predict_step` and `rf.Writer`
 retain Arrow tables and metadata, and HTTP serving retains Arrow IPC/JSON and
-version headers. Extension output list children must be named `element`.
+version headers. Leaf type output list children must be named `element`.
 
 PyArrow Parquet cannot round-trip fixed-size lists below null containers.
 `rf.Writer` in its default Parquet mode rejects those batches before writing;
@@ -430,23 +492,23 @@ thousands of values is a signal to use Arrow, NumPy, or Torch.
 
 - Keep one canonical representation through a subsystem. Arrow is the CPU data
   plane; Polars and Python values are ingress adapters, Torch owns model
-  computation, and Python objects reappear only at an extension-local library
+  computation, and Python objects reappear only at a leaf-type-local library
   boundary that requires them or an explicit application/JSON boundary.
 - Keep the batch dimension explicit through every row selection, expansion,
   grouping, shuffle, and postprocessing operation.
-- Shared data code may understand Arrow containers, validity, offsets, shape,
-  and shape. It must not know a built-in tensorfield name, configuration
+- Shared data code may understand Arrow containers, validity, offsets, and
+  shape. It must not know a built-in leaf type name, configuration
   attribute, or value interpretation.
-- A tensorfield extension owns its accepted Arrow families, semantic validation,
+- A leaf type owns its accepted Arrow families, semantic validation,
   tensorization, embedding, decoding, loss, output schema, writing, callbacks,
   and datatype-specific runtime resources.
 - Reach optional behavior through a registered component or an explicit
   protocol. Do not infer a capability from a class name, string name, concrete
-  extension import, or magic callable parameter.
+  leaf type import, or magic callable parameter.
 - Registration must remain late-extensible. Avoid import-time snapshots of the
   registry in validation or serialization contracts.
 - If adding a datatype requires a branch in shared architecture or data code,
-  the extension boundary is incomplete.
+  the leaf type boundary is incomplete.
 
 ## Review Heuristics
 
@@ -485,7 +547,7 @@ Mark tests with `pytest.mark.integration` when they run real Trainer/Tuner loops
 compiler graph capture, worker or distributed processes, socket servers, optional
 encoder models, or accelerator execution. Mark individual parameters when CPU
 or mocked cases belong in the core. Keep cheap in-process data, serving, and
-extension checks in the core. New integration tests must remain in the full
+leaf type checks in the core. New integration tests must remain in the full
 suite rather than being deleted to meet the local runtime target. Thread-pool
 and offline encoder defaults are set before collection; explicit environment
 values take precedence.
@@ -541,10 +603,10 @@ asset before publishing the package tag. New public assets use versioned
 `relflow-<version>-evidence*` filenames. The Release workflow refreshes `latest`
 after publishing Evidence and the package. `latest` requires frozen Evidence
 for the checkout's package version. Other branch and PR docs use the latest
-formal release at version >=0.6.0, or show pending measurements until one exists.
+formal release at version >=0.7.0, or show pending measurements until one exists.
 Tag docs require their matching frozen selection. Active Evidence
 comparisons require a supported baseline under the policy in `evidence/releases.py`;
-retain the actual event base separately when the fixed 0.6 anchor is selected.
+retain the actual event base separately when the fixed 0.7 anchor is selected.
 Ordinary CI retains reports and plots as Actions artifacts and creates no
 per-commit Evidence releases, publication commits, or pull requests. Experiments
 keep definitions and prose, with measured results outside their source files.

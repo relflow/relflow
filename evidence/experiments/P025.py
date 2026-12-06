@@ -122,7 +122,7 @@
 # at each query coordinate condition its decoder query over retained memory.
 # Source and query orders are independently shuffled. Rotating only query keys
 # while retaining target values should destroy the original association.
-# The [aligned control](aligned-position-control.html) shows what happens when
+# The [aligned control](P024.py) shows what happens when
 # position alone supplies an alternative answer path.
 #
 # Each seed of the panel draws its own records and initialization. The gates
@@ -150,7 +150,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -234,13 +234,13 @@ class MemoryRecord(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    memory = MemoryRecord(length=2 * PAIR_COUNT, n_layers=2, reduction=None)
+    memory = MemoryRecord(length=2 * PAIR_COUNT, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
 
 
 def trial(seed: int, steps: int | None, accelerator: str) -> dict:
     """Train and score one seed of the panel."""
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=None)
     data = rf.SyntheticDataModule(
         train=partial(records, rows=2048, seed=seed + 1, namespace="train"),
         validate=partial(records, rows=512, seed=seed + 2, namespace="validate"),

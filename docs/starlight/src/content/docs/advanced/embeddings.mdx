@@ -25,6 +25,11 @@ inference crops a history, offsets describe the retained structure; recover
 business identities from retained source values rather than treating a bare
 ordinal as a permanent record identifier.
 
+A branch with `fieldwise=False` and `reduction=None` keeps one vector per row.
+With `embed=True` it writes one representation per row, with `parents` ending in
+the row ordinal and `output_index` `0`; a fieldwise branch keeps one per token.
+See [Chronological branches](/advanced/chronological-branches/#representations).
+
 The representation struct has these four fields. It does not use the rich
 target result’s `state`, `content`, and `inferred` contract. Every exported
 embedding must match the model’s common vector width, including when only one
@@ -44,9 +49,9 @@ for streaming output ownership.
 
 ## Source and contract checks
 
-The [output schema and coordinate writer](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/output.py#L354)
+The [output schema and coordinate writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/prediction.py#L378)
 define the representation contract. The
-[embedding output tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/architecture/test_arrow_runtime.py#L444)
+[embedding output tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_arrow_runtime.py#L444)
 cover root outputs, multiple reductions, pass-through tokens, and nested parent
 coordinates. These are API checks; they do not measure retrieval or downstream
 model quality.

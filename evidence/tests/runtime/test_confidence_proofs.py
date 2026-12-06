@@ -50,7 +50,7 @@ def test_entity_disjoint_split_changes_only_identity_spelling():
     vocab = rf.Category.vocabulary(module, "/entity")
     field = module.encode(pa.Table.from_pylist(novel), strata="test")["/entity"]
     assert field.content.eq(-1).all()
-    assert field.state.eq(rf.Tokens.valued).all()
+    assert field.state.eq(rf.State.valued).all()
     assert rf.Category.vocabulary(module, "/entity") == vocab
 
 

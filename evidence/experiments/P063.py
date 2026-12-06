@@ -123,7 +123,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -148,7 +148,7 @@ import numpy as np
 import polars as pl
 import pyarrow as pa
 import relflow as rf
-from relflow.tensorfields.shared.resize import Resize
+from relflow.leaves.shared.resize import Resize
 from reporting import experiment, report
 
 BUDGET = 400
@@ -162,11 +162,11 @@ def records(*, rows: int, seed: int) -> Iterator[dict]:
 
 class PredictionModel(rf.Model):
     x = rf.Number
-    labels = rf.Set(p_unavailable=1.0, predict=True)
+    labels = rf.Set(p_unavailable=1.0, predict=True, n_heads=4)
 
 
 def build(size: int) -> rf.Model:
-    model = PredictionModel(d_model=16, n_layers=1, n_heads=2, dropout=0.0)
+    model = PredictionModel(d_model=16, n_heads=2, dropout=0.0)
     # Experimental storage control only: allocation is not a schema option.
     node = model.nodes["/labels"]
     resize = Resize()

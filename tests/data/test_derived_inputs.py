@@ -13,29 +13,29 @@ from tensordict import tensorclass
 import relflow as rf
 from relflow.data.query import MissingFieldError, Projection, compile, scope
 from relflow.data.ragged import coalesce
-from relflow.structs.enums import Component, Tokens
-from relflow.structs.experiment import Schema
-from relflow.tensorfields.base import TENSORFIELDS, Extension, resolve
-from relflow.tensorfields.extensions import number
+from relflow.leaves import number
+from relflow.leaves.base import LEAF_TYPES, LeafType, resolve
+from relflow.schema.enums import Component, State
+from relflow.schema.experiment import Schema
 
 
 @pytest.fixture
 def arithmetic():
-    extension = Extension(
+    leaf_type = LeafType(
         f"computed_{uuid.uuid4().hex[:8]}",
         types=(int | float,),
         queries=slice(0, None),
         callbacks=number.number.callback_factories,
     )
 
-    @extension.register(Component.Request)
+    @leaf_type.register(Component.Request)
     class Request(number.Numeric):
-        type: str = extension.name
+        type: str = leaf_type.name
         constant: float = 0.0
 
-    @extension.register(Component.TensorField)
+    @leaf_type.register(Component.Encoding)
     @tensorclass
-    class TensorField(number.TensorField):
+    class Encoding(number.Encoding):
         @classmethod
         def new(cls, sources, *, schema, context):
             request = schema.requests[sources.address]
@@ -54,12 +54,12 @@ def arithmetic():
             )
 
     for role, component in number.number.components.items():
-        if role not in {Component.Request, Component.TensorField}:
-            extension.register(role, component)
+        if role not in {Component.Request, Component.Encoding}:
+            leaf_type.register(role, component)
     try:
-        yield extension, Request
+        yield leaf_type, Request
     finally:
-        TENSORFIELDS.pop(extension.name, None)
+        LEAF_TYPES.pop(leaf_type.name, None)
 
 
 def test_two_sources_derive_before_numeric_observation_and_target_masking(arithmetic):
@@ -71,9 +71,9 @@ def test_two_sources_derive_before_numeric_observation_and_target_masking(arithm
     )
     encoded = model.encode(pa.table({"left": [2.0, 7.0], "right": [3.0, 11.0]}), strata="train")["/total"]
 
-    assert encoded.state.reshape(-1).tolist() == [Tokens.masked, Tokens.masked]
+    assert encoded.state.reshape(-1).tolist() == [State.masked, State.masked]
     assert encoded.targets[rf.TensorKey.content].reshape(-1).tolist() == [5.0, 18.0]
-    assert encoded.targets[rf.TensorKey.state].reshape(-1).tolist() == [Tokens.valued, Tokens.valued]
+    assert encoded.targets[rf.TensorKey.state].reshape(-1).tolist() == [State.valued, State.valued]
     normalizer = model.nodes["/total"].embedder.normalizers["raw"]
     assert normalizer.count.item() == 2
     assert normalizer.mean.item() == 11.5
@@ -82,7 +82,6 @@ def test_two_sources_derive_before_numeric_observation_and_target_masking(arithm
 def test_source_resolution_keeps_observations_before_masking():
     schema = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         value=rf.Number(task=rf.reconstruct(rate=1.0)),
     )
@@ -95,7 +94,7 @@ def test_source_resolution_keeps_observations_before_masking():
     assert resolved == original and binding == ()
     assert observation is not None
     assert observation[rf.TensorKey.content]["mean"].item() == 4.5
-    assert inputs.dense.reshape(-1).tolist() == [Tokens.masked, Tokens.masked]
+    assert inputs.dense.reshape(-1).tolist() == [State.masked, State.masked]
     assert targets.values.to_pylist() == [2.0, 7.0]
 
 
@@ -140,7 +139,7 @@ def test_transformed_values_are_observed_before_tensorization(monkeypatch):
     monkeypatch.setattr(number, "encode", encode)
     field = model.encode(source, strata="train")["/elapsed"]
 
-    assert events[:3] == [("observe", [60.0, 120.0]), ("observed",), ("encode", [Tokens.masked, Tokens.masked])]
+    assert events[:3] == [("observe", [60.0, 120.0]), ("observed",), ("encode", [State.masked, State.masked])]
     assert field.targets[rf.TensorKey.content].reshape(-1).tolist() == [60.0, 120.0]
 
 
@@ -156,7 +155,7 @@ def test_source_presence_and_null_values_remain_distinct(arithmetic):
     )
     field = model.encode(source)["/total"]
 
-    assert field.state.reshape(-1).tolist() == [Tokens.valued, Tokens.null, Tokens.padded]
+    assert field.state.reshape(-1).tolist() == [State.valued, State.null, State.padded]
     assert field.content.reshape(-1).tolist() == [5.0, 0.0, 0.0]
     strict = rf.Model(preset="small", d_model=8, total=Request(query=("left.value", "right"), nullable=False))
     with pytest.raises(ValueError, match="/total.*nullable=False.*1 null"):
@@ -168,7 +167,7 @@ def test_explicit_empty_query_receives_retained_row_count_for_constants(arithmet
     model = rf.Model(preset="small", d_model=8, total=Request(query=(), constant=9.5))
     field = model.encode(pa.table({"unreferenced": [1, 2, 3]}))["/total"]
 
-    assert field.state.reshape(-1).tolist() == [Tokens.valued] * 3
+    assert field.state.reshape(-1).tolist() == [State.valued] * 3
     assert field.content.reshape(-1).tolist() == [9.5] * 3
 
 
@@ -184,13 +183,13 @@ def test_default_single_and_one_element_tuple_queries_preserve_source_order(arit
     assert restored.requests["/total"].query == model.schema.requests["/total"].query
 
 
-def test_query_count_is_read_from_the_live_extension_registration(arithmetic):
-    extension, Request = arithmetic
-    extension.queries = 1
+def test_query_count_is_read_from_the_live_leaf_type_registration(arithmetic):
+    leaf_type, Request = arithmetic
+    leaf_type.queries = 1
     request = Request(query=("left", "right"))
     with pytest.raises(ValueError, match="/total.*expects queries 1, got 2"):
         rf.Model(preset="small", d_model=8, total=request)
-    extension.queries = slice(0, None)
+    leaf_type.queries = slice(0, None)
     model = rf.Model(preset="small", d_model=8, total=request)
 
     assert model.encode(pa.table({"left": [2.0], "right": [5.0]}))["/total"].content.item() == 7.0
@@ -205,9 +204,9 @@ def test_query_count_is_read_from_the_live_extension_registration(arithmetic):
         (slice(0, None, 2), (0, 2, 4), (1, 3)),
     ],
 )
-def test_extension_query_counts_accept_int_tuples_and_slices(arithmetic, allowed, accepted, rejected):
-    extension, Request = arithmetic
-    extension.queries = allowed
+def test_leaf_type_query_counts_accept_int_tuples_and_slices(arithmetic, allowed, accepted, rejected):
+    leaf_type, Request = arithmetic
+    leaf_type.queries = allowed
     for count in accepted:
         model = rf.Model(preset="small", d_model=8, total=Request(query=tuple(f"v{i}" for i in range(count))))
         assert len(model.schema.requests["/total"].queries()) == count
@@ -217,7 +216,7 @@ def test_extension_query_counts_accept_int_tuples_and_slices(arithmetic, allowed
 
 
 @pytest.mark.parametrize("query", [("left", "right"), ()])
-def test_single_source_extensions_reject_other_source_counts(query):
+def test_single_source_leaf_types_reject_other_source_counts(query):
     with pytest.raises(ValueError, match="expects queries 1"):
         rf.Model(preset="small", d_model=8, total=rf.Number(query=query))
 
@@ -260,7 +259,7 @@ def test_selected_root_is_the_upper_bound_for_ancestor_queries(arithmetic):
 
     field = model.encode(source)["/events/total"]
     assert field.content.reshape(-1).tolist() == [12.0, 0.0, 23.0]
-    assert field.state.reshape(-1).tolist() == [Tokens.valued, Tokens.padded, Tokens.valued]
+    assert field.state.reshape(-1).tolist() == [State.valued, State.padded, State.valued]
 
 
 def test_absolute_queries_align_named_ancestors_with_their_descendants(arithmetic):
@@ -334,7 +333,7 @@ def test_absolute_queries_reject_non_ancestor_branches(query):
         rf.Model(preset="small", groups=rf.Branch(events=rf.Branch(value=rf.Number(query=query))), d_model=8)
 
 
-def test_single_source_extensions_can_broadcast_ancestors_without_derive():
+def test_single_source_leaf_types_can_broadcast_ancestors_without_derive():
     model = rf.Model(
         preset="small",
         d_model=8,
@@ -351,9 +350,9 @@ def test_single_source_extensions_can_broadcast_ancestors_without_derive():
 
     assert field.content.tolist() == [[[3.0, 3.0]], [[0.0, 0.0]], [[0.0, 0.0]]]
     assert field.state.tolist() == [
-        [[Tokens.valued, Tokens.valued]],
-        [[Tokens.null, Tokens.padded]],
-        [[Tokens.padded, Tokens.padded]],
+        [[State.valued, State.valued]],
+        [[State.null, State.padded]],
+        [[State.padded, State.padded]],
     ]
 
 
@@ -449,13 +448,13 @@ def test_random_windows_share_parent_coordinates_across_sources_and_arrow_chunks
     rows = (values // 10000).astype(int)
     groups = ((values % 10000) // 100).astype(int)
     expected = {"local": values + rows * 1000 + groups * 10, "root": values + rows * 10000}
-    extension, _ = arithmetic
+    leaf_type, _ = arithmetic
     for name in ("local", "root"):
         address = rf.Address(f"/groups/events/{name}")
         fields = []
         for batch in (resolved, chunked):
             sources = batch.fields[address]
-            field, _, _ = extension.TensorField.new(
+            field, _, _ = leaf_type.Encoding.new(
                 sources,
                 schema=schema,
                 context=rf.Context(),
@@ -488,10 +487,10 @@ def test_derived_sources_preserve_empty_and_null_collection_geometry(arithmetic,
 
     assert tuple(field.state.shape) == (len(collections), 1, width)
     if len(collections) == 4:
-        assert field.state.reshape(-1).tolist() == [Tokens.padded, Tokens.padded, Tokens.padded, Tokens.valued]
+        assert field.state.reshape(-1).tolist() == [State.padded, State.padded, State.padded, State.valued]
         assert field.content.reshape(-1).tolist() == [0.0, 0.0, 0.0, 12.0]
     else:
-        assert field.state.eq(Tokens.padded).all()
+        assert field.state.eq(State.padded).all()
     axis = encoded["/"]["/events"]
     assert axis.valid.reshape(-1).tolist() == [items is not None for items in collections]
 
@@ -517,7 +516,7 @@ def test_source_selection_validates_shape_and_presence_invariants(arithmetic, fa
     ]
     output = invalid(sources.inputs, request=None, address=None, rows=2)
     with pytest.raises((TypeError, ValueError), match="field '/total'"):
-        number.TensorField.new(
+        number.Encoding.new(
             replace(sources, inputs=(output,)),
             schema=model.schema,
             context=rf.Context(),
@@ -629,7 +628,7 @@ def test_canonical_full_rate_reconstruction_retains_masked_input_tokens_without_
 
     assert field.present.all()
     assert field.inferred.all()
-    assert field.state.eq(Tokens.masked).all()
+    assert field.state.eq(State.masked).all()
 
 
 def test_explicit_number_target_query_can_be_missing_during_prediction():

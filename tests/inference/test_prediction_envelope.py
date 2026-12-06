@@ -24,7 +24,7 @@ def test_prediction_envelope_includes_target_state_and_normalized_embedding() ->
     target = output["predictions"].struct.field("label")
 
     assert set(target.struct.fields) == {"state", "content", "inferred"}
-    assert set(target.struct.field("state").struct.fields) == {token.name for token in rf.Tokens}
+    assert set(target.struct.field("state").struct.fields) == {token.name for token in rf.State}
     assert set(target.struct.field("content").struct.fields) == {"value", "probability", "topk"}
     assert target.struct.field("inferred").to_list() == [True]
     representation = output["representations"].to_list()[0][0]

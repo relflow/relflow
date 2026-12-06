@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import cases from '../../src/data/use-cases.json' with { type: 'json' };
 import { datasets } from '../../src/data/datasets';
-import { flatten, parseSchema } from '../../src/model-explainer/schema';
+import { flatten, parseSchema } from '../../src/lib/model-explainer/schema';
 
 test('all six cases switch among data ERDs, model ERDs, and copyable schemas', async ({
   page,

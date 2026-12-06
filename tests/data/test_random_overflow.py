@@ -10,25 +10,22 @@ import torch
 import relflow as rf
 from relflow.data.iterables import geometry
 from relflow.data.ragged import coalesce
-from relflow.structs.experiment import Schema
+from relflow.schema.experiment import Schema
 
 
-def test_random_overflow_serializes_and_requires_a_finite_cap():
+def test_random_overflow_serializes_and_needs_a_finite_cap_to_apply():
     assert rf.Overflow.random == "random"
     branch = rf.Branch(length=3, overflow="random", value=rf.Number)
     assert rf.Branch.model_validate_json(branch.model_dump_json()).overflow == rf.Overflow.random
-    configured = Schema.from_tree(d_model=8, n_layers=1, n_heads=2, events=branch)
+    configured = Schema.from_tree(d_model=8, n_heads=2, events=branch)
     restored = Schema.model_validate_json(configured.model_dump_json())
     assert restored.branches["/events"].overflow == rf.Overflow.random
-    with pytest.raises(ValueError, match="unbounded branch.*finite length"):
-        rf.Branch(overflow="random", value=rf.Number)
+    assert rf.Branch(overflow="random", value=rf.Number).length is None
 
 
 @pytest.mark.parametrize("strata", list(rf.Strata))
 def test_random_overflow_keeps_contiguous_full_windows_and_uses_tail_outside_training(strata):
-    configured = Schema.from_tree(
-        d_model=8, n_layers=1, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number)
-    )
+    configured = Schema.from_tree(d_model=8, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number))
     source = pa.table({"events": [[{"value": index} for index in range(8)] for _ in range(128)]})
     resolved = coalesce(source, configured, strata, seed=7, epoch=2, ordinal=3)
     values = np.asarray(resolved.fields["/events/value"].single().pristine.values).reshape(128, 3)
@@ -49,7 +46,7 @@ def test_random_overflow_keeps_contiguous_full_windows_and_uses_tail_outside_tra
 
 def test_random_windows_replay_and_vary_by_epoch_seed_batch_and_branch():
     fields = {name: rf.Branch(length=3, overflow="random", value=rf.Number) for name in ("left", "right")}
-    configured = Schema.from_tree(d_model=8, n_layers=1, n_heads=2, fields=fields)
+    configured = Schema.from_tree(d_model=8, n_heads=2, fields=fields)
     rows = [[{"value": index} for index in range(12)] for _ in range(64)]
     source = pa.table({"left": rows, "right": rows})
     original = coalesce(source, configured, rf.Strata.train, seed=7, epoch=2, ordinal=3)
@@ -70,9 +67,7 @@ def test_random_windows_replay_and_vary_by_epoch_seed_batch_and_branch():
 
 
 def test_random_windows_do_not_use_or_advance_process_random_state():
-    configured = Schema.from_tree(
-        d_model=8, n_layers=1, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number)
-    )
+    configured = Schema.from_tree(d_model=8, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number))
     source = pa.table({"events": [[{"value": index} for index in range(12)] for _ in range(32)]})
     numpy_state, python_state, torch_state = np.random.get_state(), random.getstate(), torch.get_rng_state()
     first = coalesce(source, configured, rf.Strata.train, seed=5)
@@ -97,9 +92,7 @@ def test_random_windows_do_not_use_or_advance_process_random_state():
 
 
 def test_random_windows_preserve_null_empty_short_and_null_item_geometry():
-    configured = Schema.from_tree(
-        d_model=8, n_layers=1, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number)
-    )
+    configured = Schema.from_tree(d_model=8, n_heads=2, events=rf.Branch(length=3, overflow="random", value=rf.Number))
     event = pa.struct([("value", pa.int64())])
     source = pa.table(
         {"events": pa.array([None, [], [None], [{"value": 1}, None, {"value": None}]], type=pa.list_(event))}
@@ -122,7 +115,6 @@ def test_random_windows_preserve_null_empty_short_and_null_item_geometry():
 def test_random_windows_align_nested_records_queries_masks_and_geometry():
     configured = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(
             query="payload.history",
@@ -173,7 +165,6 @@ def test_random_windows_align_nested_records_queries_masks_and_geometry():
 def test_random_windows_are_invariant_to_dictionary_chunks_and_sliced_arrow_storage():
     configured = Schema.from_tree(
         d_model=8,
-        n_layers=1,
         n_heads=2,
         events=rf.Branch(length=3, overflow="random", value=rf.Number, label=rf.Category),
     )

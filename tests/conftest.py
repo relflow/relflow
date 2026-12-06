@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 
@@ -44,3 +45,17 @@ def gloo_interface():
         if sys.platform == "darwin" and "GLOO_SOCKET_IFNAME" not in os.environ:
             environment.setenv("GLOO_SOCKET_IFNAME", "lo0")
         yield
+
+
+@pytest.fixture(autouse=True)
+def relflow_logger():
+    """CLI entry points reconfigure the package logger; no test inherits another's level or handlers."""
+    core = logging.getLogger("relflow")
+    level, propagate, handlers = core.level, core.propagate, list(core.handlers)
+    levels = [handler.level for handler in handlers]
+    yield
+    core.setLevel(level)
+    core.propagate = propagate
+    core.handlers[:] = handlers
+    for handler, original in zip(handlers, levels, strict=True):
+        handler.setLevel(original)

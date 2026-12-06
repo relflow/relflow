@@ -113,7 +113,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -174,11 +174,11 @@ def prepare(frame: pl.DataFrame) -> pl.DataFrame:
 class Item(rf.Branch):
     x = rf.Number
     value = rf.Number(query="context.value")
-    answers = rf.Branch(length=1, reduction=None, value=rf.Number(objective="mse", predict=True))
+    answers = rf.Branch(length=1, overflow="head", reduction=None, value=rf.Number(objective="mse", predict=True))
 
 
 class Model(rf.Model):
-    items = Item(length=LENGTH, reduction=None)
+    items = Item(length=LENGTH, overflow="head", reduction=None)
 
 
 def build() -> rf.Model:

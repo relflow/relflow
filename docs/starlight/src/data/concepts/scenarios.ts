@@ -1,4 +1,4 @@
-import type { Value } from '../../values/types';
+import type { Value } from '../../lib/values/types';
 import originalCases from '../use-cases.json' with { type: 'json' };
 import type { CaseId } from './types';
 import { observationDatasets } from '../observations.ts';

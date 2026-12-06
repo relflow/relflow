@@ -72,6 +72,30 @@ exceptions for scratch files or generated output.
 - `scripts/` contains explicitly admitted repository tools. One-off investigations
   and generated reports belong outside the tracked tree.
 
+Inside `src/relflow/`, each package names what it holds:
+
+- `schema/`: declarations such as branches, tasks, mixers, reductions, twigs,
+  and YAML templates.
+- `leaves/`: leaf types. `base.py` is the leaf type API, each built-in leaf type
+  is one module, `builtin.py` registers them, and `shared/` holds machinery the
+  leaf types share, such as vocabularies, caches, and frozen encoders.
+- `nn/`: neural modules, including attention, pooling, convolution, and the
+  branch encoder.
+- `model/`: `rf.Model` in `root.py`, with its graph, runtime, contracts,
+  checkpoints, and prediction writing.
+- `training/`: objectives, trainer setup, parameter averaging, Jacobian
+  descent, and optimizers.
+- `data/`: ragged Arrow data, queries, and preprocessors; `data/modules/` holds
+  the Lightning data modules.
+- `inference/`, `presets/`, `cli/`, and `logging/` match their public names.
+
+`tests/` mirrors that layout as `tests/<package>/test_<module>.py`. Shared
+fixtures live in `tests/support/`, repository policy checks in `tests/repo/`,
+and type-checking fixtures in `tests/typing/`. In the documentation site,
+`docs/starlight/src/content/docs/` holds pages, `components/` holds Astro
+components, `lib/` holds their logic, `data/` holds page data, and `styles/`
+holds stylesheets.
+
 Run `make check-tree` to check tracked and nonignored untracked files. Commit
 hooks and the required CI structure job use `--tracked`; ignored artifacts still
 fail if force-added. The structure job must pass before package and docs builds
@@ -200,7 +224,7 @@ Other editors can launch `uv run pyrefly lsp` through their language-server
 client.
 
 Add `assert_type` examples in `tests/typing` for public typing contracts.
-`tests/test_typing.py` checks that invalid inputs produce diagnostics. Keep
+`tests/repo/test_typing.py` checks that invalid inputs produce diagnostics. Keep
 annotations compatible with the minimum Python version in `requires-python`;
 use `typing_extensions` when a feature needs a backport. For changes involving
 newer typing syntax, also check the supported static targets:
@@ -217,8 +241,8 @@ stub gap or framework contract.
 ## Tests And Documentation
 
 Place runtime and architectural tests beside the existing tests for the
-subsystem. For extension-boundary changes, include a minimal third-party
-extension that exercises registration, validation, encoding, and schema
+subsystem. For leaf type boundary changes, include a minimal third-party
+leaf type that exercises registration, validation, encoding, and schema
 round-tripping. The [agent guide](AGENTS.md) describes the contracts to preserve.
 
 User documentation and branding assets live in [docs/](docs/README.md).

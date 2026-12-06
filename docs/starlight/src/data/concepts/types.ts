@@ -1,4 +1,4 @@
-import type { Value } from '../../values/types';
+import type { Value } from '../../lib/values/types';
 export type CaseId = 'tickets' | 'churn' | 'demand' | 'credit' | 'maintenance' | 'claims';
 
 

@@ -1,6 +1,6 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import { hostedURLs } from './src/site/build.mjs';
+import { hostedURLs } from './src/lib/site/build.mjs';
 
 const address = new URL(process.env.RELFLOW_DOCS_URL || 'https://www.relflow.ai/');
 const revision = process.env.RELFLOW_DOCS_REVISION;
@@ -44,7 +44,7 @@ export default defineConfig({
         { icon: 'discord', label: 'Discord', href: 'https://discord.gg/DVyZUkvTFA' },
         { icon: 'linkedin', label: 'LinkedIn', href: 'https://www.linkedin.com/company/relflow' },
       ],
-      customCss: ['./src/styles/site.css', './src/code/notes.css'],
+      customCss: ['./src/styles/site.css', './src/styles/notes.css'],
       sidebar: [
         {
           label: 'Get started',
@@ -104,6 +104,7 @@ export default defineConfig({
                 { label: 'Text', slug: 'data-types/text' },
                 { label: 'Image', slug: 'data-types/image' },
                 { label: 'Audio', slug: 'data-types/audio' },
+                { label: 'Video', slug: 'data-types/video' },
               ],
             },
             {
@@ -129,6 +130,7 @@ export default defineConfig({
             { label: 'Checkpoints & model state', slug: 'advanced/checkpoints-and-state' },
             { label: 'Command line', slug: 'advanced/command-line' },
             { label: 'Masking & pretraining', slug: 'advanced/masking-and-pretraining' },
+            { label: 'Chronological branches', slug: 'advanced/chronological-branches' },
             { label: 'Inference & deployment', slug: 'advanced/inference-and-deployment' },
           ],
         },

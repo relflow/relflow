@@ -1,6 +1,6 @@
 import { datasets } from './datasets.ts';
 import type { CaseId } from './concepts/types';
-import type { Dataset } from '../datasets/types';
+import type { Dataset } from '../lib/datasets/types';
 
 /** Collection names in the canonical class schemas, keyed by child entity. */
 const collections: Record<CaseId, Record<string, string>> = {

@@ -1,9 +1,9 @@
 ---
 import { Code } from '@astrojs/starlight/components';
-import { apiEntries, apiPath, sourceURL, type ApiReference } from '../api/reference';
+import { apiEntries, apiPath, sourceURL, type ApiReference } from '../lib/api/reference';
 import ApiSignature from './ApiSignature.astro';
 import Prose from './Prose.astro';
-import '../api/reference.css';
+import '../styles/reference.css';
 
 interface Props {
   entry: ApiReference;

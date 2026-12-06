@@ -103,7 +103,7 @@ import polars as pl
 import relflow as rf
 import torch
 from policies import CONTROL
-from relflow.tensorfields.shared.cache import Payloads
+from relflow.leaves.shared.cache import Payloads
 from reporting import experiment, report
 from transformers import WhisperConfig, WhisperFeatureExtractor, WhisperModel
 
@@ -138,7 +138,7 @@ def cache_model(directory, width):
         clip = rf.Audio(model=str(directory), immutable=True, base=str(directory), store=str(directory / "clips"))
 
     class Inspection(rf.Model):
-        recordings = Recording(length=2)
+        recordings = Recording(length=2, overflow="head")
         pitch = rf.Enum(*LABELS["pitch"], predict=True)
         rhythm = rf.Enum(*LABELS["rhythm"], predict=True)
 

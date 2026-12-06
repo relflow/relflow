@@ -1,19 +1,19 @@
 ---
 title: Custom leaf types
-description: Own a field’s Arrow contract, tensor representation, neural modules, and optional prediction output through explicit extension roles.
+description: Own a field’s Arrow contract, tensor representation, neural modules, and optional prediction output through explicit leaf type roles.
 ---
 
 import DataViews from '../../../components/DataViews.astro';
 import { bearingSchema } from '../../../data/schema-examples';
 
 A custom leaf type changes how one kind of value enters the network, learns,
-or becomes a prediction. Its implementation belongs to the field extension;
+or becomes a prediction. Its implementation belongs to the leaf type;
 the shared model and data pipeline continue to handle structure, batches, and
 routing.
 
 Start with a [built-in type](/concepts/data-types/) when its representation fits. Use a
-preprocessor to join, filter, rename, or derive application data. Write an
-extension when the **meaning of the value requires a different representation
+preprocessor to join, filter, rename, or derive application data. Write a
+leaf type when the **meaning of the value requires a different representation
 or objective**. A circular bearing, for example, has a different geometry from
 an ordinary scalar: 359 degrees and 1 degree are near each other.
 
@@ -25,24 +25,24 @@ names do not select their roles.
 | Capability | Components and responsibility |
 | --- | --- |
 | Declare a field | `Request`: a `rf.RequestBase` subclass with a stable `type` discriminator and declared configuration fields. |
-| Combine source values | Override `TensorField.new` to interpret resolved sources before observation, masking, and tensorization. |
-| Supply input context | `TensorField`: encode prepared Arrow values and retain state and routing masks. `Embedder`: turn compact field coordinates into a neural parcel. |
-| Learn a supervised target | Add `Decoder` and `loss` together. The decoder produces the extension’s tensor payload; the objective trains the selected field coordinates. |
-| Return a decoded result | `output` declares the extension-owned Arrow fields; `write` materializes that exact schema. |
+| Combine source values | Override `Encoding.new` to interpret resolved sources before observation, masking, and tensorization. |
+| Supply input context | `Encoding`: encode prepared Arrow values and retain state and routing masks. `Embedder`: turn compact field coordinates into a neural parcel. |
+| Learn a supervised target | Add `Decoder` and `loss` together. The decoder produces the leaf type’s tensor payload; the objective trains the selected field coordinates. |
+| Return a decoded result | `output` declares the Arrow fields the leaf type owns; `write` materializes that exact schema. |
 | Maintain learned field state | `observe`, `learn`, and `bind` separate observations, model-owned updates, and worker-local bindings. |
-| Own external resources | The embedder’s `context`, optional decoder `attach`, and extension `callbacks` coordinate field resources and their lifecycle. |
+| Own external resources | The embedder’s `context`, optional decoder `attach`, and leaf type `callbacks` coordinate field resources and their lifecycle. |
 
 An input-only type defines its request and provides tensorization and an embedder.
 Its fields can use `hide` during training. A field with `predict=True` or a
 reconstruction `task` needs a registered decoder and loss.
 relflow checks the requested capabilities when constructing or
-mutating the graph. The [extension contract tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/architecture/test_extension_contract.py#L223)
+mutating the graph. The [leaf type contract tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py#L248)
 cover missing decoder/loss pairs and the separate leaf-embedding requirement.
 
 ## Specialize an existing type
 
-`Extension.inherit` starts from a registered public field constructor. The new
-extension gets its own request discriminator and inherits the parent's options,
+`LeafType.inherit` starts from a registered public field constructor. The new
+leaf type gets its own request discriminator and inherits the parent's options,
 validators, Arrow contract, components, callbacks, and package requirements.
 Register only the parts that change. For example:
 
@@ -50,8 +50,8 @@ Register only the parts that change. For example:
 import pydantic
 import relflow as rf
 
-measurement = rf.Extension.inherit(rf.Number, name="acme_measurement")
-number_loss = rf.TENSORFIELDS["number"].loss
+measurement = rf.LeafType.inherit(rf.Number, name="acme_measurement")
+number_loss = rf.LEAF_TYPES["number"].loss
 
 
 @measurement.register(rf.Component.Request)
@@ -75,7 +75,7 @@ model = rf.Model(
 The example shows a component override; for ordinary loss weighting, the common
 field `weight` option is sufficient. An unchanged specialization can use
 `measurement.Request` directly. Each model and field still owns its own learned
-state. A child can itself be passed to `Extension.inherit`.
+state. A child can itself be passed to `LeafType.inherit`.
 
 Components registered on a parent later are visible to its children until a
 child registers that role itself; child registrations do not change the parent
@@ -84,7 +84,7 @@ optional role. Inherited request classes and metadata are captured when the
 child is created. `types` and `queries` replace the inherited declarations;
 `arrow` adds or replaces matchers for the selected types. Extra `callbacks` append
 to the parent's factories, and `requires` merges requirements by import name,
-with a child value taking precedence for a repeated name. Import the extension's
+with a child value taking precedence for a repeated name. Import the leaf type's
 registration module before loading its schema or checkpoint and in worker
 processes, just as for an independently implemented type.
 
@@ -112,10 +112,10 @@ Nulls remain field states; they do not become a zero-degree bearing.
   relations: [],
 }} />
 
-`Extension.types` declares **canonical Arrow terminal families**, using their
+`LeafType.types` declares **canonical Arrow terminal families**, using their
 Python equivalents of the values passed to tensorization. `types=(int | float,)` permits a numeric family; it does
 not validate a bearing’s range. The tensorizer owns that semantic check.
-An extension receives one scalar per record unless it declares `lists=True`,
+A leaf type receives one scalar per record unless it declares `lists=True`,
 as built-in `Set` and `Vector` do. Without it, a list column such as
 `list<double>` is rejected before tensorization, with the field address and a
 suggestion to select one element with a query.
@@ -125,18 +125,18 @@ such as `(int | float,)` permits compatible atoms within one family. Do not
 declare `list`, `np.ndarray`, or `None` as atom types: containers are structural,
 and null is represented by state. Dictionary and compatible union wrappers
 are prepared before tensorization. These boundaries are enforced by the
-[registration and Arrow-family tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/test_base_extension.py).
+[registration and Arrow-family tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_leaf_type.py).
 
 ## Implement the input-only field
 
 Save this module as `bearing.py`. Importing it registers the type; it does not
-construct a model. The example uses the same tensorfield and compact-embedder
-protocols as the [third-party extension fixture](https://github.com/relflow/relflow/blob/1e657b1d87f266d9c256e0000cb0df554dedc125/tests/architecture/test_extension_contract.py#L50).
+construct a model. The example uses the same encoding and compact-embedder
+protocols as the [third-party leaf type fixture](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py#L51).
 
 The pipeline passes selected query values and their geometry in `sources`, and
 resources in `context`. Resolve a single source to capture observations and
 resource bindings, then split its projection into inputs and targets. Return the
-observation and binding with the tensorfield so the data pipeline can apply them.
+observation and binding with the encoding so the data pipeline can apply them.
 
 ```python
 from __future__ import annotations
@@ -150,11 +150,11 @@ import torch
 from tensordict import TensorDict, tensorclass
 
 import relflow as rf
-from relflow.structs.packages import Parcel
-from relflow.tensorfields.base import masks, resolve
+from relflow.schema.packages import Parcel
+from relflow.leaves.base import masks, resolve
 
 
-bearing = rf.Extension(name="acme_bearing", types=(int | float,))
+bearing = rf.LeafType(name="acme_bearing", types=(int | float,))
 
 
 @bearing.register(rf.Component.Request)
@@ -164,9 +164,9 @@ class Bearing(rf.RequestBase):
     type: Literal["acme_bearing"] = "acme_bearing"
 
 
-@bearing.register(rf.Component.TensorField)
+@bearing.register(rf.Component.Encoding)
 @tensorclass
-class BearingField(rf.TensorFieldBase[torch.Tensor]):
+class BearingEncoding(rf.EncodingBase[torch.Tensor]):
     """Circular coordinates with the field's original state and masks."""
 
     content: torch.Tensor
@@ -230,7 +230,7 @@ class BearingEmbedder(rf.EmbedderBase):
     def __init__(self, schema: rf.Schema, address: rf.Address) -> None:
         super().__init__(schema=schema, address=address)
         self.projection = torch.nn.Linear(2, self.d_model, bias=False)
-        self.states = torch.nn.Embedding(len(rf.Tokens), self.d_model)
+        self.states = torch.nn.Embedding(len(rf.State), self.d_model)
 
     def forward(self, batch: rf.TensorInput) -> Parcel:
         content = cast(torch.Tensor, batch.content)
@@ -246,10 +246,10 @@ class BearingEmbedder(rf.EmbedderBase):
         )
 ```
 
-The third-party parcel type is imported from its defining module; the extension
+The third-party parcel type is imported from its defining module; the leaf type
 constructors and base classes are available from `relflow` directly. The
 component classes have ordinary Python names. Their decorators bind them to
-the registered `Request`, `TensorField`, and `Embedder` roles.
+the registered `Request`, `Encoding`, and `Embedder` roles.
 
 ### Preserve geometry and state
 
@@ -263,14 +263,14 @@ record presence from `content != 0`: a bearing of zero degrees is a legitimate
 value, and null, masked, and padded positions have separate meanings. Branch
 geometry remains owned by the shared data pipeline. The field can therefore
 be placed inside a nested branch without reconstructing its parent’s offsets.
-See the [RaggedField contract](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/data/ragged.py#L95).
+See the [RaggedField contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/ragged.py#L104).
 
 The base embedder compacts present coordinates before calling `forward`. This
 implementation receives `K` states and a `[K, 2]` content tensor, and returns a
 `[K, d_model]` payload with Boolean presence of shape `[K]`. The base restores
 the field’s geometry afterward. Returning a dense branch-shaped tensor from
 this compact call would violate the contract. The
-[base embedder](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/base.py#L213)
+[base embedder](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/base.py#L245)
 checks payload shape, presence shape, and origin/destination addresses.
 
 ## Use the field in a class schema
@@ -302,43 +302,43 @@ if __name__ == "__main__":
 ```
 
 The `bearing.py` implementation is input-only. Do not use `Bearing(predict=True)`
-or request a decoded leaf embedding with `Bearing(embed=True)`: the extension
+or request a decoded leaf embedding with `Bearing(embed=True)`: the leaf type
 does not register the necessary decoder. A model containing it can still learn
 other targets and request a model-root embedding. Registering this type does
 not establish a predictive advantage; evaluate the representation against your
 existing model on your own split.
 
 The class-schema application follows the
-[0.5.0 schema API](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/root.py#L113).
-The registration, tensorfield, and embedder interfaces use that same source
+[schema API](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/root.py#L116).
+The registration, encoding, and embedder interfaces use the same source
 revision.
 
 ## Add supervised outputs deliberately
 
-An output-capable extension owns the whole result contract:
+An output-capable leaf type owns the whole result contract:
 
-1. A `rf.DecoderBase` implementation decodes context into the extension’s
+1. A `rf.DecoderBase` implementation decodes context into the leaf type’s
    tensors. It must follow the decoder’s target-coordinate and batch contract.
-2. A `rf.Component.loss` callable receives the model, prediction, tensorfield,
+2. A `rf.Component.loss` callable receives the model, prediction, encoding,
    and split, and returns the scalar objective for that field. Loss and decoder
    are required together for reconstruction.
 3. A `rf.Component.output` callable returns the Arrow struct type of the
-   extension-owned result fields. A `rf.Component.write` callable materializes
+   result fields the leaf type owns. A `rf.Component.write` callable materializes
    those fields with that exact type. List children use Arrow’s `element` name.
 
-Use the [Vector decoder, loss, and writer](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/tensorfields/extensions/vector.py)
+Use the [Vector decoder, loss, and writer](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/leaves/vector.py)
 as a complete supervised implementation. It keeps scalar field states separate
 from vector content and handles a fixed trailing feature axis. Copying only its
 decoder would omit the objective, public result schema, and writing behavior.
 
 Do not add a branch for your type in shared model, batching, masking, or writing
-code. The extension should be usable inside arbitrary schema branches through
+code. The leaf type should be usable inside arbitrary schema branches through
 its registered capabilities.
 
 ## Own resources and serialization
 
 The minimal bearing has no vocabulary, cache, or external encoder. Stateful
-extensions need explicit lifecycle boundaries:
+leaf types need explicit lifecycle boundaries:
 
 - **Encoding context:** an embedder’s `context` is supplied through `rf.Context`
   during tensorization. A decoder can receive the live resource through
@@ -350,11 +350,11 @@ extensions need explicit lifecycle boundaries:
   [online vocabulary guide](/advanced/online-vocabulary/) explains why observing
   a new identity and learning a useful representation are separate events.
 - **Callbacks and dependencies:** declare callback classes or factories through
-  `Extension(callbacks=...)` and optional import requirements through
-  `Extension(requires={...})`. Every distributed rank must declare the same
-  callbacks. Keep resource teardown and flushing with the extension that owns
+  `LeafType(callbacks=...)` and optional import requirements through
+  `LeafType(requires={...})`. Every distributed rank must declare the same
+  callbacks. Keep resource teardown and flushing with the leaf type that owns
   those resources.
-- **Stable registration:** keep a package-specific extension name and matching
+- **Stable registration:** keep a package-specific leaf type name and matching
   request `type`. Import the registration module before constructing a model or
   loading its schema/checkpoint, including in serving and worker processes.
   A saved request cannot install the Python implementation. Reusing a registered
@@ -364,12 +364,12 @@ For a custom Python atom, declare its Arrow physical matcher explicitly, such
 as `arrow={Decimal: pa.types.is_decimal}` alongside `types=(Decimal,)`. This
 declares accepted storage; it does not provide semantic validation or a neural
 representation for Decimal. The
-[custom atom tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/test_base_extension.py#L186)
+[custom atom tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_leaf_type.py#L201)
 also cover Arrow extension types and storage fallback.
 
 ## Combine several source fields
 
-A tensorfield can interpret one or more source queries in its `new`
+An encoding can interpret one or more source queries in its `new`
 classmethod. For example, [Duration](/data-types/duration/) converts timestamp
 sources into elapsed time before Number observes or tensorizes it.
 Application-specific joins and business-window calculations belong in source
@@ -378,8 +378,8 @@ preparation or a preprocessor.
 A request can declare a tuple of `query` paths. `new` receives a `Sources` object
 whose `inputs` contain the resolved Arrow values and presence flags in query
 order. It can pass a converted projection to its parent constructor, which
-observes and tensorizes it. The extension's `types` contract applies to the
-converted values. An extension's `queries` option declares the allowed query
+observes and tensorizes it. The leaf type's `types` contract applies to the
+converted values. A leaf type's `queries` option declares the allowed query
 counts: an integer, a tuple of counts, or a Python slice; the default is one. A
 request validator owns any rules that also depend on the datatype's other options.
 
@@ -389,7 +389,7 @@ ascend past the model root. Absolute paths name the model root and ancestor
 branches: from `/accounts/events`, `/accounts/opened_at` reads the parent
 account's source and `/created_at` reads the selected model root.
 
-## Check the extension boundary
+## Check the leaf type boundary
 
 Before using a new type in a larger model, check its independent contracts:
 
@@ -402,10 +402,10 @@ Before using a new type in a larger model, check its independent contracts:
   from structural absence.
 - For targets, verify loss selection and the exact decoded Arrow schema,
   including null result containers and list child names.
-- Round-trip schemas and checkpoints after registering the extension in a new
+- Round-trip schemas and checkpoints after registering the leaf type in a new
   process; check that its configuration and owned resources are restored.
 
-The [third-party contract tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/architecture/test_extension_contract.py)
+The [third-party contract tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/model/test_leaf_type_contract.py)
 provide existing examples for missing capabilities, live context attachment,
 late schema registration, nested tensor content, compact presence, and empty
 inputs. These are API contract checks, separate from measured learning

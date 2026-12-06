@@ -2,7 +2,7 @@ import { metricAt } from './metrics.ts';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { tags, type Tags } from './catalog.ts';
 import { readReview, type Review } from './metadata.ts';
@@ -360,11 +360,7 @@ function declarations(directory = join(root, 'evidence'), required = true): Decl
 const declared = declarations();
 const frozen = explicit ? declarations(join(dirname(publicationPath), 'source'), false) : [];
 
-function page(sourcePath: string): string {
-  return `docs/evidence/${basename(sourcePath, '.py')}`;
-}
-
-const pages = new Map(declared.map((entry) => [page(entry.sourcePath), entry.id]));
+const pages = new Map(declared.map((entry) => [entry.sourcePath.replace(/\.py$/, ''), entry.id]));
 
 function links(markdown: string, sourcePath: string, revision: string): string {
   return markdown.replace(
@@ -382,21 +378,10 @@ function links(markdown: string, sourcePath: string, revision: string): string {
         )
           return original;
       }
-      const local = new URL(target, `https://evidence.invalid/${page(sourcePath)}.py`);
+      const local = new URL(target, `https://evidence.invalid/${sourcePath}`);
       const pathname = decodeURIComponent(local.pathname).replace(/^\//, '');
-      const experiment = pages.get(pathname.replace(/\.(?:html|qmd|py)$/, ''));
+      const experiment = pages.get(pathname.replace(/\.py$/, ''));
       if (experiment) return `${label}(/evidence/${experiment}/)`;
-      const datatype = /^docs\/datatypes\/([^/]+)\.qmd$/.exec(pathname)?.[1];
-      const slug = datatype === 'index' ? '' : datatype;
-      if (slug !== undefined) {
-        const filename = slug ? `data-types/${slug}.mdx` : 'data-types/index.mdx';
-        try {
-          readFileSync(join(site, 'src/content/docs', filename));
-          return `${label}(/data-types/${slug ? `${slug}/` : ''})`;
-        } catch {
-          /* Legacy-only pages retain their exact archived source link. */
-        }
-      }
       return `${label}(https://github.com/relflow/relflow/blob/${revision}/${pathname})`;
     },
   );

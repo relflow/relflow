@@ -58,7 +58,7 @@
 # %%
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.6.0", "torch"]
+# dependencies = ["lightning", "matplotlib>=3.10", "numpy", "polars", "pyyaml>=6", "relflow>=0.7.0", "torch"]
 #
 # [tool.relflow.evidence]
 # capability = "reliability"
@@ -84,7 +84,11 @@ from reporting import experiment, report
 class Model(rf.Model):
     reference = rf.Number
     replicates = rf.Branch(
-        length=4, predict=True, doubled=rf.Number(objective="mse"), inverted=rf.Number(objective="mse", ablate=0.5)
+        length=4,
+        overflow="head",
+        predict=True,
+        doubled=rf.Number(objective="mse"),
+        inverted=rf.Number(objective="mse", ablate=0.5),
     )
 
 

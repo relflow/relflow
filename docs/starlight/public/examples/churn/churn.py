@@ -21,7 +21,7 @@ class ChurnModel(rf.Model):
 
     plan = rf.Category
     monthly_usage = MonthlyUsage(length=12, overflow="tail")
-    churn_90d = rf.Boolean(mask=True)
+    churn_90d = rf.Boolean(predict=True)
 
 
 def main() -> None:

@@ -14,7 +14,7 @@ Use four schema options to declare what the model sees and learns.
 | `predict: bool` | Leaf or child branch | Keep the answers out of the encoder on every split. Learn and score observed answers. At prediction, return an answer for each supplied position. A branch supervises all active descendant leaves. |
 | `hide: rf.HideInput` | Leaf or branch, including the root | Replace selected training inputs with a masked placeholder. Keep row positions. This option adds no objective and has no effect during validation, test, or prediction. |
 | `ablate: float` | Leaf or child branch | Drop the input and its targets during training. Draw once per record for a leaf or once per parent for a whole collection. |
-| `task` | Leaf or branch, including the root | Declare a learning task. `rf.reconstruct(...)` hides selected observations and uses their original values as answers. |
+| `task` | Leaf or branch, including the root | Declare a learning task. `rf.reconstruct(...)` hides selected observations and uses their original values as answers. `rf.forecast(...)` and `rf.contrast(...)` apply to child branches. |
 
 `task: rf.Reconstruction | tuple[rf.Reconstruction, ...] | None` accepts one
 reconstruction rule or a tuple. An observation supplies an answer if any rule
@@ -280,8 +280,8 @@ For query-backed prediction, retain the selector and the queried source
 structure; place nulls in selected value positions when appropriate rather
 than assuming the entire field may disappear. Automatic omission of a source
 target is supported by unconditional reconstruction such as `predict=True`.
-The [selector validation tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_dynamic_masking.py#L191)
-and [branch selection tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_mask_policies.py#L208)
+The [selector validation tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_dynamic_masking.py#L187)
+and [branch selection tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_mask_policies.py#L182)
 cover these boundaries.
 
 ## Redact unavailable context before encoding
@@ -366,12 +366,12 @@ ordinary masking, or on `rf.reconstruct(...)` to exempt them from that
 pretraining objective. Each supervised or reconstructed field has one
 objective address.
 
-By default, relflow computes one extension-owned loss per participating
+By default, relflow computes one leaf-type-owned loss per participating
 reconstruction address, multiplies it by the field's positive `weight`,
 and sums those weighted losses. A masking rate therefore changes which
 coordinates participate; `weight` changes the contribution of an objective.
 Different types, units, and reconstruction tasks need separate evaluation.
-The [loss aggregation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/runtime.py#L330)
+The [loss aggregation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/runtime.py#L380)
 defines that distinction.
 
 The optional `jacobian=True` constructor policy uses TorchJD UPGrad to
@@ -379,8 +379,35 @@ combine weighted reconstruction objectives. It requires `relflow[torchjd]`,
 dense objective gradients, and single-device or unsharded DDP training.
 Enable it before compilation; it is a session policy that must be selected
 again after loading a model. See the
-[policy validation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/jacobian.py#L29)
+[policy validation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/training/jacobian.py#L29)
 before integrating it with a custom training loop.
+
+## Forecast and contrast rows
+
+Two more tasks work on the rows of a child branch. Both are described in
+[Chronological branches](/advanced/chronological-branches/).
+
+| Task | Behavior |
+| --- | --- |
+| `rf.forecast(horizon=, targets=, known=())` | Hide the last `horizon` rows except the `known` children and learn the `targets` there. At prediction the trailing rows with null targets are forecast. |
+| `rf.contrast(width=, overlap=, mask=, weight=)` | Pull the rows of two crops of one history together on a branch with `fieldwise=False`. Prediction skips it, and it hides and answers no field. |
+
+```python
+class Load(rf.Branch):
+    OT = rf.Number
+
+
+class Forecaster(rf.Model):
+    ett = Load.chronological(length=336, task=rf.forecast(horizon=24, targets="OT"))
+
+
+class Pretraining(rf.Model):
+    ett = Load.chronological(length=336, task=rf.contrast(width=128))
+```
+
+A forecast needs a finite `length` with `overflow="tail"` or `"random"`.
+Forecasting a target and reconstructing it conflict. A contrast-only fit logs
+`loss/validate`, so the default early stopping and rollback apply.
 
 ## Keep the prediction cutoff outside the mask
 
@@ -391,7 +418,7 @@ join leakage, or an answer duplicated in another input field.
 
 A reconstruction mask controls value visibility and objective selection;
 it does not introduce a causal attention policy or generate a sequence of
-future records. The [attention implementation](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/src/relflow/architecture/attention.py#L69)
+future records. The [attention implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/nn/attention.py#L90)
 uses the retained context. Build an explicit prefix/cutoff task when the
 evaluation question requires past-only information.
 
@@ -399,5 +426,5 @@ Masking also leaves pristine training observation intact: the vocabulary
 and numeric statistics can still learn from the source values before the
 masked input projection. Use validation/test splits to freeze that state,
 rather than treating hidden training values as a held-out population.
-See the [pristine-observation tests](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/data/test_dynamic_masking.py#L90)
+See the [pristine-observation tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_dynamic_masking.py#L82)
 and [Online vocabulary](/advanced/online-vocabulary/) for that lifecycle.

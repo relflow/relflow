@@ -206,7 +206,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -310,7 +310,7 @@ def build() -> rf.Model:
         terminal = rf.Enum(values=TERMINALS, p_unavailable=0.0)
 
     class Model(rf.Model):
-        transactions = Transaction(length=CAPACITY, attention=None, reduction=rf.Mean())
+        transactions = Transaction(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
 
     model = Model(preset=CONTROL.name, embed=True)
     return model

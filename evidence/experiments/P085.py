@@ -105,7 +105,7 @@
 #     "numpy",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -196,7 +196,7 @@ def build() -> rf.Model:
         second = rf.Enum(values=CODES, task=pretrain)
         geometry = rf.Vector(n_dim=16, task=pretrain)
 
-    return PredictionModel(d_model=32, n_layers=1, n_heads=4, dropout=0.0, embed=True)
+    return PredictionModel(d_model=32, n_heads=4, dropout=0.0, embed=True)
 
 
 def features(model: rf.Model, rows: list[dict]) -> torch.Tensor:

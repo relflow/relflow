@@ -1,17 +1,17 @@
 # GitHub Copilot Instructions
 
 Read `AGENTS.md` first and follow its implementation style and ownership
-boundaries. Use `CONTRIBUTING.md` for the complete extension, Arrow data,
+boundaries. Use `CONTRIBUTING.md` for the complete leaf type, Arrow data,
 documentation, and testing contracts. Those files are authoritative if this
 summary differs.
 
 Use `import relflow as rf` in generated examples. Build public schemas with
-`rf.Model(...)`, `rf.Branch(...)`, and top-level tensorfield constructors. Do
+`rf.Model(...)`, `rf.Branch(...)`, and top-level leaf type constructors. Do
 not invent a public `Struct(...)` API.
 
 Keep code direct: use short semantic names, inline one-use forwarding helpers,
 never prefix functions or classes with `_`, preserve Arrow as the canonical CPU
-representation, and keep datatype behavior inside its extension. Update tests
+representation, and keep datatype behavior inside its leaf type. Update tests
 with public behavior and coordinate user documentation changes in `docs/`
 within the same branch. Follow `docs/AGENTS.md` and `docs/starlight/AGENTS.md`
 for static examples and interactive components. The Astro/Starlight site uses

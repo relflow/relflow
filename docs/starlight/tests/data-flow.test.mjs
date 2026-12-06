@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import test from 'node:test';
-import { flowPaths } from '../src/data-flow/types.ts';
+import { flowPaths } from '../src/lib/data-flow/types.ts';
 import { scenarios } from '../src/data/concepts/scenarios.ts';
 import { predictions } from '../src/data/concepts/predictions.ts';
-import { flatten, parseSchema } from '../src/model-explainer/schema.ts';
+import { flatten, parseSchema } from '../src/lib/model-explainer/schema.ts';
 
 const sourceRecords = structuredClone(
   scenarios.map(({ id, inputs, answers }) => ({ id, inputs, answers })),

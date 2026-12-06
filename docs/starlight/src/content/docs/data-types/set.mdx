@@ -6,7 +6,7 @@ description: Represent several unordered labels on one record and learn their me
 import DataTypePage from '../../../components/DataTypePage.astro';
 import LeafEvidence from '../../../components/LeafEvidence.astro';
 import ValueTree from '../../../components/ValueTree.astro';
-import { outputs } from '../../../datatypes/predictions';
+import { outputs } from '../../../data/data-types/predictions';
 
 Use `rf.Set` for unordered membership: interests, product tags, permissions,
 or several reasons a record needs attention. A record can contain none, one,
@@ -119,22 +119,22 @@ exist at the supplied absolute address and have the Set type.
 
 - **Dropping unfamiliar members and calling the result empty.** Preserve
   the distinction between an empty set, a null, and members outside the learned
-  vocabulary. Test disjoint-label inputs: in recorded 0.4.2
-  [P064](/evidence/#P064), transfer on its nonempty-set task depended on
+  vocabulary. Test disjoint-label inputs: in
+  [P064](/evidence/#P064), transfer on its nonempty-set task depends on
   training the unavailable-member fallback.
 - **Scoring only members the vocabulary can name.** Report member coverage
   and complete-set coverage alongside quality, and count unseen target members
-  in external evaluation. Recorded 0.4.2 [P063](/evidence/#P063) includes
+  in external evaluation. [P063](/evidence/#P063) includes
   partially known and entirely unfamiliar target sets to expose this gap.
 - **Renormalizing membership probabilities to sum to one.** Several labels
   can be likely together; renormalization changes what their scores mean.
-  Evaluate membership decisions separately. Recorded 0.4.2
+  Evaluate membership decisions separately.
   [P063](/evidence/#P063) learns two overlapping prevalence rates rather
   than a single competing-class distribution.
 - **Reading a filtered empty result as a known empty answer.** No vocabulary
   label may have reached your output threshold. Inspect unfiltered scores with
   `threshold=None` and check vocabulary coverage before interpreting the empty
-  list; the [threshold writer test](https://github.com/relflow/relflow/blob/a1d0be3e373cf6c183e4926f1bfcbef845f2f883/tests/tensorfields/extensions/test_set.py#L219)
+  list; the [threshold writer test](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/test_set.py#L218)
   demonstrates that this option filters the written candidates.
 
 ## Relevant evidence

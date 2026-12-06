@@ -90,15 +90,16 @@ of the current theme on identical samples and a full documentation preview.
 Every option uses the same neutral surfaces, typography, body text, and semantic
 syntax colors. Only accent and keyword colors vary, with a light/dark pair for
 each option. Its source
-is `src/pages/palettes.astro`, `src/palettes/`, and `src/data/palettes.ts`.
+is `src/pages/palettes.astro`, `src/lib/palettes/`, `src/styles/gallery.css`, and
+`src/data/palettes.ts`.
 Palette exploration is separate from the selected documentation theme.
 
 The header and favicon use the checked-in soft-canopy mark assets,
-with matching light/dark SVGs and the serif wordmark. See `../assets/branding/site/README.md`
+with matching light/dark SVGs and the serif wordmark. See `../assets/branding/README.md`
 for source provenance and regeneration. Normal builds use the prepared vectors.
 
 Prose mentions of `relflow` also use a small serif wordmark in the theme’s accent
-color. The server-only `src/site/brand.mjs` transform applies it automatically
+color. The server-only `src/lib/site/brand.mjs` transform applies it automatically
 through `src/middleware.ts`, in local preview and static builds. Authored text
 stays plain; code, commands, links’ URLs, and exact data remain untouched.
 Use `data-no-brand` to opt out a subtree. The treatment lives in
@@ -108,8 +109,8 @@ wordmark font, without additional browser JavaScript.
 The sidebar shows every page's frontmatter `description` when its link is hovered
 or focused with the keyboard. Links retain their native navigation behavior,
 without extra icons or controls. `Sidebar.astro` wraps the native Starlight
-sidebar; `src/sidebar/` owns the interaction and layout, using the shared tooltip
-styles. Descriptions also provide native title hints without JavaScript.
+sidebar; `src/lib/sidebar/` and `src/styles/summaries.css` own the interaction and
+layout, using the shared tooltip styles. Descriptions also provide native title hints without JavaScript.
 
 ## Reader path
 
@@ -123,7 +124,7 @@ styles. Descriptions also provide native title hints without JavaScript.
 | `/concepts/data-flow/` | How do source records become predictions or training updates? |
 | `/concepts/runtime/` | How do I fit, validate, test, and predict using presets? |
 | `/advanced/` | How do I extend, scale, adapt, and deploy the modeling workflow? |
-| `/api-map/` | Which class, method, or extension contract handles this job? |
+| `/api-map/` | Which class, method, or leaf type contract handles this job? |
 | `/benchmarks/` | How does it compare on published tasks? |
 | `/evidence/` | What capabilities have controlled experiments tested? |
 
@@ -132,6 +133,10 @@ styles. Descriptions also provide native title hints without JavaScript.
 Pages live in `src/content/docs/` as Markdown or MDX. Reusable presentation
 belongs in `src/components/`. `src/styles/site.css` contains the small site
 customizations; code colors live in `src/styles/code-themes.mjs`.
+Component stylesheets also live in `src/styles/`. TypeScript and JavaScript
+logic lives in `src/lib/<area>/`, and authored example, catalog, and reference
+data lives in `src/data/`. `src/evidence/` keeps its path because the Evidence
+protocol and repository tests name it.
 
 ### Component library
 
@@ -143,10 +148,10 @@ the repeated teaching patterns; their typed inputs own the relevant contracts.
 | Learn one leaf type | `DataTypePage` | The leaf name and six Number-style reference sections as Markdown. |
 | Inspect a leaf's learning checks | `LeafEvidence` | The leaf name; shared primary-type tags select proofs, and statuses come from the selected publication. |
 | Recognize a field state | `StateToken` | One of `valued`, `null`, `padded`, `masked`, or `other`. |
-| Understand extension roles | `RegistryContracts` | The shared seven-role pseudocode catalog, including optional Output and Write roles. |
+| Understand leaf type roles | `RegistryContracts` | The shared seven-role pseudocode catalog, including optional Output and Write roles. |
 | Follow a concept across use cases | `ConceptPage` | A `Concept` with six focused examples, principles, and related guides. |
 | Explain how a concept fits together | `ConceptSummary` | Its ID, principles, takeaway, and related links, without a use-case explorer. |
-| Follow records through the pipeline | `DataFlow` | One workspace and a connected vertical stage rail; six canonical cases and prediction/training paths. Views live in `src/data/concepts/data-flow.ts`; stage order and representation handoffs live in `src/data-flow/types.ts`. |
+| Follow records through the pipeline | `DataFlow` | One workspace and a connected vertical stage rail; six canonical cases and prediction/training paths. Views live in `src/data/concepts/data-flow.ts`; stage order and representation handoffs live in `src/lib/data-flow/types.ts`. |
 | Understand data and its model | `DataViews` | A page-unique ID, an authored `Dataset`, and its matching class schema; optional descriptions for custom leaves. |
 | Compare source records with model structure | `FeaturelessExamples` | The six canonical source datasets and shared class schemas; an optional page-specific ID prefix. |
 | Switch among data, model structure, and schema | `ErdToggle` | A page-unique ID, `data` / `model` slots, and a `schema` slot. |
@@ -155,7 +160,7 @@ the repeated teaching patterns; their typed inputs own the relevant contracts.
 | Read nested predictions | `ValueTree` | A result row and the `predictions` flag; optional input context, heading, and display-only JSON Pointer notes. |
 | Show source code with contextual help | Markdown fences or Starlight `Code` | Unmodified source, language, and an optional contract annotation. |
 
-`DataTypePage` validates the six-section Markdown contract from the Google Doc's Number page:
+`DataTypePage` validates the six-section Markdown contract of every leaf type page:
 **Input values**, **Standardization and processor pipelines**, **How is this leaf
 trained?**, **Leaf-specific parameters**, **Errors raised**, and **Relevant
 evidence**, once each in that order. Predictions, request methods, footguns, and
@@ -163,15 +168,14 @@ related types remain level-three subsections. The build validates the rendered
 section contract; authors keep Markdown headings and code fences. Leaf type
 meaning and documented limitations remain authored. The Predictions subsection
 retains its output explanation and adds a standalone `ValueTree`, using the scenario-independent output
-shapes in `src/datatypes/predictions.ts`. Tree notes explain returned fields
+shapes in `src/data/data-types/predictions.ts`. Tree notes explain returned fields
 without adding them to copied JSON. Values are labeled illustrative; requested
 representations are distinct from decoded predictions.
 
 `UseCases`, `ConceptPage`, and `FeaturelessExamples` share `CasePicker` and one
 choice shape: `{ id, panel, label, summary }`. `ExampleSelection` serializes only
 the IDs and panel bindings needed before first paint. These primitives retain
-the six-case URL/storage controller; the leaf type scenarios retain their own
-hash selection and field highlighting. Compose the domain components above
+the six-case URL/storage controller. Compose the domain components above
 when authoring a page instead of recreating their picker or layout.
 
 The sections below describe the data contracts and examples for each component.
@@ -221,10 +225,10 @@ the canonical class schemas in `src/data/use-cases.json`. Each topic in `src/dat
 examples and its explanation. `ConceptPage.astro` renders them using the same
 contextual code notes as the rest of the site. Examples are static illustrations,
 not executions or measured results. All six remain readable without JavaScript.
-`src/concepts/selection.ts` owns keyboard behavior, URL selection, saved preference,
+`src/lib/concepts/selection.ts` owns keyboard behavior, URL selection, saved preference,
 and native concept-link updates.
 
-`/concepts/models/` follows the Google Doc’s short tree definition,
+`/concepts/models/` keeps a short tree definition,
 Branches/Leaves bullets, and Model Presets section. **Explore a use case** stays
 visible and renders `<FeaturelessExamples id="models" />`, reusing the same
 Data / Model / Schema viewer as `/featureless/`, with all three views. This shows the canonical class schema through the shared `Code` renderer,
@@ -243,7 +247,7 @@ training code, and these diagrams establish no measured performance result.
 custom data modules and types, online vocabulary, mutations, embeddings,
 distributed training and streaming, checkpoints and model state, masking and
 pretraining, inference and deployment, and the command line. Keep Core Concepts focused on the basic modeling contract;
-these guides own extension protocols and operational lifecycle details.
+these guides own leaf type protocols and operational lifecycle details.
 
 Mutations and embeddings reuse `ConceptPage.astro` and all six original cases,
 with their examples in `src/data/advanced/`. Other advanced guides use focused
@@ -263,7 +267,7 @@ remain at their actual schema depth. Column types describe source values.
 
 `src/data/datasets.ts` owns the source-table entities, column descriptions, and
 relationships. The reusable `DataExplorer.astro` renders accessible HTML cards;
-`src/datasets/erd.ts` measures their positions to attach SVG relationships on
+`src/lib/datasets/erd.ts` measures their positions to attach SVG relationships on
 desktop and in the stacked mobile layout. The same relationships are written
 below each diagram for readers and assistive technology. No diagram library,
 Python runtime, or Typst is required.
@@ -287,7 +291,7 @@ import { repeatPurchase } from '../../data/observations';
 
 Give every instance a page-unique `id`. `headingLevel` sets entity headings to
 fit the surrounding document. Author the `Dataset` contract from
-`src/datasets/types.ts`: entities contain columns with names, source-value types,
+`src/lib/datasets/types.ts`: entities contain columns with names, source-value types,
 descriptions, and roles; relationships name their entities and optional column
 anchors. Shared children and disconnected entities render once. Mark repeated
 records with a collection column and relationship; primitive lists remain one
@@ -313,7 +317,7 @@ Keep measured Evidence in its existing result views.
 Its nodes use `label`, optional `detail`, and optional `children`; `TreeNode.astro`
 renders them recursively with native disclosures. The connector lines, spacing,
 and disclosure styles live in
-`src/tree/tree.css` and are also used by the value and prediction trees.
+`src/styles/tree.css` and are also used by the value and prediction trees.
 
 ```mdx
 <Tree label="Schema structure" nodes={[
@@ -339,25 +343,25 @@ called state, content, or inferred.
 />
 ```
 
-The standalone reference shapes above come from `src/datatypes/predictions.ts`.
+The standalone reference shapes above come from `src/data/data-types/predictions.ts`.
 Any page can supply its own `value` without a dataset or scenario. Optional
 `notes` map JSON Pointer paths to display descriptions, including paths under
 returned metadata and representation lists. These notes never enter copied
-JSON. The shared `Value` and `ValueNotes` contracts live in `src/values/types.ts`.
+JSON. The shared `Value` and `ValueNotes` contracts live in `src/lib/values/types.ts`.
 
 The renderer shows scalar answers, Boolean probabilities of True, returned
 classification candidates, independent membership probabilities, and vector
 coordinates. It preserves original ordering and label types without inventing
 numeric ranges, uncertainty, or confidence. Empty lists and nulls stay distinct.
-`Returned fields` exposes the full state/content/inferred record and extension
+`Returned fields` exposes the full state/content/inferred record and leaf-type-owned
 fields as another value tree. The toolbar expands or collapses the entire
 hierarchy, including all returned fields and their nested values, and
 copies the unchanged complete row as JSON. Native disclosures work without
 JavaScript and all controls support the keyboard.
 
-`src/values/tree.ts` owns the display projection; `ValueNode.astro` renders it
-recursively and `src/values/tree.css` owns prediction-specific styles. The thirteen
-leaf references, retained type-example fixtures, and six Core Concepts prediction
+`src/lib/values/tree.ts` owns the display projection; `ValueNode.astro` renders it
+recursively and `src/styles/values.css` owns prediction-specific styles. The leaf
+type references, retained type-example fixtures, and six Core Concepts prediction
 examples use this view. Results remain
 static illustrations with their existing values and notes; no model executes
 during rendering. Source inputs and training answers remain inspectable YAML.
@@ -373,7 +377,7 @@ orders = Order(length=32, overflow="tail")
 ````
 
 For a component, use `<Code code={source} lang="python" />`.
-`src/reference.mjs` owns the shared type, method, option, workflow, output, and
+`src/data/reference.mjs` owns the shared type, method, option, workflow, output, and
 contract explanations. Edit wording there to update every matching code note.
 Its `representations` group supplies the fixed type representations used by the
 model inspector; model-specific paths and learning context remain with that
@@ -385,13 +389,13 @@ from a component in `src/components/`:
 
 ```astro
 ---
-import { reference } from '../reference.mjs';
+import { reference } from '../data/reference.mjs';
 ---
 
 <p>{reference.types.Number.text}</p>
 ```
 
-`src/code/config-notes.mjs` owns trigger matching, lexical context, annotation
+`src/lib/code/config-notes.mjs` owns trigger matching, lexical context, annotation
 ranges, and field highlighting. Change it when adding or changing a trigger.
 Generated HTML carries the explanation attributes and native `title` fallback;
 authors do not write those attributes into examples. These are authored notes,
@@ -431,14 +435,11 @@ question, not a finding; API constraints and unsupported outputs can be explaine
 from pinned implementation/tests without calling them learning results.
 
 Leaf reference pages omit dataset and scenario showcases. The existing
-`TypeExamples.astro` component and its scenarios remain available to guides.
+type-example scenarios remain available to guides.
 Author schemas, known inputs, training answers, and complete illustrative
 prediction rows together in `src/data/examples/<type>.ts`. The shared contract
 and rich-result helper live in `src/data/type-example.ts`. Preserve the API's
-`predictions` structure and rich leaf results. The component
-builds a complete training record by merging answers into aligned input records.
-The selector updates the full example, supports keyboard navigation and deep
-links, and leaves every example readable without JavaScript. Field names link
+`predictions` structure and rich leaf results. Field names link
 schema and data notes through `contract` metadata on the shared code renderer.
 Keep the illustration label visible; these examples do not execute models.
 Inputs, training answers, and complete training records render as YAML with
@@ -452,20 +453,20 @@ known identities as context for downstream predictions. Ordinal writes native
 ordered labels or integer ranks. Duration can derive a numeric target from
 timestamp sources in the training record; use `answerNote` to explain that step.
 
-The leaf type inventory, schema declarations, and workflow APIs follow
-stage/0.5.0 revision `a1d0be3e373cf6c183e4926f1bfcbef845f2f883`.
-Keep this source scope explicit when validating examples or preparing publication;
-recorded Evidence and benchmark runs retain their own revisions.
+The leaf type inventory, schema declarations, and workflow APIs follow the
+checked-out source. Links into the source pin the commit they describe; re-pin
+them when the code they cite moves. Recorded Evidence and benchmark runs retain
+their own revisions.
 
 `ec.config.mjs` registers the plugin for both Markdown fences and the `Code`
 component, alongside the syntax themes and shared code formatting.
 
-`notes-client.ts` supports hover, focus, and tap; `notes.css` provides the visual
+`src/lib/code/notes-client.ts` supports hover, focus, and tap; `src/styles/notes.css` provides the visual
 cue and popup styles. Notes render outside the code, so explanations never
 enter copied Python or change the schema panel's height. Escape dismisses a
 note without moving focus. Without JavaScript, native title hints remain.
 
-`src/ui/tooltip.ts` owns the shared popup lifecycle for code notes, sidebar
+`src/lib/ui/tooltip.ts` owns the shared popup lifecycle for code notes, sidebar
 summaries, and dataset columns. Keep opening, dismissal, positioning, and accessible
 description restoration there; adapters own their content and trigger semantics.
 Only one popup opens at a time. The code annotation plugin uses a small lexical
@@ -611,7 +612,7 @@ is installed or imported. Run `make prepare` before the first build.
 `src/data/api-map.ts` defines only navigation choices: public names, grouping,
 order, guide links, and optional dependency labels. `docs/api.py` extracts
 signatures, overloads, inherited fields, defaults, type hints, and docstrings.
-`src/api/reference.ts` supplies those definitions to the Astro renderers. Change
+`src/lib/api/reference.ts` supplies those definitions to the Astro renderers. Change
 API wording in the corresponding Python docstring, not in the site catalog.
 Source links use the exact documentation checkout revision; external dependency
 re-exports link to their upstream reference. `RELFLOW_DOCS_PYTHON` can select an

@@ -92,7 +92,7 @@
 # ### How it works
 #
 # Every item in a record repeats one random amount. The branch uses
-# `attention=None` and `rf.Mean()`. Its averaged content stays the same under
+# `attention=False` and `rf.Mean()`. Its averaged content stays the same under
 # repetition, while the current Mean also carries a structural count signal.
 # The root additionally receives visible `item_count`; this test does not ablate
 # either count route to establish which is necessary for the learned product.
@@ -100,13 +100,13 @@
 # Train and test lengths are one through six. Matched probes repeat 0.7 once or
 # six times, requiring totals 0.7 and 4.2. Their predictions must separate by more
 # than 2.5 and stay close to those targets. This isolates learning from a supplied
-# count; [the count-free Attention evidence](attention-sum-in-range.html) tests
+# count; [the count-free Attention evidence](P001.py) tests
 # structural recovery of multiplicity.
 #
 # ### Remaining work
 #
 # Repeat across seeds and test nonidentical bags, missing items, and nested
-# collections. [Unseen visible counts](visible-count-unseen-lengths.html) have a
+# collections. [Unseen visible counts](P005.py) have a
 # separate evidence; this case checks only the trained count range.
 #
 # The family’s promotion target is at least three core seeds and ten lightweight
@@ -121,7 +121,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -209,7 +209,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=CAPACITY, attention=None, n_layers=2, reduction=rf.Mean())
+    items = Item(length=CAPACITY, overflow="head", attention=False, mixer=None, reduction=rf.Mean())
     item_count = rf.Number
     total = rf.Number(predict=True, objective="mse")
 
@@ -220,7 +220,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(random_records(rows=1024, seed=seed + 1))
     test = list(random_records(rows=512, seed=seed + 3))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: random_records(rows=1024, seed=seed + 1),
         validate=lambda: random_records(rows=256, seed=seed + 2),

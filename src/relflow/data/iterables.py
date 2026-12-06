@@ -1,4 +1,4 @@
-"""Arrow batch encoding into policy-resolved tensorfields."""
+"""Arrow batch encoding into policy-resolved leaf encodings."""
 
 from __future__ import annotations
 
@@ -10,14 +10,14 @@ import pyarrow as pa
 import torch
 from tensordict import TensorDict
 
-from relflow.data.arrow import Encoded, Geometry, Retain
-from relflow.data.datasets.base import EncodedInput, InterprocessEncodingContext
+from relflow.data.geometry import Encoded, Geometry, Retain
+from relflow.data.modules.base import EncodedInput, InterprocessEncodingContext
 from relflow.data.ragged import Coalesced, Sources, coalesce
-from relflow.structs.enums import Component, Strata
-from relflow.structs.experiment import Schema
-from relflow.structs.tree import Address, Node
-from relflow.structs.twigs import indexed
-from relflow.tensorfields.base import TENSORFIELDS, Context, TensorFieldBase
+from relflow.leaves.base import LEAF_TYPES, Context, EncodingBase
+from relflow.schema.enums import Component, Strata
+from relflow.schema.experiment import Schema
+from relflow.schema.tree import Address, Node
+from relflow.schema.twigs import indexed
 
 
 def geometry(coalesced: Coalesced, *, rows: int) -> TensorDict:
@@ -63,7 +63,7 @@ def encode(
     retain: Retain = (),
     ordinal: int = 0,
 ) -> Encoded:
-    out: dict[Address, TensorFieldBase] = {}
+    out: dict[Address, EncodingBase] = {}
     observations: dict[Address, TensorDict] = {}
     bindings: dict[Address, object] = {}
 
@@ -72,39 +72,39 @@ def encode(
     coalesced = coalesce(batch, schema=schema, strata=strata, seed=seed, epoch=epoch, ordinal=ordinal)
 
     for address, request in schema.active_requests.items():
-        extension = TENSORFIELDS[request.type]
-        TensorField = extension.TensorField
+        leaf_type = LEAF_TYPES[request.type]
+        Encoding = leaf_type.Encoding
         sources = coalesced.fields.pop(address)
-        field, observation, binding = TensorField.new(
+        field, observation, binding = Encoding.new(
             sources,
             schema=schema,
             context=Context(state=interprocess_encoding_context.get(address), salt=salt),
         )
-        if not isinstance(field, TensorField):
+        if not isinstance(field, Encoding):
             raise TypeError(
-                f"extension '{extension.name}' tensorfield at '{address}' must return {TensorField.__name__}, "
+                f"leaf type '{leaf_type.name}' encoding at '{address}' must return {Encoding.__name__}, "
                 f"got {type(field).__name__}"
             )
         if observation is not None and not isinstance(observation, TensorDict):
             raise TypeError(
-                f"extension '{extension.name}' observer at '{address}' must return a TensorDict or None, "
+                f"leaf type '{leaf_type.name}' observer at '{address}' must return a TensorDict or None, "
                 f"got {type(observation).__name__}"
             )
-        learner = extension.components.get(Component.learn)
+        learner = leaf_type.components.get(Component.learn)
         if observation is not None and learner is None:
             raise RuntimeError(
-                f"extension '{extension.name}' observer at '{address}' returned an observation without a learner"
+                f"leaf type '{leaf_type.name}' observer at '{address}' returned an observation without a learner"
             )
         if strata == Strata.train and learner is not None and observation is None:
-            raise RuntimeError(f"extension '{extension.name}' learner at '{address}' requires a training observation")
+            raise RuntimeError(f"leaf type '{leaf_type.name}' learner at '{address}' requires a training observation")
         if strata != Strata.train and observation is not None:
             raise RuntimeError(
-                f"extension '{extension.name}' observer at '{address}' returned an observation with learn=False"
+                f"leaf type '{leaf_type.name}' observer at '{address}' returned an observation with learn=False"
             )
         if not isinstance(binding, tuple) or len(binding) > 1:
-            raise TypeError(f"extension '{extension.name}' tensorfield at '{address}' must return zero or one binding")
-        if binding and Component.bind not in extension.components:
-            raise RuntimeError(f"extension '{extension.name}' at '{address}' requires a bind component")
+            raise TypeError(f"leaf type '{leaf_type.name}' encoding at '{address}' must return zero or one binding")
+        if binding and Component.bind not in leaf_type.components:
+            raise RuntimeError(f"leaf type '{leaf_type.name}' at '{address}' requires a bind component")
         out[address] = field
         if observation is not None:
             observations[address] = observation
@@ -117,7 +117,7 @@ def encode(
 
 
 def mock(schema: Schema, batch_size: int) -> EncodedInput:
-    out: dict[Address, TensorFieldBase] = {}
+    out: dict[Address, EncodingBase] = {}
     axes: dict[Address, Geometry] = {}
     root = Address()
     axes[root] = Geometry(
@@ -144,7 +144,7 @@ def mock(schema: Schema, batch_size: int) -> EncodedInput:
         )
 
     for address, request in schema.active_requests.items():
-        TensorField = TENSORFIELDS[request.type].TensorField
+        Encoding = LEAF_TYPES[request.type].Encoding
         shape = tuple(axes[cast(Node, request.parent).address].slots.shape)
         sources = Sources(
             inputs=(),
@@ -155,7 +155,7 @@ def mock(schema: Schema, batch_size: int) -> EncodedInput:
             address=address,
             strata=Strata.predict,
         )
-        out[address], _, _ = TensorField.new(sources, schema=schema, context=Context())
+        out[address], _, _ = Encoding.new(sources, schema=schema, context=Context())
 
     inputs = TensorDict(source=cast(Any, out), batch_size=[batch_size])
     inputs[root] = TensorDict(source=cast(Any, axes), batch_size=[batch_size])

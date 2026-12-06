@@ -113,7 +113,7 @@
 #     "lightning",
 #     "numpy",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -176,7 +176,7 @@ def fit(
         observed_at = rf.Period(parts=list(parts))
         target = rf.Category(predict=True, p_unavailable=0.0)
 
-    model = PredictionModel(d_model=64, n_layers=3, n_heads=4)
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=3), n_heads=4)
     data = rf.SyntheticDataModule(train=train, validate=validate, seed=seed)
     model.fit(
         data,

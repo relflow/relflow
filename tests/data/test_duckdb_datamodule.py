@@ -10,8 +10,8 @@ import pyarrow.parquet as pq
 import pytest
 
 import relflow as rf
-from relflow.data.datasets import arrow
-from relflow.structs.enums import Strata
+from relflow.data.modules import arrow
+from relflow.schema.enums import Strata
 
 duckdb = pytest.importorskip("duckdb")
 

@@ -3,8 +3,8 @@ import { Code } from '@astrojs/starlight/components';
 import { palettes, paletteFamilies } from '../data/palettes';
 import { codeThemes } from '../styles/code-themes.mjs';
 import logo from '../assets/branding/header.light.svg?url';
-import '../code/notes.css';
-import '../palettes/gallery.css';
+import '../styles/notes.css';
+import '../styles/gallery.css';
 
 const sample = `import relflow as rf
 
@@ -279,8 +279,8 @@ const syntaxRules = codeThemes
       </footer>
     </dialog>
     <script>
-      import '../palettes/gallery';
-      import '../code/notes-client';
+      import '../lib/palettes/gallery';
+      import '../lib/code/notes-client';
     </script>
   </body>
 </html>

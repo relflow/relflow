@@ -8,8 +8,8 @@ import pytest
 from lightning.pytorch.callbacks import EarlyStopping
 
 import relflow as rf
-from relflow.architecture import training
 from relflow.presets import registry
+from relflow.training import trainer as training
 
 
 @pytest.fixture

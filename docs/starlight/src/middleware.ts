@@ -1,5 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
-import { brandHTML } from './site/brand.mjs';
+import { brandHTML } from './lib/site/brand.mjs';
 
 export const onRequest = defineMiddleware(async (context, next) => {
   const response = await next();

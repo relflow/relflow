@@ -130,7 +130,7 @@
 # %%
 # /// script
 # requires-python = ">=3.12"
-# dependencies = ["lightning", "numpy", "polars", "pyyaml>=6", "relflow>=0.6.0", "torch"]
+# dependencies = ["lightning", "numpy", "polars", "pyyaml>=6", "relflow>=0.7.0", "torch"]
 #
 # [tool.relflow.evidence]
 # capability = "structure"
@@ -190,17 +190,17 @@ class OrdinalEvent(rf.Branch):
 
 
 class IndexedModel(rf.Model):
-    events = IndexedEvent(length=8)
+    events = IndexedEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 
 class PreparedModel(rf.Model):
-    events = PreparedEvent(length=8)
+    events = PreparedEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 
 class OrdinalModel(rf.Model):
-    events = OrdinalEvent(length=8)
+    events = OrdinalEvent(length=8, overflow="head")
     late = rf.Boolean(predict=True)
 
 

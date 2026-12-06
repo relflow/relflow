@@ -9,8 +9,8 @@ import pyarrow as pa
 from torch.utils.data import DataLoader, IterableDataset
 
 import relflow as rf
-from relflow.data.arrow import Encoded
-from relflow.data.datasets import StratumConfig
+from relflow.data.geometry import Encoded
+from relflow.data.modules import StratumConfig
 
 
 @rf.preprocess

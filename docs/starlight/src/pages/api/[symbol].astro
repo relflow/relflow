@@ -1,7 +1,7 @@
 ---
 import StarlightPage from '@astrojs/starlight/components/StarlightPage.astro';
 import ApiReference from '../../components/ApiReference.astro';
-import { apiEntries, apiSlug, type ApiReference as Entry } from '../../api/reference';
+import { apiEntries, apiSlug, type ApiReference as Entry } from '../../lib/api/reference';
 
 export function getStaticPaths() {
   return apiEntries.map((entry) => ({ params: { symbol: apiSlug(entry.name) }, props: { entry } }));

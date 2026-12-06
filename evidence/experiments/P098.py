@@ -122,7 +122,7 @@
 #     "polars",
 #     "pyarrow",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -183,7 +183,7 @@ class Source(rf.Branch):
 
 
 class Model(rf.Model):
-    source = Source(length=8, overflow="error", reduction=None, n_layers=2)
+    source = Source(length=8, overflow="error", reduction=None, mixer=rf.Transformer(n_layers=2))
     query_key = rf.Hash(n_hashes=4, n_bands=8)
     found = rf.Boolean(predict=True)
     answer = rf.Number(predict=True, objective="mse")
@@ -191,7 +191,7 @@ class Model(rf.Model):
 
 def build() -> rf.Model:
 
-    model = Model(preset=CONTROL.name, n_layers=2, n_heads=4, reduction=None)
+    model = Model(preset=CONTROL.name, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=None)
     return model
 
 

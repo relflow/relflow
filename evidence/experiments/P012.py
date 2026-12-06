@@ -136,7 +136,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -293,7 +293,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=LENGTH, overflow="error", n_layers=3, n_heads=4, reduction=None)
+    items = Item(length=LENGTH, overflow="error", mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     rank = rf.Category(p_unavailable=0.0)
     answer = rf.Number(predict=True, objective="mse")
 
@@ -304,7 +304,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     train = list(records(bags=1024, seed=seed + 1))
     validate = list(records(bags=192, seed=seed + 2))
     test = list(records(bags=384, seed=seed + 3))
-    model = PredictionModel(d_model=64, n_layers=3, n_heads=4, reduction=None)
+    model = PredictionModel(d_model=64, mixer=rf.Transformer(n_layers=3), n_heads=4, reduction=None)
     datamodule = rf.SyntheticDataModule(
         train=lambda: records(bags=1024, seed=seed + 1),
         validate=lambda: records(bags=192, seed=seed + 2),

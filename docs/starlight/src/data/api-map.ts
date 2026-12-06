@@ -38,13 +38,34 @@ export const apiCatalog: ApiSection[] = [
         "guide": "/advanced/masking-and-pretraining/"
       },
       {
-        "name": "rf.Jitter"
-      },
-      {
         "name": "rf.Attention"
       },
       {
         "name": "rf.Mean"
+      },
+      {
+        "name": "rf.Transformer",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Conv",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Forecast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.contrast",
+        "guide": "/advanced/chronological-branches/"
+      },
+      {
+        "name": "rf.Contrast",
+        "guide": "/advanced/chronological-branches/"
       },
       {
         "name": "rf.Index",
@@ -142,6 +163,10 @@ export const apiCatalog: ApiSection[] = [
       {
         "name": "rf.Audio",
         "guide": "/data-types/audio/"
+      },
+      {
+        "name": "rf.Video",
+        "guide": "/data-types/video/"
       },
       {
         "name": "rf.Vector",
@@ -337,12 +362,12 @@ export const apiCatalog: ApiSection[] = [
     ]
   },
   {
-    "id": "extensions",
+    "id": "leaf-types",
     "title": "Extend the modeling pipeline",
-    "description": "Implement a field type and use the lower-level encoding, neural computation, and writing stages.",
+    "description": "Implement a leaf type and use the lower-level encoding, neural computation, and writing stages.",
     "entries": [
       {
-        "name": "rf.Extension",
+        "name": "rf.LeafType",
         "guide": "/advanced/custom-data-types/"
       },
       {
@@ -350,7 +375,7 @@ export const apiCatalog: ApiSection[] = [
         "guide": "/advanced/custom-data-types/"
       },
       {
-        "name": "rf.TENSORFIELDS"
+        "name": "rf.LEAF_TYPES"
       },
       {
         "name": "rf.RequestBase"
@@ -362,7 +387,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.Twig"
       },
       {
-        "name": "rf.TensorFieldBase"
+        "name": "rf.EncodingBase"
       },
       {
         "name": "rf.EmbedderBase"
@@ -388,19 +413,13 @@ export const apiCatalog: ApiSection[] = [
   {
     "id": "contracts",
     "title": "Supporting contracts",
-    "description": "Look up the exported types, enums, and protocols used by model, data, training, and extension APIs.",
+    "description": "Look up the exported types, enums, and protocols used by model, data, training, and leaf type APIs.",
     "entries": [
       {
         "name": "rf.HideInput"
       },
       {
         "name": "rf.Reconstruction"
-      },
-      {
-        "name": "rf.AttentionMode"
-      },
-      {
-        "name": "rf.AttentionInput"
       },
       {
         "name": "rf.ReductionConfig"
@@ -481,7 +500,7 @@ export const apiCatalog: ApiSection[] = [
         "name": "rf.TensorKey"
       },
       {
-        "name": "rf.Tokens"
+        "name": "rf.State"
       }
     ]
   }

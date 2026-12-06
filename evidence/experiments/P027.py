@@ -160,7 +160,7 @@
 # Add label, selected-group, and operation corruptions to this composed case.
 # Repeat three core seeds and ten calibration seeds, vary collection length, and
 # test absent groups and missing values. Sweep reduction width independently of
-# the number of requested cells. See the [filtered-mean control](filtered-mean.html).
+# the number of requested cells. See the [filtered-mean control](P026.py).
 #
 
 # %%
@@ -171,7 +171,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -285,7 +285,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=12, n_layers=2, reduction=None)
+    items = Item(length=12, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=None)
     answer = rf.Number(predict=True, objective="mse")
     operation = rf.Category(p_unavailable=0.0)
     selected_group = rf.Category(p_unavailable=0.0)
@@ -294,7 +294,9 @@ class PredictionModel(rf.Model):
 @experiment("P027", seed=16)
 def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     lit.seed_everything(seed, workers=True)
-    model = PredictionModel(d_model=64, n_layers=2, n_heads=4, reduction=rf.Attention(n_outputs=12, n_layers=2))
+    model = PredictionModel(
+        d_model=64, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_outputs=12, n_layers=2)
+    )
     data = rf.SyntheticDataModule(
         train=partial(records, bags=512, items_per_group=4, seed=seed + 144),
         validate=partial(records, bags=64, items_per_group=4, seed=seed + 145),

@@ -99,7 +99,7 @@
 # A matched-mean probe keeps the same normalized shape and mean of 0.3 while
 # changing scale from 0.2 to 1.1. Its true population variances are 0.04 and 1.21;
 # the predicted high-spread variance must exceed the low-spread one by more than
-# 0.65. The [squared-deviation control](supplied-squared-deviations.html) isolates
+# 0.65. The [squared-deviation control](P009.py) isolates
 # averaging after the nonlinear statistic has already been supplied.
 #
 # ### Remaining work
@@ -120,7 +120,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -192,7 +192,7 @@ class Item(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    items = Item(length=ITEMS, n_layers=2, reduction=rf.Attention(n_layers=2))
+    items = Item(length=ITEMS, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2))
     variance = rf.Number(predict=True, objective="mse")
 
 
@@ -202,7 +202,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     # Split seeds are independent; rerunning a generator reproduces the same records.
     train = list(dispersion_records(rows=1280, seed=seed + 1))
     test = list(dispersion_records(rows=640, seed=seed + 3))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     datamodule = rf.SyntheticDataModule(
         train=lambda: dispersion_records(rows=1280, seed=seed + 1),
         validate=lambda: dispersion_records(rows=320, seed=seed + 2),

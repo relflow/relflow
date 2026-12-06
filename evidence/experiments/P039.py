@@ -99,7 +99,7 @@
 # `largest_session_average` target, broader value patterns, multiple Attention
 # output counts, and nested capacity ranges, followed by repeated-seed gates.
 #
-# The [nested-cardinality evidence](attention-preserves-nested-cardinality.html)
+# The [nested-cardinality evidence](P040.py)
 # tests a statistic whose answer changes when those same amounts are regrouped.
 # Use [preprocessing](/advanced/data-modules/) when a sum must be exact.
 #
@@ -112,7 +112,7 @@
 #     "numpy",
 #     "polars",
 #     "pyyaml>=6",
-#     "relflow>=0.6.0",
+#     "relflow>=0.7.0",
 #     "torch",
 # ]
 #
@@ -171,7 +171,9 @@ class Transaction(rf.Branch):
 
 
 class PredictionModel(rf.Model):
-    transactions = Transaction(length=6, n_layers=2, reduction=rf.Attention(n_layers=2))
+    transactions = Transaction(
+        length=6, overflow="head", mixer=rf.Transformer(n_layers=2), reduction=rf.Attention(n_layers=2)
+    )
     global_total = rf.Number(predict=True, objective="mse")
 
 
@@ -182,7 +184,7 @@ def run(seed: int, steps: int | None, accelerator: str) -> tuple[dict, dict]:
     train = partial(records, rows=512, seed=data_seed + 11)
     validate = partial(records, rows=128, seed=data_seed + 22)
     test = list(records(rows=256, seed=data_seed + 33))
-    model = PredictionModel(d_model=32, n_layers=2, n_heads=4, reduction=rf.Attention(n_layers=2))
+    model = PredictionModel(d_model=32, mixer=rf.Transformer(n_layers=2), n_heads=4, reduction=rf.Attention(n_layers=2))
     data = rf.SyntheticDataModule(train=train, validate=validate, seed=seed)
     model.fit(
         data,
