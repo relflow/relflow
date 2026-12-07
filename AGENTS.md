@@ -459,10 +459,14 @@ Ignore rules do not exempt force-added artifacts from validation.
 
 relflow code should read as a short sequence of domain operations.
 
-- Prefer the shortest precise noun or verb, such as `Plan`, `compile`,
-  `bind`, `query`, `coalesce`, and `write`. Use a longer name when one word
-  would hide a distinction that matters. Do not repeat the surrounding module
-  or class name in an identifier.
+- Name functions with a verb (`parse`, `bind`, `coalesce`, `write`) or a
+  noun for what they return (`validity`, `eligible_records`), and data with
+  nouns. Never name a function with a bare adjective or participle such as
+  `valid`, `selected`, or `pristine`: it reads as a variable, and a local of
+  the same name soon shadows it. Prefer the shortest name that stays precise;
+  use two words when one would hide a distinction or collide with a builtin
+  or a common local. Do not repeat the surrounding module or class name in an
+  identifier.
 - Never prefix a function or class name with `_`; control exposure with
   explicit `__all__` and root exports. Python protocol methods such as
   `__post_init__` are the exception.
@@ -479,7 +483,12 @@ relflow code should read as a short sequence of domain operations.
   main path. Avoid adapter chains, dispatcher pyramids, speculative
   abstractions, and parallel ways to perform the same operation.
 - Comments and docstrings explain contracts, invariants, or non-obvious
-  reasons. They do not narrate the syntax immediately below them.
+  reasons. They do not narrate the syntax immediately below them. Write them
+  in plain words a reader can check against the code: what a function
+  returns and why, not a stack of abstract nouns such as "resolve pristine
+  policy geometry". A module whose data passes through several
+  representations opens with a short glossary of its terms, and each
+  dataclass field says what it holds.
 - Error messages identify the affected domain object or address, the expected
   invariant, the actual value or type, and a useful remedy when one exists.
   Translate only exceptions whose meaning is understood, and preserve their
