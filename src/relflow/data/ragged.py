@@ -13,22 +13,9 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from relflow.data.geometry import variants
+from relflow.data.arrays import compact, is_list_type, keep, to_bools, unpack_list, validity
 from relflow.data.positions import place
-from relflow.data.query import (
-    Literal,
-    Member,
-    MissingFieldError,
-    Query,
-    compile,
-    gather,
-    listed,
-    member,
-    origin,
-    parts,
-    query,
-)
-from relflow.data.query import Projection as SourceProjection
+from relflow.data.query import Column, Literal, Member, MissingFieldError, Query, gather, locate, parse, query, quote
 from relflow.data.window import NO_WINDOW, reach
 from relflow.logging.config import logger
 from relflow.schema.enums import Overflow, State, Strata
@@ -51,87 +38,6 @@ def absent(address: Address, expression: str, datatype: pa.DataType) -> None:
         f"{datatype}; every slot counts as an absent collection. Rename the branch, set query=, or add the "
         "column in a preprocessor."
     )
-
-
-def boolean(values: pa.Array | pa.ChunkedArray) -> np.ndarray:
-    """Lower an Arrow validity vector to a dense Boolean array."""
-
-    if not values.null_count:
-        return values.to_numpy(zero_copy_only=False).astype(bool, copy=False)
-    # Arrow accepts Python scalars; the stubs require an explicit Scalar.
-    filled = cast(pa.Array | pa.ChunkedArray, pc.fill_null(values, False))  # pyrefly: ignore[bad-specialization]
-    return filled.to_numpy(zero_copy_only=False).astype(bool, copy=False)
-
-
-def dictionary(datatype: pa.DataType) -> bool:
-    """Return whether an Arrow type contains dictionary-encoded storage."""
-
-    if pa.types.is_dictionary(datatype):
-        return True
-    if isinstance(datatype, pa.ExtensionType):
-        return dictionary(datatype.storage_type)
-    if pa.types.is_list(datatype) or pa.types.is_large_list(datatype) or pa.types.is_fixed_size_list(datatype):
-        return dictionary(datatype.value_type)
-    if pa.types.is_struct(datatype) or pa.types.is_union(datatype):
-        return any(dictionary(field.type) for field in datatype)
-    if pa.types.is_map(datatype):
-        return dictionary(datatype.key_type) or dictionary(datatype.item_type)
-    return False
-
-
-def compact(values: pa.Array | pa.ChunkedArray) -> pa.Array | pa.ChunkedArray:
-    """Compact ordinary chunks without combining independent dictionaries."""
-
-    if not isinstance(values, pa.ChunkedArray):
-        return values
-    if values.num_chunks == 1:
-        return values.chunk(0)
-    if values.num_chunks and not dictionary(values.type):
-        return values.combine_chunks()
-    return values
-
-
-def retain(values: pa.Array | pa.ChunkedArray, selected: np.ndarray) -> pa.Array | pa.ChunkedArray:
-    """Filter Arrow values without invoking kernels on an invalid zero-chunk container."""
-
-    if selected.all():
-        return compact(values)
-    if not selected.any():
-        return compact(values.slice(0, 0))
-    return compact(pc.filter(values, pa.array(selected, type=pa.bool_())))
-
-
-def valid(values: pa.Array | pa.ChunkedArray) -> np.ndarray:
-    """Return logical validity, including the selected children of Arrow unions."""
-
-    if isinstance(values, pa.ChunkedArray):
-        if not values.chunks:
-            return np.empty(0, dtype=bool)
-        return np.concatenate([valid(chunk) for chunk in values.chunks])
-    if isinstance(values, pa.ExtensionArray):
-        return valid(values.storage)
-    if pa.types.is_dictionary(values.type):
-        values = cast(pa.DictionaryArray, values)
-        present = boolean(pc.is_valid(values.indices))
-        # Arrow accepts Python scalars; the stubs require an explicit Scalar.
-        filled = cast(pa.Array, pc.fill_null(values.indices, 0))  # pyrefly: ignore[bad-specialization]
-        positions = filled.to_numpy(zero_copy_only=False)
-        result = present.copy()
-        result[present] &= valid(values.dictionary)[positions[present]]
-        return result
-    if not pa.types.is_union(values.type) and not values.null_count:
-        return np.ones(len(values), dtype=bool)
-    if not pa.types.is_union(values.type):
-        return boolean(pc.is_valid(values))
-
-    codes, offsets = variants(values)
-    values = cast(pa.UnionArray, values)
-    result = np.zeros(len(values), dtype=bool)
-    for index, code in enumerate(values.type.type_codes):
-        selected = codes == code
-        child = valid(values.field(index))
-        result[selected] = child[offsets[selected]] if offsets is not None else child[selected]
-    return result
 
 
 @dataclass(frozen=True, slots=True)
@@ -178,7 +84,7 @@ class Layout:
                 collections.append(replace(collection, valid=selection))
         return replace(
             self,
-            records=retain(self.records, kept),
+            records=keep(self.records, kept),
             placement=self.placement[kept],
             collections=tuple(collections),
         )
@@ -204,7 +110,7 @@ class RaggedField:
             raise TypeError(f"RaggedField.placement must be an int64 Arrow array, got {datatype}")
         if self.state.null_count or self.placement.null_count:
             raise ValueError("RaggedField state and placement cannot contain nulls")
-        if not valid(self.values).all():
+        if not validity(self.values).all():
             raise ValueError("RaggedField values cannot contain nulls")
         if not self.shape or any(
             not isinstance(size, int) or isinstance(size, bool) or size < 0 for size in self.shape
@@ -324,13 +230,13 @@ class Projection:
 
         return (
             RaggedField(
-                values=retain(values, input_values),
+                values=keep(values, input_values),
                 state=pa.array(input_state, type=pa.int8()),
                 placement=pa.array(input_placement, type=pa.int64()),
                 shape=self.pristine.shape,
             ),
             RaggedField(
-                values=retain(values, target_values),
+                values=keep(values, target_values),
                 state=pa.array(target_state, type=pa.int8()),
                 placement=pa.array(target_placement, type=pa.int64()),
                 shape=self.pristine.shape,
@@ -347,7 +253,7 @@ class Sources:
     the field's mask decisions to one value and presence per owner record.
     """
 
-    inputs: tuple[SourceProjection[pa.Array | pa.ChunkedArray], ...]
+    inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...]
     placement: np.ndarray
     shape: tuple[int, ...]
     decisions: tuple[Decision, ...]
@@ -372,7 +278,7 @@ class Sources:
         if len(self.inputs) != 1:
             raise ValueError(f"field '{self.address}' expects one source, got {len(self.inputs)}")
         source = self.inputs[0]
-        if not isinstance(source, SourceProjection):
+        if not isinstance(source, Column):
             raise TypeError(f"field '{self.address}' expects a query projection, got {type(source).__name__}")
         return self.select(source.values, source.present)
 
@@ -406,30 +312,30 @@ def head(expression: Query) -> str:
 def referenced(branch: Branch) -> set[str]:
     """Return the record members that a branch, its masks, and its children read."""
 
-    names = {head(compile(branch.query))} if branch.query is not None else set()
+    names = {head(parse(branch.query))} if branch.query is not None else set()
     for rule in selections(branch):
         if rule.query is not None:
-            names.add(head(compile(rule.query)))
+            names.add(head(parse(rule.query)))
     if branch.query is not None:
         return names
     for child in branch.fields:
         if getattr(child, "type", None) == "branch":
             branch_child = cast("Branch", child)
-            names.add(head(compile(branch_child.query)) if branch_child.query is not None else cast(str, child.name))
+            names.add(head(parse(branch_child.query)) if branch_child.query is not None else cast(str, child.name))
         else:
             for expression in cast(Leaf | Twig, child).queries():
-                depth, path = origin(expression, address=str(child.address))
+                depth, path = locate(expression, address=str(child.address))
                 if not depth:
                     names.add(head(path))
         for rule in () if isinstance(child, Twig) else selections(child):
             if rule.query is not None and getattr(child, "type", None) != "branch":
-                names.add(head(compile(rule.query)))
+                names.add(head(parse(rule.query)))
     for child in branch.descendants:
         if not isinstance(child, Leaf):
             continue
         owners = [node for node in child.path if node.type == "branch"]
         for expression in child.queries():
-            depth, path = origin(expression, address=str(child.address))
+            depth, path = locate(expression, address=str(child.address))
             if depth and depth < len(owners) and owners[-1 - depth] is branch:
                 names.add(head(path))
     return names
@@ -464,12 +370,12 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
     if selected.present.type != pa.bool_():
         raise ValueError(f"root query {branch.query!r} must select one object per observation")
 
-    present = boolean(selected.present)
-    retained = present & valid(selected.values)
-    origin = np.flatnonzero(retained).astype(np.int64, copy=False)
+    present = to_bools(selected.present)
+    retained = present & validity(selected.values)
+    owners = np.flatnonzero(retained).astype(np.int64, copy=False)
     return Layout(
-        records=retain(selected.values, retained),
-        placement=origin,
+        records=keep(selected.values, retained),
+        placement=owners,
         shape=(rows, 1),
         lengths=np.ones(rows, dtype=np.int64),
         present=np.ones(rows, dtype=bool),
@@ -480,7 +386,7 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
 
 def collection_source(
     records: pa.Array | pa.ChunkedArray, expression: str, *, kept: np.ndarray | None, address: Address
-) -> SourceProjection[pa.Array | pa.ChunkedArray]:
+) -> Column[pa.Array | pa.ChunkedArray]:
     """Read the child collection only for retained parents, preserving independent dictionaries."""
     if kept is None or kept.all():
         return query(records, expression, address=str(address))
@@ -495,7 +401,7 @@ def collection_source(
             selected.append(gather(chunk, expression, pa.array(indices, type=pa.int64()), address=str(address)))
     if len(selected) == 1:
         return selected[0]
-    return SourceProjection(
+    return Column(
         values=pa.chunked_array([item.values for item in selected]),
         present=pa.chunked_array([item.present for item in selected]),
     )
@@ -526,7 +432,7 @@ def descend(
     if kept is not None:
         owners = owners[kept]
 
-    expression = branch.query or member(cast(str, branch.name))
+    expression = branch.query or quote(cast(str, branch.name))
     selected = None
     if len(owners):
         try:
@@ -536,7 +442,7 @@ def descend(
                 absent(branch.address, expression, layout.records.type)
     if selected is None or pa.types.is_null(selected.values.type):
         if selected is not None:
-            collection_present[owners] = boolean(selected.present)
+            collection_present[owners] = to_bools(selected.present)
         empty = pa.array([], type=pa.struct([]))
         return Layout(
             records=empty,
@@ -549,10 +455,10 @@ def descend(
         )
     if selected.present.type != pa.bool_():
         raise ValueError(f"branch query {expression!r} must select one list per parent")
-    if not listed(selected.values.type):
+    if not is_list_type(selected.values.type):
         raise ValueError(f"branch query {expression!r} expected a list, got {selected.values.type}")
 
-    present = boolean(selected.present)
+    present = to_bools(selected.present)
     source = compact(selected.values)
     chunks = source.chunks if isinstance(source, pa.ChunkedArray) else [source]
     retained: list[tuple[np.ndarray, np.ndarray, pa.Array, np.ndarray, np.ndarray]] = []
@@ -565,7 +471,7 @@ def descend(
         available = present[offset : offset + len(values)]
         offset += len(values)
 
-        list_offsets, children, valid_list = parts(values)
+        list_offsets, children, valid_list = unpack_list(values)
         lengths = np.diff(list_offsets)
         collection_present[parent_placement] = available
         available = available & valid_list
@@ -622,7 +528,7 @@ def descend(
             records = children.slice(int(indices[0]), total)
         else:
             records = pc.take(children, pa.array(indices, type=pa.int64()))
-        valid_record = valid(records)
+        valid_record = validity(records)
         placement = parent_placement[parents] * extent + slots
         if valid_record.any():
             start = int(list_offsets[0])
@@ -677,9 +583,9 @@ def source(
     *,
     ancestors: tuple[Layout, ...],
     address: Address,
-) -> SourceProjection[pa.Array | pa.ChunkedArray]:
+) -> Column[pa.Array | pa.ChunkedArray]:
     """Resolve a local source or gather an ancestor source by retained coordinates."""
-    depth, path = origin(expression, address=str(address))
+    depth, path = locate(expression, address=str(address))
     if not depth:
         return query(layout.records, path, address=str(address))
     if depth > len(ancestors):
@@ -695,12 +601,10 @@ def source(
     if np.any(indices >= len(owner.placement)) or not np.array_equal(owner.placement[indices], positions):
         raise RuntimeError(f"source query {expression!r} at '{address}' has no retained ancestor coordinate")
     gather = pa.array(indices, type=pa.int64())
-    return SourceProjection(values=pc.take(selected.values, gather), present=pc.take(selected.present, gather))
+    return Column(values=pc.take(selected.values, gather), present=pc.take(selected.present, gather))
 
 
-def selected(
-    values: object, present: object, *, rows: int, address: Address
-) -> SourceProjection[pa.Array | pa.ChunkedArray]:
+def selected(values: object, present: object, *, rows: int, address: Address) -> Column[pa.Array | pa.ChunkedArray]:
     """Validate one selected value and presence per owner record."""
     for name, array in (("values", values), ("presence", present)):
         if not isinstance(array, (pa.Array, pa.ChunkedArray)):
@@ -710,24 +614,24 @@ def selected(
     values = cast(pa.Array | pa.ChunkedArray, values)
     present = cast(pa.Array | pa.ChunkedArray, present)
     datatype = present.type
-    while listed(datatype):
+    while is_list_type(datatype):
         datatype = datatype.value_type
     if datatype != pa.bool_() or (present.type == pa.bool_() and present.null_count):
         raise ValueError(
             f"field '{address}' presence must contain one non-null Boolean per owner row, "
             f"got {present.type} with {present.null_count} nulls"
         )
-    return SourceProjection(values=values, present=present)
+    return Column(values=values, present=present)
 
 
 def pristine(
-    placement: np.ndarray, shape: tuple[int, ...], selected: SourceProjection[pa.Array | pa.ChunkedArray]
+    placement: np.ndarray, shape: tuple[int, ...], selected: Column[pa.Array | pa.ChunkedArray]
 ) -> RaggedField:
     """Project one untouched leaf while preserving Arrow values its leaf type owns."""
     present = (
-        boolean(selected.present) if selected.present.type == pa.bool_() else boolean(pc.is_valid(selected.present))
+        to_bools(selected.present) if selected.present.type == pa.bool_() else to_bools(pc.is_valid(selected.present))
     )
-    available = valid(selected.values)
+    available = validity(selected.values)
     valued = present & available
 
     state = np.full(math.prod(shape), State.padded.value, dtype=np.int8)
@@ -735,7 +639,7 @@ def pristine(
     state[placement[valued]] = State.valued.value
     placement = placement[valued]
     return RaggedField(
-        values=retain(selected.values, valued),
+        values=keep(selected.values, valued),
         state=pa.array(state, type=pa.int8()),
         placement=pa.array(placement, type=pa.int64()),
         shape=shape,
@@ -809,7 +713,7 @@ def eligible(layout: Layout, rule: Selection, *, address: Address) -> np.ndarray
         raise ValueError(
             f"{option} query {rule.query!r} at '{address}' must return one scalar Boolean per owner record"
         )
-    structural = boolean(selected.present)
+    structural = to_bools(selected.present)
     if not structural.all():
         missing = int((~structural).sum())
         raise ValueError(
@@ -821,7 +725,7 @@ def eligible(layout: Layout, rule: Selection, *, address: Address) -> np.ndarray
             f"{option} query {rule.query!r} at '{address}' contains {selected.values.null_count} null value(s); "
             "fill null selector values explicitly"
         )
-    return boolean(selected.values)
+    return to_bools(selected.values)
 
 
 def scores(
@@ -959,7 +863,7 @@ def project(
         and pa.types.is_struct(layout.records.type)
         and not layout.records.type.get_all_field_indices(request.name)
     )
-    inputs: tuple[SourceProjection[pa.Array | pa.ChunkedArray], ...] = ()
+    inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...] = ()
     if not source_less:
         try:
             inputs = tuple(

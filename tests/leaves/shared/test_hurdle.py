@@ -9,7 +9,7 @@ import pyarrow.compute as pc
 import pytest
 
 import relflow as rf
-from relflow.data.query import Projection
+from relflow.data.query import Column
 from relflow.data.ragged import Sources
 from relflow.leaves.base import LEAF_TYPES
 from relflow.leaves.shared import hurdle
@@ -44,7 +44,7 @@ def censor(values: pa.Array | pa.ChunkedArray, sentinel: object, leaf_type=NUMBE
 def sources(values: pa.Array, present: pa.Array | None = None, *, vacant: bool = False) -> Sources:
     rows = len(values)
     return Sources(
-        inputs=() if vacant else (Projection(values=values, present=present or pa.repeat(pa.scalar(True), rows)),),
+        inputs=() if vacant else (Column(values=values, present=present or pa.repeat(pa.scalar(True), rows)),),
         placement=np.arange(rows, dtype=np.int64),
         shape=(rows, 1),
         decisions=(),

@@ -17,8 +17,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from pydantic import StrictFloat, StrictInt, StrictStr
 
-from relflow.data.geometry import nullify
-from relflow.data.query import Projection
+from relflow.data.arrays import nullify
+from relflow.data.query import Column
 from relflow.logging import logger
 
 if TYPE_CHECKING:
@@ -223,7 +223,7 @@ def screen(sources: Sources, hurdle: object | None, *, leaf_type: LeafType) -> S
     if hurdle is None or sources.vacant:
         return sources
     inputs = tuple(
-        Projection(
+        Column(
             values=censor(item.values, hurdle, leaf_type=leaf_type, address=sources.address),
             present=item.present,
         )

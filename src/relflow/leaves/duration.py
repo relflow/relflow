@@ -12,8 +12,8 @@ import pyarrow.compute as pc
 import pydantic
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.geometry import nullify
-from relflow.data.query import Projection, Query, gather, listed, origin
+from relflow.data.arrays import is_list_type, nullify
+from relflow.data.query import Column, Query, gather, locate
 from relflow.leaves import number
 from relflow.leaves.base import Context, LeafType
 from relflow.leaves.shared.temporal import difference
@@ -153,7 +153,7 @@ class Request(number.Request):
         super().post_bind_validate()
         if self.delta:
             (expression,) = self.queries()
-            depth, _ = origin(expression, address=str(self.address))
+            depth, _ = locate(expression, address=str(self.address))
             if depth:
                 raise ValueError(f"Duration delta at '{self.address}' requires a query in its own Branch")
             if sum(node.type == "branch" for node in self.path) < 2:
@@ -213,11 +213,11 @@ class Encoding(number.Encoding):
         rows = sources.rows
         if request.delta:
             (current,) = inputs
-            if listed(current.values.type):
+            if is_list_type(current.values.type):
                 raise ValueError(
                     f"Duration delta at '{address}' expects one timestamp per Branch record, got {current.values.type}"
                 )
-            _, expression = origin(request.queries()[0], address=str(address))
+            _, expression = locate(request.queries()[0], address=str(address))
             start = previous(sources.collections, expression, address=address)
             present = current.present if current.present.type == pa.bool_() else pc.is_valid(current.present)
             end = nullify(current.values, present)
@@ -239,7 +239,7 @@ class Encoding(number.Encoding):
             for item in inputs:
                 present = pc.and_(present, item.present)
         return super().new(
-            replace(sources, inputs=(Projection(values, present),)),
+            replace(sources, inputs=(Column(values, present),)),
             schema=schema,
             context=context,
         )

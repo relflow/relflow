@@ -17,7 +17,7 @@ import torch
 from beartype import beartype
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.geometry import variants
+from relflow.data.arrays import union_codes
 from relflow.data.ragged import RaggedField
 from relflow.leaves.base import (
     OMITTED,
@@ -240,7 +240,7 @@ def parse(
         return pc.cast(wall_clock(values), datatype, safe=True)
 
     values = cast(pa.UnionArray, values)
-    codes, offsets = variants(values)
+    codes, offsets = union_codes(values)
     result = pa.nulls(len(values), type=datatype)
     for index, code in enumerate(values.type.type_codes):
         selected = codes == code

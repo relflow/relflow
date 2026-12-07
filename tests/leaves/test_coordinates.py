@@ -9,7 +9,7 @@ import torch
 from tensordict import TensorDict
 
 import relflow as rf
-from relflow.data.query import Projection
+from relflow.data.query import Column
 from relflow.leaves import coordinates, vector
 from relflow.schema.enums import State, Strata, TensorKey
 from relflow.schema.packages import Prediction
@@ -87,8 +87,8 @@ def test_partial_null_and_nonfinite_points_are_not_targets():
 
 
 def test_structural_absence_hides_invalid_values_from_the_other_source():
-    latitude = Projection(pa.array([40.0, 900.0]), pa.array([True, True]))
-    longitude = Projection(pa.array([-73.0, 0.0]), pa.array([True, False]))
+    latitude = Column(pa.array([40.0, 900.0]), pa.array([True, True]))
+    longitude = Column(pa.array([-73.0, 0.0]), pa.array([True, False]))
     combined = coordinates.values((latitude, longitude), rows=2, address=rf.Address("point"))
     assert combined.values.to_pylist() == [[40.0, -73.0], None]
     assert combined.present.to_pylist() == [True, False]

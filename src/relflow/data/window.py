@@ -8,7 +8,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from relflow.data.query import MissingFieldError, origin, query
+from relflow.data.query import MissingFieldError, locate, query
 from relflow.schema.enums import Strata
 from relflow.schema.tasks import Selection
 from relflow.schema.tree import Leaf
@@ -53,7 +53,7 @@ def present(*, children: pa.Array, leaf: Leaf) -> np.ndarray:
     """
     found = np.zeros(len(children), dtype=bool)
     for expression in leaf.queries():
-        _, path = origin(expression, address=str(leaf.address))
+        _, path = locate(expression, address=str(leaf.address))
         try:
             values = query(children, path, address=str(leaf.address)).values
         except MissingFieldError:

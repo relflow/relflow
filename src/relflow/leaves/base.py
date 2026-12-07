@@ -41,7 +41,8 @@ from lightning.pytorch import Callback
 from tensordict import TensorClass, TensorDict, TensorDictBase
 from typing_extensions import TypeVar as DefaultTypeVar
 
-from relflow.data.geometry import Geometry, variants
+from relflow.data.arrays import union_codes
+from relflow.data.geometry import Geometry
 from relflow.nn.anchor import anchor
 from relflow.nn.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.nn.rotary import coordinates, flatten, signal
@@ -1210,7 +1211,7 @@ class LeafType:
             return self.normalize(values.storage, datatype)
         if pa.types.is_union(values.type) and not pa.types.is_union(datatype):
             values = cast(pa.UnionArray, values)
-            codes, offsets = variants(values)
+            codes, offsets = union_codes(values)
             # nulls accepts any Arrow datatype, including registered extension types.
             result = pa.nulls(len(values), type=cast(pa.DataType, datatype))  # pyrefly: ignore [no-matching-overload]
             for index, code in enumerate(values.type.type_codes):

@@ -192,7 +192,7 @@ class Field(Node):
     @pydantic.field_validator("hide", mode="before")
     @classmethod
     def check_hide(cls, value: Any) -> HideInput:
-        from relflow.data.query import compile
+        from relflow.data.query import parse
 
         sequence = isinstance(value, (tuple, list))
         selectors = value if sequence else (value,)
@@ -202,7 +202,7 @@ class Field(Node):
                     "hide expects a probability or Boolean query path. Use predict=True on a supervised leaf or child branch, or omit hide to disable input masking."
                 )
             if isinstance(selector, str):
-                compile(selector)
+                parse(selector)
             elif not isinstance(selector, float):
                 raise TypeError(f"hide expects a float probability or a Boolean query path, got {selector!r}")
             elif not 0.0 <= selector < 1.0:
@@ -326,21 +326,21 @@ class Leaf(Field):
         if self.query is None:
             return self
 
-        from relflow.data.query import scope
+        from relflow.data.query import parse_scoped
 
         for expression in self.query:
-            scope(expression)
+            parse_scoped(expression)
         return self
 
     def queries(self) -> tuple[str, ...]:
         """Return explicit paths, or the same-named path after the leaf is bound."""
-        from relflow.data.query import member
+        from relflow.data.query import quote
 
-        return (member(cast(str, self.name)),) if self.query is None else self.query
+        return (quote(cast(str, self.name)),) if self.query is None else self.query
 
     def post_bind_validate(self) -> None:
         """Check scoped queries and source counts against the live registry."""
-        from relflow.data.query import origin
+        from relflow.data.query import locate
         from relflow.leaves.base import LEAF_TYPES
 
         count = len(self.queries())
@@ -360,7 +360,7 @@ class Leaf(Field):
                 f"field '{self.address}' with leaf type '{self.type}' expects queries {expected!r}, got {count}"
             )
         for expression in self.queries():
-            origin(expression, address=str(self.address))
+            locate(expression, address=str(self.address))
 
     @functools.cached_property
     def shape(self) -> tuple[int | None, ...]:

@@ -5,7 +5,8 @@ import pytest
 import torch
 from tensordict import TensorDict
 
-from relflow.data.geometry import Encoded, mappings, variants
+from relflow.data.arrays import union_codes
+from relflow.data.geometry import Encoded, mappings
 from relflow.schema.tree import Address
 
 
@@ -33,14 +34,14 @@ def test_mappings_rejects_fieldless_observations():
         mappings([{}, {}])
 
 
-def test_variants_respects_sliced_union_offsets():
+def test_union_codes_respect_sliced_union_offsets():
     values = pa.UnionArray.from_dense(
         pa.array([0, 1, 0], type=pa.int8()),
         pa.array([0, 0, 1], type=pa.int32()),
         [pa.array([1, 3]), pa.array([2.0])],
     ).slice(1)
 
-    codes, offsets = variants(values)
+    codes, offsets = union_codes(values)
 
     assert codes.tolist() == [1, 0]
     assert offsets is not None
