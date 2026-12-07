@@ -42,15 +42,14 @@ from relflow.data.arrays import (
     Values,
     chunks,
     compact,
-    enumerate_runs,
     is_list_type,
     keep,
     seeded,
     struct_rows,
     to_bools,
-    unpack_list,
     validity,
 )
+from relflow.data.lists import Lists
 from relflow.data.positions import place
 from relflow.data.query import Column, Literal, Member, MissingFieldError, Query, gather, locate, parse, query, quote
 from relflow.data.window import NO_WINDOW, reach
@@ -78,19 +77,17 @@ class Batch:
 
 @dataclass(frozen=True, slots=True)
 class CollectionChunk:
-    """One Arrow chunk of a branch's collections, including the rows outside their windows.
+    """One Arrow chunk of a branch's collections, and the window of rows each keeps.
 
     Duration's ``delta`` reads each record's predecessor here, which may lie
-    before the window. Row indices count from the start of the chunk's whole
-    child array.
+    before the window.
     """
 
-    rows: pa.Array  # every row of these collections, the first at index `offset`
-    offset: int
-    starts: np.ndarray  # first row of each collection
-    window_starts: np.ndarray  # first kept row of each collection
-    window_lengths: np.ndarray  # kept rows per collection
-    recorded: np.ndarray | None  # which kept rows became records; None when all did
+    rows: pa.Array  # every row of these collections, and no others
+    lists: Lists  # each collection's rows
+    window: Lists  # each collection's kept rows
+    owners: np.ndarray  # the parent slot of each collection
+    recorded: np.ndarray | None = None  # which kept rows became records; None when all did
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,7 +117,7 @@ class Layout:
         offset = 0
         for collection in self.collections:
             recorded = collection.recorded
-            count = int(collection.window_lengths.sum() if recorded is None else recorded.sum())
+            count = collection.window.total if recorded is None else int(recorded.sum())
             chosen = kept[offset : offset + count]
             offset += count
             if not chosen.any():
@@ -479,17 +476,6 @@ def read_collections(records: Values, expression: str, *, kept: np.ndarray | Non
     )
 
 
-@dataclass(frozen=True, slots=True)
-class Window:
-    """The rows one Arrow chunk of collections keeps."""
-
-    offsets: np.ndarray  # list offsets into `children`
-    starts: np.ndarray  # first kept row of each collection
-    lengths: np.ndarray  # kept rows per collection
-    children: pa.Array  # the rows of every collection in the chunk
-    owners: np.ndarray  # the parent slot of each collection
-
-
 def descend(parent: Layout, branch: Branch, batch: Batch) -> Layout:
     """Lay out a child branch below its parent's records.
 
@@ -538,30 +524,29 @@ def descend(parent: Layout, branch: Branch, batch: Batch) -> Layout:
     from_tail = branch.overflow == Overflow.tail or (branch.overflow == Overflow.random and not cropping)
     slack = np.zeros(parent_slots, dtype=np.int64)
     exists = to_bools(read.present)
-    lists = compact(read.values)
-    windows: list[Window] = []
+    arrow_lists = compact(read.values)
+    collections: list[CollectionChunk] = []
     offset = 0
-    for chunk in chunks(lists):
-        chunk_owners = owners[offset : offset + len(chunk)]
-        chunk_exists = exists[offset : offset + len(chunk)]
-        offset += len(chunk)
-        offsets, children, non_null = unpack_list(chunk)
-        sizes = np.diff(offsets)
-        usable = chunk_exists & non_null
+    for arrow_chunk in chunks(arrow_lists):
+        chunk_owners = owners[offset : offset + len(arrow_chunk)]
+        chunk_exists = exists[offset : offset + len(arrow_chunk)]
+        offset += len(arrow_chunk)
+        lists, children = Lists.of(arrow_chunk)
+        usable = chunk_exists & lists.valid
         present[chunk_owners] = chunk_exists
         valid[chunk_owners] = usable
 
         if branch.length is not None and branch.overflow == Overflow.error:
-            too_long = usable & (sizes > branch.length)
+            too_long = usable & (lists.lengths > branch.length)
             if too_long.any():
                 raise ValueError(
-                    f"branch '{branch.address}' has a collection of {int(sizes[too_long].max())} rows, more than "
-                    f"its length {branch.length}; raise length or choose another overflow"
+                    f"branch '{branch.address}' has a collection of {int(lists.lengths[too_long].max())} rows, "
+                    f"more than its length {branch.length}; raise length or choose another overflow"
                 )
 
         counts, final[chunk_owners] = reach(
             children=children,
-            offsets=offsets,
+            lists=lists,
             branch=branch,
             rule=forecast,
             strata=batch.strata,
@@ -569,62 +554,71 @@ def descend(parent: Layout, branch: Branch, batch: Batch) -> Layout:
             owners=chunk_owners,
         )
         lengths[chunk_owners] = counts
-        slack[chunk_owners] = np.where(usable, sizes - counts, 0)
-        starts = offsets[:-1] + (sizes - counts if from_tail else 0)
-        windows.append(Window(offsets=offsets, starts=starts, lengths=counts, children=children, owners=chunk_owners))
+        slack[chunk_owners] = np.where(usable, lists.lengths - counts, 0)
+        window = lists.window(lists.lengths - counts if from_tail else 0, counts)
+        # Keep only this chunk's rows, counted from its first: a sliced list
+        # array can sit on a far larger child array.
+        first, stop = lists.bounds()
+        collections.append(
+            CollectionChunk(
+                rows=children.slice(first, stop - first),
+                lists=lists.shifted(-first),
+                window=window.shifted(-first),
+                owners=chunk_owners,
+            )
+        )
 
     if cropping:
         # Move each window a random number of rows from the head. One draw
         # over the whole parent grid keeps the crops independent of chunking.
         random = seeded(f"relflow-overflow-v1:{batch.seed}:{batch.epoch}:{batch.ordinal}:{branch.address}")
         shifts = random.integers(0, slack + 1, dtype=np.int64)
-        windows = [replace(window, starts=window.starts + shifts[window.owners]) for window in windows]
+        collections = [replace(chunk, window=chunk.window.shifted(shifts[chunk.owners])) for chunk in collections]
 
     width = int(lengths.max(initial=0))
-    placed = [place_window(window, width) for window in windows]
-    records = [records for records, _, _ in placed]
+    placed = [place_window(chunk, width) for chunk in collections]
+    record_chunks = [records for records, _, _ in placed]
+    if len(record_chunks) == 1:
+        records: Values = record_chunks[0]
+    else:
+        records = pa.chunked_array(record_chunks, type=arrow_lists.type.value_type)
     return Layout(
-        records=records[0] if len(records) == 1 else pa.chunked_array(records, type=lists.type.value_type),
+        records=records,
         placement=np.concatenate([placement for _, placement, _ in placed]),
         shape=(*parent.shape, width),
         lengths=lengths.reshape(parent.shape),
         present=present.reshape(parent.shape),
         valid=valid.reshape(parent.shape),
         final=final.reshape(parent.shape),
-        collections=tuple(chunk_rows for _, _, chunk_rows in placed if chunk_rows is not None),
+        collections=tuple(
+            replace(chunk, recorded=None if non_null.all() else non_null)
+            for chunk, (_, _, non_null) in zip(collections, placed, strict=True)
+            if non_null.any()
+        ),
     )
 
 
-def place_window(window: Window, width: int) -> tuple[pa.Array, np.ndarray, CollectionChunk | None]:
-    """Take a window's rows as records, with their slots; a null row leaves its slot empty."""
+def place_window(chunk: CollectionChunk, width: int) -> tuple[pa.Array, np.ndarray, np.ndarray]:
+    """Take a chunk's kept rows as records, with their slots and which of them are not null.
 
-    if not window.lengths.sum():
-        return window.children.slice(0, 0), np.empty(0, dtype=np.int64), None
+    A null row leaves its slot empty.
+    """
 
-    # For each kept row: which collection of the chunk it belongs to, and its position in the window.
-    run, position = enumerate_runs(window.lengths)
-    rows = window.starts[run] + position
+    window = chunk.window
+    if not window.total:
+        return chunk.rows.slice(0, 0), np.empty(0, dtype=np.int64), np.empty(0, dtype=bool)
+
+    rows = window.element_index()
     if int(rows[-1]) - int(rows[0]) + 1 == len(rows):
-        records = window.children.slice(int(rows[0]), len(rows))
+        records = chunk.rows.slice(int(rows[0]), len(rows))
     else:
-        records = pc.take(window.children, pa.array(rows, type=pa.int64()))
-    placement = window.owners[run] * width + position
+        records = pc.take(chunk.rows, pa.array(rows, type=pa.int64()))
+    placement = window.slots(chunk.owners, width)
 
     non_null = validity(records)
-    chunk_rows = None
-    if non_null.any():
-        first, last = int(window.offsets[0]), int(window.offsets[-1])
-        chunk_rows = CollectionChunk(
-            rows=window.children.slice(first, last - first),
-            offset=first,
-            starts=window.offsets[:-1],
-            window_starts=window.starts,
-            window_lengths=window.lengths,
-            recorded=None if non_null.all() else non_null,
-        )
     if non_null.all():
-        return records, placement, chunk_rows
-    return pc.filter(records, pa.array(non_null)), placement[non_null], chunk_rows
+        return records, placement, non_null
+    return pc.filter(records, pa.array(non_null)), placement[non_null], non_null
 
 
 def empty_field(shape: tuple[int, ...]) -> RaggedField:

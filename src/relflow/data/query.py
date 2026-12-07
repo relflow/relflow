@@ -29,7 +29,8 @@ import pyarrow as pa
 import pyarrow.compute as pc
 from lark import Lark, UnexpectedInput
 
-from relflow.data.arrays import ListType, Values, enumerate_runs, is_list_type, struct_rows, unpack_list
+from relflow.data.arrays import ListType, Values, is_list_type, struct_rows
+from relflow.data.lists import Lists
 
 Atom: TypeAlias = str | int | bool
 Array = TypeVar("Array", bound=pa.Array | pa.ChunkedArray, covariant=True)
@@ -491,19 +492,18 @@ def rebuild_list(container: pa.Array, children: pa.Array, mask: pa.Array) -> pa.
 def take_position(values: pa.Array, present: pa.Array, position: int) -> Column[pa.Array]:
     """Take element ``position`` of every list; a list too short for it is absent, not an error."""
 
-    offsets, children, valid = unpack_list(values)
-    lengths = np.diff(offsets)
-    positions = lengths + position if position < 0 else np.full(len(values), position, dtype=np.int64)
-    found = valid & (positions >= 0) & (positions < lengths)
-    indices = pa.array(offsets[:-1] + np.maximum(positions, 0), mask=~found, type=pa.int64())
-    return Column(values=pc.take(children, indices), present=pc.and_(present, pa.array(found, type=pa.bool_())))
+    lists, elements = Lists.of(values)
+    positions = lists.lengths + position if position < 0 else np.full(len(lists), position, dtype=np.int64)
+    found = lists.valid & (positions >= 0) & (positions < lists.lengths)
+    indices = pa.array(lists.starts + np.maximum(positions, 0), mask=~found, type=pa.int64())
+    return Column(values=pc.take(elements, indices), present=pc.and_(present, pa.array(found, type=pa.bool_())))
 
 
 def slice_lists(values: pa.Array, present: pa.Array, start: int | None, stop: int | None) -> pa.Array:
     """Apply Python slice bounds to every list."""
 
-    offsets, children, valid = unpack_list(values)
-    lengths = np.diff(offsets)
+    lists, elements = Lists.of(values)
+    lengths = lists.lengths
 
     if start is None:
         lower = np.zeros(len(values), dtype=np.int64)
@@ -525,13 +525,13 @@ def slice_lists(values: pa.Array, present: pa.Array, start: int | None, stop: in
         counts.fill(fixed_upper - fixed_lower)
         lower.fill(fixed_lower)
 
-    if counts.sum():
-        run, position = enumerate_runs(counts)
-        kept = pc.take(children, pa.array(offsets[:-1][run] + lower[run] + position, type=pa.int64()))
+    window = lists.window(lower, counts)
+    if window.total:
+        kept = pc.take(elements, pa.array(window.element_index(), type=pa.int64()))
     else:
-        kept = children.slice(0, 0)
+        kept = elements.slice(0, 0)
 
-    mask = pc.invert(pc.and_(present, pa.array(valid, type=pa.bool_())))
+    mask = pc.invert(pc.and_(present, pa.array(lists.valid, type=pa.bool_())))
     datatype = sliced_type(values.type, start, stop)
     if pa.types.is_fixed_size_list(datatype):
         # Arrow supports explicit types; pyarrow-stubs omits this overload.
@@ -583,15 +583,15 @@ def run_steps(
         return run_steps(found.values, found.present, rest, plan, address)
 
     # Traverse: run the remaining steps on every list element, then put the lists back together.
-    offsets, children, valid = unpack_list(values)
-    owners = pa.array(np.repeat(np.arange(len(values), dtype=np.int64), np.diff(offsets)), type=pa.int64())
-    element_present = pc.and_(pc.take(present, owners), pc.take(pa.array(valid), owners))
-    start, stop = int(offsets[0]), int(offsets[-1])
-    elements = run_steps(children.slice(start, stop - start), element_present, rest, plan, address)
-    mask = pc.invert(pc.and_(present, pa.array(valid, type=pa.bool_())))
+    lists, elements = Lists.of(values)
+    holder = pa.array(lists.list_index(), type=pa.int64())
+    element_present = pc.and_(pc.take(present, holder), pc.take(pa.array(lists.valid), holder))
+    first, stop = lists.bounds()
+    read = run_steps(elements.slice(first, stop - first), element_present, rest, plan, address)
+    mask = pc.invert(pc.and_(present, pa.array(lists.valid, type=pa.bool_())))
     return Column(
-        values=rebuild_list(values, elements.values, mask),
-        present=rebuild_list(values, elements.present, mask),
+        values=rebuild_list(values, read.values, mask),
+        present=rebuild_list(values, read.present, mask),
     )
 
 

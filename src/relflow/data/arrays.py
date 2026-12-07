@@ -152,37 +152,6 @@ def is_list_type(datatype: pa.DataType) -> TypeGuard[ListType]:
     return pa.types.is_list(datatype) or pa.types.is_large_list(datatype) or pa.types.is_fixed_size_list(datatype)
 
 
-def unpack_list(values: pa.Array) -> tuple[np.ndarray, pa.Array, np.ndarray]:
-    """Split a list array into offsets, the flat child array, and which lists are non-null.
-
-    List ``i`` holds ``children[offsets[i]:offsets[i + 1]]``. The offsets index
-    the whole child array, so those of a sliced list array need not start at zero.
-    """
-
-    valid = pc.is_valid(values).to_numpy(zero_copy_only=False)
-    if pa.types.is_fixed_size_list(values.type):
-        fixed = cast(pa.FixedSizeListArray, values)
-        size = fixed.type.list_size
-        start = fixed.offset * size
-        offsets = np.arange(start, start + len(fixed) * size + 1, size, dtype=np.int64)
-        return offsets, fixed.values, valid
-
-    variable = cast(pa.ListArray | pa.LargeListArray, values)
-    return variable.offsets.to_numpy(zero_copy_only=False), variable.values, valid
-
-
-def enumerate_runs(lengths: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Number the elements of consecutive runs.
-
-    Run lengths ``[2, 0, 3]`` give each element's run, ``[0, 0, 2, 2, 2]``,
-    and its position within that run, ``[0, 1, 0, 1, 2]``.
-    """
-
-    run = np.repeat(np.arange(len(lengths), dtype=np.int64), lengths)
-    first = np.cumsum(lengths) - lengths
-    return run, np.arange(len(run), dtype=np.int64) - first[run]
-
-
 def digest(payload: str) -> int:
     """Hash a description of a random draw to a 64-bit seed; equal descriptions repeat the draw."""
 

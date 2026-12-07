@@ -12,7 +12,7 @@ import pyarrow.compute as pc
 import pydantic
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.arrays import enumerate_runs, is_list_type, nullify
+from relflow.data.arrays import is_list_type, nullify
 from relflow.data.query import Column, Query, gather, locate
 from relflow.leaves import number
 from relflow.leaves.base import Context, LeafType
@@ -175,13 +175,13 @@ def previous(chunks: tuple[CollectionChunk, ...], expression: Query, *, address:
 
     read = []
     for chunk in chunks:
-        collection, position = enumerate_runs(chunk.window_lengths)
-        rows = chunk.window_starts[collection] + position
+        collection = chunk.window.list_index()
+        rows = chunk.window.element_index()
         if chunk.recorded is not None:
-            rows, collection = rows[chunk.recorded], collection[chunk.recorded]
+            collection, rows = collection[chunk.recorded], rows[chunk.recorded]
         prior = rows - 1
-        has_prior = prior >= chunk.starts[collection].astype(np.int64, copy=False)
-        indices = pa.array(np.where(has_prior, prior - chunk.offset, 0), mask=~has_prior, type=pa.int64())
+        has_prior = prior >= chunk.lists.starts[collection]
+        indices = pa.array(np.where(has_prior, prior, 0), mask=~has_prior, type=pa.int64())
         column = gather(chunk.rows, expression, indices, address=str(address))
         read.append(pc.if_else(column.present, column.values, None))
     if not read:

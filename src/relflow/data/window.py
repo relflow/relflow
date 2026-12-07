@@ -8,6 +8,7 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
+from relflow.data.lists import Lists
 from relflow.data.query import MissingFieldError, locate, query
 from relflow.schema.enums import Strata
 from relflow.schema.tasks import Selection
@@ -22,23 +23,22 @@ NO_WINDOW = Selection(action="reconstruct")
 __all__ = ["NO_WINDOW", "reach", "trailing"]
 
 
-def trailing(*, observed: np.ndarray, offsets: np.ndarray) -> np.ndarray:
+def trailing(*, observed: np.ndarray, lists: Lists) -> np.ndarray:
     """Count the rows after the last observed row of each list.
 
     Args:
         observed: Boolean per flat child row that holds an observation.
-        offsets: List boundaries into the flat child rows.
+        lists: The lists over the flat child rows.
 
     Returns:
         One count per list; a list without an observed row counts all its rows, an empty list none.
     """
-    lengths = np.diff(offsets)
     seen = np.flatnonzero(observed)
     if not len(seen):
-        return lengths.astype(np.int64)
-    index = np.searchsorted(seen, offsets[1:]) - 1
+        return lists.lengths
+    index = np.searchsorted(seen, lists.ends) - 1
     latest = seen[np.maximum(index, 0)]
-    return np.where((index >= 0) & (latest >= offsets[:-1]), offsets[1:] - 1 - latest, lengths)
+    return np.where((index >= 0) & (latest >= lists.starts), lists.ends - 1 - latest, lists.lengths)
 
 
 def present(*, children: pa.Array, leaf: Leaf) -> np.ndarray:
@@ -65,7 +65,7 @@ def present(*, children: pa.Array, leaf: Leaf) -> np.ndarray:
 def future(
     *,
     children: pa.Array,
-    offsets: np.ndarray,
+    lists: Lists,
     branch: Branch,
     rule: Selection,
     available: np.ndarray,
@@ -77,7 +77,7 @@ def future(
 
     Args:
         children: Flat child rows of one Arrow chunk.
-        offsets: List boundaries into ``children``.
+        lists: The collections over ``children``.
         branch: The bounded branch that owns the collections.
         rule: The forecast selection.
         available: Boolean per collection that is structurally present and valid.
@@ -93,7 +93,7 @@ def future(
     observed = np.zeros(len(children), dtype=bool)
     for name in rule.only:
         observed |= present(children=children, leaf=leaves[name])
-    counts = np.where(available, trailing(observed=observed, offsets=offsets), 0)
+    counts = np.where(available, trailing(observed=observed, lists=lists), 0)
 
     excess = counts > rule.last
     if excess.any():
@@ -105,18 +105,16 @@ def future(
         )
         raise ValueError(message)
 
-    starts = np.zeros(len(children) + 1, dtype=np.int64)
-    np.add.at(starts, offsets[1:] - counts, 1)
-    np.add.at(starts, offsets[1:], -1)
-    rows = np.cumsum(starts[:-1]) > 0
+    rows = np.zeros(len(children), dtype=bool)
+    rows[lists.window(lists.lengths - counts, counts).element_index()] = True
     for name in rule.known:
         missing = rows & ~present(children=children, leaf=leaves[name])
         if missing.any():
             row = int(np.flatnonzero(missing)[0])
-            index = int(np.searchsorted(offsets[1:], row, side="right"))
+            index = int(np.searchsorted(lists.ends, row, side="right"))
             message = (
                 f"branch '{branch.address}' record {owners[index]} has a null known covariate '{name}' in future "
-                f"row {row - int(offsets[index])}; supply its value"
+                f"row {row - int(lists.starts[index])}; supply its value"
             )
             raise ValueError(message)
     return counts
@@ -125,7 +123,7 @@ def future(
 def reach(
     *,
     children: pa.Array,
-    offsets: np.ndarray,
+    lists: Lists,
     branch: Branch,
     rule: Selection,
     strata: Strata,
@@ -140,7 +138,7 @@ def reach(
 
     Args:
         children: Flat child rows of one Arrow chunk.
-        offsets: List boundaries into ``children``.
+        lists: The collections over ``children``.
         branch: The bounded branch that owns the collections.
         rule: The selection whose ``last`` rows are final; ``NO_WINDOW`` for a plain bounded branch.
         strata: Learning stratum.
@@ -150,11 +148,11 @@ def reach(
     Returns:
         Retained rows and selected final rows per collection.
     """
-    lengths = np.diff(offsets).astype(np.int64)
+    lengths = lists.lengths
     limit = int(lengths.max(initial=0)) if branch.length is None else branch.length
     last = rule.last
     if strata != Strata.predict or not last:
         counts = np.where(available, np.minimum(lengths, limit + last), 0)
         return counts, np.minimum(last, np.maximum(counts - 1, 0))
-    rows = future(children=children, offsets=offsets, branch=branch, rule=rule, available=available, owners=owners)
+    rows = future(children=children, lists=lists, branch=branch, rule=rule, available=available, owners=owners)
     return np.where(available, np.minimum(lengths, limit + rows), 0), rows
