@@ -2,9 +2,9 @@
 
 A hurdle turns every source value equal to a declared sentinel into an Arrow
 null while leaving structural presence untouched. The record stays present, so
-``pristine()`` gives it the ``null`` state, and every later consumer (retained
-values, the ``nullable`` check, counters, statistics and digests) sees an
-ordinary null.
+``pristine_field()`` gives it the ``null`` state, and every later consumer
+(retained values, the ``nullable`` check, counters, statistics and digests)
+sees an ordinary null.
 """
 
 from __future__ import annotations

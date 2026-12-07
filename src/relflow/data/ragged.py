@@ -1,19 +1,56 @@
-"""Coalesce schema-shaped inputs into canonical Arrow-backed fields."""
+"""Lay out a batch of nested records on the grids the model reads, and decide what each value is for.
+
+Every branch has a grid. The root's is ``(rows, 1)``: one cell per
+observation. Each child branch adds an axis as wide as its longest kept
+collection in the batch, so ``events`` below the root has the grid
+``(rows, 1, width)``. A leaf shares its branch's grid.
+
+Terms used throughout:
+
+- **record**: one element of a branch. At the root that is an observation;
+  below it, one struct of a collection. A leaf reads one value per record.
+- **slot**: one cell of a grid, numbered in row-major order.
+- **placement**: the slot each record fills. Placements increase strictly;
+  a slot without a record is padding.
+- **owner**: the record a value belongs to. A leaf's owners are its
+  branch's records.
+- **present**: the path to a value exists: the parent is not null and has
+  the member. A present value can still be null.
+- **valid**: not null.
+
+``coalesce`` walks the schema from the root. It lays out each branch below
+its parent (``descend``), reads each leaf's columns on its branch's grid
+(``gather_sources``), and resolves the schema's selection rules (hide,
+reconstruct, predict) into ``Decision`` masks. Leaf types then turn each
+leaf's ``Sources`` into tensors, routing every slot to the model input, the
+training answers, or the predictions (``route``).
+"""
 
 from __future__ import annotations
 
-import hashlib
 import json
 import math
 from dataclasses import dataclass, replace
 from functools import cache
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, TypeGuard, cast
 
 import numpy as np
 import pyarrow as pa
 import pyarrow.compute as pc
 
-from relflow.data.arrays import compact, is_list_type, keep, to_bools, unpack_list, validity
+from relflow.data.arrays import (
+    Values,
+    chunks,
+    compact,
+    enumerate_runs,
+    is_list_type,
+    keep,
+    seeded,
+    struct_rows,
+    to_bools,
+    unpack_list,
+    validity,
+)
 from relflow.data.positions import place
 from relflow.data.query import Column, Literal, Member, MissingFieldError, Query, gather, locate, parse, query, quote
 from relflow.data.window import NO_WINDOW, reach
@@ -29,59 +66,70 @@ if TYPE_CHECKING:
     from relflow.schema.tree import Field
 
 
-@cache
-def absent(address: Address, expression: str, datatype: pa.DataType) -> None:
-    """Warn once per branch and record type when a learning split lacks its collection."""
+@dataclass(frozen=True, slots=True)
+class Batch:
+    """Where one batch sits in its run. Random draws depend on exactly these, so a seeded run repeats them."""
 
-    logger.bind(component="data", address=str(address)).warning(
-        f"branch '{address}' reads collection {expression!r}, which is absent from the processed records "
-        f"{datatype}; every slot counts as an absent collection. Rename the branch, set query=, or add the "
-        "column in a preprocessor."
-    )
+    seed: int
+    strata: Strata
+    epoch: int
+    ordinal: int  # the batch's number within its epoch
 
 
 @dataclass(frozen=True, slots=True)
-class Collection:
-    """Candidate records and the retained window of each parent in one Arrow chunk."""
+class CollectionChunk:
+    """One Arrow chunk of a branch's collections, including the rows outside their windows.
 
-    records: pa.Array
-    first: np.ndarray
-    starts: np.ndarray
-    counts: np.ndarray
-    base: int
-    valid: np.ndarray | None
+    Duration's ``delta`` reads each record's predecessor here, which may lie
+    before the window. Row indices count from the start of the chunk's whole
+    child array.
+    """
+
+    rows: pa.Array  # every row of these collections, the first at index `offset`
+    offset: int
+    starts: np.ndarray  # first row of each collection
+    window_starts: np.ndarray  # first kept row of each collection
+    window_lengths: np.ndarray  # kept rows per collection
+    recorded: np.ndarray | None  # which kept rows became records; None when all did
 
 
 @dataclass(frozen=True, slots=True)
 class Layout:
-    """Structurally present records and their positions in dense model geometry."""
+    """A branch's records and where they sit on its grid.
 
-    records: pa.Array | pa.ChunkedArray
-    placement: np.ndarray
-    shape: tuple[int, ...]
-    lengths: np.ndarray
-    present: np.ndarray
-    valid: np.ndarray
-    final: np.ndarray
-    collections: tuple[Collection, ...] = ()
+    ``lengths``, ``present``, ``valid``, and ``final`` describe one collection
+    per slot of the parent's grid. The root has one collection, holding one
+    record, per observation.
+    """
 
-    def retaining(self, kept: np.ndarray) -> Layout:
-        """Project selected owners while preserving their dense slots and original neighbors."""
+    records: Values
+    placement: np.ndarray  # the slot of each record
+    shape: tuple[int, ...]  # the branch's grid
+    lengths: np.ndarray  # rows each collection keeps, null records included
+    present: np.ndarray  # the parent record has the collection
+    valid: np.ndarray  # the collection is not null
+    final: np.ndarray  # final rows of each collection that a forecast horizon selects
+    collections: tuple[CollectionChunk, ...] = ()
+
+    def subset(self, kept: np.ndarray) -> Layout:
+        """Keep only some records, such as those in which a leaf survives ablation, without moving any slot."""
+
         if kept.all():
             return self
         collections = []
         offset = 0
         for collection in self.collections:
-            valid = collection.valid
-            count = int(collection.counts.sum() if valid is None else valid.sum())
-            selection = kept[offset : offset + count]
+            recorded = collection.recorded
+            count = int(collection.window_lengths.sum() if recorded is None else recorded.sum())
+            chosen = kept[offset : offset + count]
             offset += count
-            if selection.any():
-                if valid is not None:
-                    slots = valid.copy()
-                    slots[valid] = selection
-                    selection = slots
-                collections.append(replace(collection, valid=selection))
+            if not chosen.any():
+                continue
+            if recorded is not None:
+                within = recorded.copy()
+                within[recorded] = chosen
+                chosen = within
+            collections.append(replace(collection, recorded=chosen))
         return replace(
             self,
             records=keep(self.records, kept),
@@ -92,7 +140,12 @@ class Layout:
 
 @dataclass(frozen=True, slots=True)
 class RaggedField:
-    """Arrow-backed retained values and their dense model geometry."""
+    """One leaf's values on its branch's grid.
+
+    ``state`` holds one ``State`` per slot. ``values`` holds the values of the
+    valued slots in slot order and ``placement`` their slots, so ``values[i]``
+    fills slot ``placement[i]``.
+    """
 
     values: pa.Array | pa.ChunkedArray
     state: pa.Array | pa.ChunkedArray
@@ -112,9 +165,7 @@ class RaggedField:
             raise ValueError("RaggedField state and placement cannot contain nulls")
         if not validity(self.values).all():
             raise ValueError("RaggedField values cannot contain nulls")
-        if not self.shape or any(
-            not isinstance(size, int) or isinstance(size, bool) or size < 0 for size in self.shape
-        ):
+        if not self.shape or not all(is_size(size) for size in self.shape):
             raise ValueError("RaggedField.shape must contain non-negative integer dimensions")
         if len(self.state) != math.prod(self.shape):
             raise ValueError(
@@ -129,13 +180,13 @@ class RaggedField:
         if len(states) and (states.min() < State.valued.value or states.max() > State.other.value):
             raise ValueError("RaggedField state contains an unknown token")
 
-        positions = self.placement.to_numpy(zero_copy_only=False)
-        if len(positions) and (np.any(positions < 0) or np.any(positions >= len(self.state))):
+        slots = self.placement.to_numpy(zero_copy_only=False)
+        if len(slots) and (np.any(slots < 0) or np.any(slots >= len(self.state))):
             raise ValueError("RaggedField placement contains an out-of-range dense position")
-        if len(positions) > 1 and np.any(positions[1:] <= positions[:-1]):
+        if len(slots) > 1 and np.any(slots[1:] <= slots[:-1]):
             raise ValueError("RaggedField placement must be strictly increasing")
         valued = states == State.valued.value
-        if len(positions) != np.count_nonzero(valued) or not valued[positions].all():
+        if len(slots) != np.count_nonzero(valued) or not valued[slots].all():
             raise ValueError("RaggedField placement must contain every valued state position exactly once")
 
     @property
@@ -144,72 +195,77 @@ class RaggedField:
 
     @property
     def dense(self) -> np.ndarray:
-        """Return model state as one dense int64 NumPy view."""
+        """Return the state of every slot as an int64 array shaped like the grid."""
 
-        values = self.state.to_numpy(zero_copy_only=False).astype(np.int64, copy=False)
-        return values.reshape(self.shape)
+        return self.state.to_numpy(zero_copy_only=False).astype(np.int64, copy=False).reshape(self.shape)
 
-    def place(
-        self,
-        encoded: np.ndarray,
-        *,
-        fill: Any,
-        value_shape: tuple[int, ...] = (),
-    ) -> np.ndarray:
-        """Scatter encoded retained values into this field's dense geometry."""
-        if any(not isinstance(size, int) or isinstance(size, bool) or size < 0 for size in value_shape):
+    def place(self, encoded: np.ndarray, *, fill: Any, value_shape: tuple[int, ...] = ()) -> np.ndarray:
+        """Spread encoded values, one row per value, onto the grid; slots without a value hold ``fill``."""
+
+        if not all(is_size(size) for size in value_shape):
             raise ValueError("value_shape entries must be non-negative integers")
-
         array = np.asarray(encoded)
         expected = (len(self.values), *value_shape)
         if array.shape != expected:
             raise ValueError(f"encoded values must have shape {expected}, got {array.shape}")
 
         placed = np.full((*self.shape, *value_shape), fill, dtype=array.dtype)
-        flat_shape = (len(self.state), *value_shape)
-        placement = self.placement.to_numpy(zero_copy_only=False)
-        placed.reshape(flat_shape)[placement] = array
+        placed.reshape(len(self.state), *value_shape)[self.placement.to_numpy(zero_copy_only=False)] = array
         return placed
+
+
+def is_size(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 @dataclass(frozen=True, slots=True)
 class Decision:
-    """One policy selection in its owner's fixed coordinate geometry."""
+    """The slots one selection rule chose on its owner's grid."""
 
     rule: Selection
-    selected: np.ndarray
+    selected: np.ndarray  # one Boolean per slot of `shape`
     shape: tuple[int, ...]
-    fields: frozenset[Address] | None = None
+    fields: frozenset[Address] | None = None  # for a rule with `fields=`, the leaves drawn for this batch
 
 
 @dataclass(frozen=True, slots=True)
-class Projection:
-    """Pristine Arrow values plus dense Boolean model-input and objective routing."""
+class RoutedField:
+    """A leaf's untouched values, and what each slot is for.
+
+    Every mask has one Boolean per slot:
+
+    - ``visible``: the model reads the slot's value, or its null, as input.
+    - ``present``: the slot takes part in the model at all. A hidden value is
+      present but not visible; a prediction request is present without a value.
+    - ``trainable``: the slot's value is a training answer.
+    - ``inferred``: the model predicts the slot.
+    """
 
     pristine: RaggedField
     visible: np.ndarray
     present: np.ndarray
     trainable: np.ndarray
     inferred: np.ndarray
-    vacant: bool = False
+    vacant: bool = False  # the batch has no column for the leaf, only prediction requests
 
     def __post_init__(self) -> None:
         if not isinstance(self.vacant, bool):
-            raise TypeError(f"Projection.vacant must be a boolean, got {type(self.vacant).__name__}")
+            raise TypeError(f"RoutedField.vacant must be a boolean, got {type(self.vacant).__name__}")
         if self.vacant and (len(self.pristine.values) or not pa.types.is_null(self.pristine.values.type)):
-            raise ValueError("a vacant Projection must carry one zero-length Arrow NullArray")
+            raise ValueError("a vacant RoutedField must carry one zero-length Arrow NullArray")
 
         size = math.prod(self.pristine.shape)
         for name in ("visible", "present", "trainable", "inferred"):
-            values = getattr(self, name)
-            if not isinstance(values, np.ndarray) or values.dtype != np.bool_:
-                datatype = getattr(values, "dtype", type(values).__name__)
-                raise TypeError(f"Projection.{name} must be a Boolean NumPy array, got {datatype}")
-            if values.shape != (size,):
-                raise ValueError(f"Projection.{name} shape must be ({size},), got {values.shape}")
+            mask = getattr(self, name)
+            if not isinstance(mask, np.ndarray) or mask.dtype != np.bool_:
+                datatype = getattr(mask, "dtype", type(mask).__name__)
+                raise TypeError(f"RoutedField.{name} must be a Boolean NumPy array, got {datatype}")
+            if mask.shape != (size,):
+                raise ValueError(f"RoutedField.{name} shape must be ({size},), got {mask.shape}")
 
     def split(self) -> tuple[RaggedField, RaggedField]:
-        """Split pristine values into input and target fields."""
+        """Return the model input, with hidden slots marked masked, and the training answers."""
+
         values = self.pristine.values
         state = self.pristine.state.to_numpy(zero_copy_only=False).astype(np.int8, copy=True)
         placement = self.pristine.placement.to_numpy(zero_copy_only=False)
@@ -218,12 +274,10 @@ class Projection:
         input_state[~self.present] = State.padded.value
         input_state[self.present & ~self.visible] = State.masked.value
         input_values = self.visible[placement]
-        input_placement = placement[input_values]
 
         target_state = np.full(len(state), State.padded.value, dtype=np.int8)
         target_state[self.trainable] = state[self.trainable]
         target_values = self.trainable[placement]
-        target_placement = placement[target_values]
 
         if self.vacant and (input_values.any() or target_values.any()):
             raise ValueError("vacant projection values cannot satisfy visible input or target positions")
@@ -232,13 +286,13 @@ class Projection:
             RaggedField(
                 values=keep(values, input_values),
                 state=pa.array(input_state, type=pa.int8()),
-                placement=pa.array(input_placement, type=pa.int64()),
+                placement=pa.array(placement[input_values], type=pa.int64()),
                 shape=self.pristine.shape,
             ),
             RaggedField(
                 values=keep(values, target_values),
                 state=pa.array(target_state, type=pa.int8()),
-                placement=pa.array(target_placement, type=pa.int64()),
+                placement=pa.array(placement[target_values], type=pa.int64()),
                 shape=self.pristine.shape,
             ),
         )
@@ -246,60 +300,80 @@ class Projection:
 
 @dataclass(frozen=True, slots=True)
 class Sources:
-    """Arrow query inputs and owner coordinates for one leaf.
+    """The columns a leaf's queries read, with the leaf's grid and the rules that apply to it.
 
-    Inputs follow the request's query order. Each provides Arrow values and
-    structural presence for the retained owner records. ``select`` applies
-    the field's mask decisions to one value and presence per owner record.
+    ``inputs`` holds one ``Column`` per query, in the request's query order,
+    with one value per owner record. Leaf types build their encoding from this:
+    ``single`` lays out the leaf's one column, and ``select`` lays out any
+    column with one value per owner record.
     """
 
-    inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...]
-    placement: np.ndarray
+    inputs: tuple[Column[Values], ...]
+    placement: np.ndarray  # the slot of each owner record
     shape: tuple[int, ...]
     decisions: tuple[Decision, ...]
     strata: Strata
     address: Address
-    vacant: bool = False
-    collections: tuple[Collection, ...] = ()
+    vacant: bool = False  # the batch has no column for the leaf, only prediction requests
+    collections: tuple[CollectionChunk, ...] = ()
 
     @property
     def rows(self) -> int:
-        """Number of structurally retained owner records."""
+        """The number of owner records."""
+
         return len(self.placement)
 
     def needs_targets(self, schema: Schema) -> bool:
-        """Build answer tensors for a fixed objective or a field selected for this batch."""
+        """Whether to build training answers: the leaf is a fixed target, or a ``fields=`` rule drew it."""
+
         return self.address in schema.roles.fixed_targets or any(d.fields is not None for d in self.decisions)
 
-    def single(self) -> Projection:
-        """Route a single source, or an absent prediction target."""
+    def single(self) -> RoutedField:
+        """Lay out the leaf's one column and route its slots."""
+
         if self.vacant:
-            return route(self.placement, vacancy(self.shape), self.decisions, strata=self.strata, vacant=True)
+            return route(self.placement, empty_field(self.shape), self.decisions, strata=self.strata, vacant=True)
         if len(self.inputs) != 1:
             raise ValueError(f"field '{self.address}' expects one source, got {len(self.inputs)}")
-        source = self.inputs[0]
-        if not isinstance(source, Column):
-            raise TypeError(f"field '{self.address}' expects a query projection, got {type(source).__name__}")
-        return self.select(source.values, source.present)
+        (column,) = self.inputs
+        if not isinstance(column, Column):
+            raise TypeError(f"field '{self.address}' expects a query Column, got {type(column).__name__}")
+        return self.select(column.values, column.present)
 
-    def select(self, values: pa.Array | pa.ChunkedArray, present: pa.Array | pa.ChunkedArray) -> Projection:
-        """Apply the field's geometry and masks to selected Arrow values."""
-        value = selected(values, present, rows=self.rows, address=self.address)
-        field = pristine(self.placement, self.shape, value)
+    def select(self, values: Values, present: Values) -> RoutedField:
+        """Lay out one value per owner record and route its slots."""
+
+        column = check_column(values, present, rows=self.rows, address=self.address)
+        field = pristine_field(self.placement, self.shape, column)
         return route(self.placement, field, self.decisions, strata=self.strata, vacant=False)
 
 
 @dataclass(frozen=True, slots=True)
 class Coalesced:
-    """Policy-resolved fields, their shared pristine branch layouts, and indexed branch positions."""
+    """One batch, laid out: each leaf's sources, each branch's layout, and the positions of indexed branches."""
 
     fields: dict[Address, Sources]
     layouts: dict[Address, Layout]
     positions: dict[Address, np.ndarray]
 
 
-def head(expression: Query) -> str:
-    """Return the record member a query reads first."""
+def is_branch(node: object) -> TypeGuard[Branch]:
+    return getattr(node, "type", None) == "branch"
+
+
+@cache
+def warn_absent_collection(address: Address, expression: str, datatype: pa.DataType) -> None:
+    """Warn once per branch and record type that a learning split lacks a branch's collection."""
+
+    logger.bind(component="data", address=str(address)).warning(
+        f"branch '{address}' reads collection {expression!r}, which is absent from the processed records "
+        f"{datatype}; every slot counts as an absent collection. Rename the branch, set query=, or add the "
+        "column in a preprocessor."
+    )
+
+
+def first_member(expression: Query) -> str:
+    """Return the member a query reads first."""
 
     first = expression.steps[0]
     if isinstance(first, Member):
@@ -309,73 +383,65 @@ def head(expression: Query) -> str:
     raise ValueError(f"query {expression.text!r} must begin with a field name")
 
 
-def referenced(branch: Branch) -> set[str]:
-    """Return the record members that a branch, its masks, and its children read."""
+def read_members(branch: Branch) -> set[str]:
+    """Return the top-level record members a branch reads.
 
-    names = {head(parse(branch.query))} if branch.query is not None else set()
-    for rule in selections(branch):
-        if rule.query is not None:
-            names.add(head(parse(rule.query)))
+    That covers the branch's query and selection rules, its children's queries
+    and rules, and the queries of leaves further down that climb back to it
+    with ``../``.
+    """
+
+    names = {first_member(parse(rule.query)) for rule in selections(branch) if rule.query is not None}
     if branch.query is not None:
-        return names
+        # The branch reads one member, and its children read inside it.
+        return names | {first_member(parse(branch.query))}
     for child in branch.fields:
-        if getattr(child, "type", None) == "branch":
-            branch_child = cast("Branch", child)
-            names.add(head(parse(branch_child.query)) if branch_child.query is not None else cast(str, child.name))
-        else:
-            for expression in cast(Leaf | Twig, child).queries():
-                depth, path = locate(expression, address=str(child.address))
-                if not depth:
-                    names.add(head(path))
-        for rule in () if isinstance(child, Twig) else selections(child):
-            if rule.query is not None and getattr(child, "type", None) != "branch":
-                names.add(head(parse(rule.query)))
-    for child in branch.descendants:
-        if not isinstance(child, Leaf):
+        if is_branch(child):
+            names.add(first_member(parse(child.query)) if child.query is not None else cast(str, child.name))
             continue
-        owners = [node for node in child.path if node.type == "branch"]
+        child = cast(Leaf | Twig, child)
         for expression in child.queries():
             depth, path = locate(expression, address=str(child.address))
-            if depth and depth < len(owners) and owners[-1 - depth] is branch:
-                names.add(head(path))
+            if depth == 0:
+                names.add(first_member(path))
+        if not isinstance(child, Twig):
+            names.update(first_member(parse(rule.query)) for rule in selections(child) if rule.query is not None)
+    for leaf in branch.descendants:
+        if not isinstance(leaf, Leaf):
+            continue
+        owners = [node for node in leaf.path if node.type == "branch"]
+        for expression in leaf.queries():
+            depth, path = locate(expression, address=str(leaf.address))
+            if 0 < depth < len(owners) and owners[-1 - depth] is branch:
+                names.add(first_member(path))
     return names
 
 
-def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout:
-    """Build the singleton root layout, combining only the columns the schema reads."""
+def root_layout(table: pa.Table, branch: Branch) -> Layout:
+    """Lay out the root: one record per observation, packed from only the columns the schema reads."""
 
-    rows = values.num_rows if values.num_columns else (0 if size is None else size)
-    names = referenced(branch)
-    selected = values.select([index for index, name in enumerate(values.column_names) if name in names])
-    records: pa.Array | pa.ChunkedArray
-    if not selected.num_columns:
-        records = pa.StructArray.from_buffers(pa.struct([]), rows, [None])
-    elif not rows:
-        # Arrow accepts nested zero-chunk types; its stubs omit that overload.
-        records = pa.chunked_array([], type=pa.struct(list(selected.schema)))  # pyrefly: ignore[no-matching-overload]
+    rows = table.num_rows if table.num_columns else 0
+    names = read_members(branch)
+    read = table.select([index for index, name in enumerate(table.column_names) if name in names])
+    records: Values
+    if read.num_columns:
+        records = compact(struct_rows(read))
     else:
-        records = compact(selected.to_struct_array())
-    if branch.query is None:
-        return Layout(
-            records=records,
-            placement=np.arange(rows, dtype=np.int64),
-            shape=(rows, 1),
-            lengths=np.ones(rows, dtype=np.int64),
-            present=np.ones(rows, dtype=bool),
-            valid=np.ones(rows, dtype=bool),
-            final=np.zeros(rows, dtype=np.int64),
-        )
+        records = pa.StructArray.from_buffers(pa.struct([]), rows, [None])
+    placement = np.arange(rows, dtype=np.int64)
 
-    selected = query(records, branch.query, address=str(branch.address))
-    if selected.present.type != pa.bool_():
-        raise ValueError(f"root query {branch.query!r} must select one object per observation")
+    if branch.query is not None:
+        # The root query picks one object out of each observation; an observation without one has no record.
+        column = query(records, branch.query, address=str(branch.address))
+        if column.present.type != pa.bool_():
+            raise ValueError(f"root query {branch.query!r} must select one object per observation")
+        kept = to_bools(column.present) & validity(column.values)
+        records = keep(column.values, kept)
+        placement = np.flatnonzero(kept).astype(np.int64, copy=False)
 
-    present = to_bools(selected.present)
-    retained = present & validity(selected.values)
-    owners = np.flatnonzero(retained).astype(np.int64, copy=False)
     return Layout(
-        records=keep(selected.values, retained),
-        placement=owners,
+        records=records,
+        placement=placement,
         shape=(rows, 1),
         lengths=np.ones(rows, dtype=np.int64),
         present=np.ones(rows, dtype=bool),
@@ -384,190 +450,185 @@ def root(values: pa.Table, branch: Branch, *, size: int | None = None) -> Layout
     )
 
 
-def collection_source(
-    records: pa.Array | pa.ChunkedArray, expression: str, *, kept: np.ndarray | None, address: Address
-) -> Column[pa.Array | pa.ChunkedArray]:
-    """Read the child collection only for retained parents, preserving independent dictionaries."""
-    if kept is None or kept.all():
-        return query(records, expression, address=str(address))
+def ablation(layout: Layout, node: Field, batch: Batch) -> np.ndarray | None:
+    """Draw which owner records keep ``node`` under training ablation; None keeps them all."""
 
-    chunks = records.chunks if isinstance(records, pa.ChunkedArray) else [records]
-    offset = 0
-    selected = []
-    for chunk in chunks:
-        indices = np.flatnonzero(kept[offset : offset + len(chunk)])
-        offset += len(chunk)
-        if len(indices):
-            selected.append(gather(chunk, expression, pa.array(indices, type=pa.int64()), address=str(address)))
-    if len(selected) == 1:
-        return selected[0]
-    return Column(
-        values=pa.chunked_array([item.values for item in selected]),
-        present=pa.chunked_array([item.present for item in selected]),
-    )
-
-
-def retention(layout: Layout, node: Field, *, strata: Strata, seed: int, epoch: int, ordinal: int) -> np.ndarray | None:
-    """Draw one training ablation decision per structurally present owner of this node."""
-    if strata != Strata.train or not node.ablate or not len(layout.placement):
+    if batch.strata != Strata.train or not node.ablate or not len(layout.placement):
         return None
-    payload = f"relflow-ablate-v1:{seed}:{epoch}:{ordinal}:{node.address}".encode()
-    random = np.random.default_rng(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big"))
+    random = seeded(f"relflow-ablate-v1:{batch.seed}:{batch.epoch}:{batch.ordinal}:{node.address}")
     return random.random(len(layout.placement)) >= node.ablate
 
 
-def descend(
-    layout: Layout, branch: Branch, address: Address, *, strata: Strata, seed: int, epoch: int, ordinal: int
-) -> Layout:
-    """Retain collection slots before resolving their shared execution extent."""
+def read_collections(records: Values, expression: str, *, kept: np.ndarray | None, address: Address) -> Column[Values]:
+    """Read the collection of each kept parent record, one Arrow chunk at a time so dictionaries stay apart."""
 
-    parent_size = math.prod(layout.shape)
-    retained_lengths = np.zeros(parent_size, dtype=np.int64)
-    window = next((rule for rule in selections(branch) if rule.last and rule.action != "hide"), NO_WINDOW)
-    final = np.zeros(parent_size, dtype=np.int64)
-    collection_present = np.zeros(parent_size, dtype=bool)
-    collection_valid = np.zeros(parent_size, dtype=bool)
-    owners = layout.placement
-    kept = retention(layout, branch, strata=strata, seed=seed, epoch=epoch, ordinal=ordinal)
-    if kept is not None:
-        owners = owners[kept]
+    if kept is None or kept.all():
+        return query(records, expression, address=str(address))
+    read = []
+    offset = 0
+    for chunk in chunks(records):
+        rows = np.flatnonzero(kept[offset : offset + len(chunk)])
+        offset += len(chunk)
+        if len(rows):
+            read.append(gather(chunk, expression, pa.array(rows, type=pa.int64()), address=str(address)))
+    if len(read) == 1:
+        return read[0]
+    return Column(
+        values=pa.chunked_array([column.values for column in read]),
+        present=pa.chunked_array([column.present for column in read]),
+    )
 
+
+@dataclass(frozen=True, slots=True)
+class Window:
+    """The rows one Arrow chunk of collections keeps."""
+
+    offsets: np.ndarray  # list offsets into `children`
+    starts: np.ndarray  # first kept row of each collection
+    lengths: np.ndarray  # kept rows per collection
+    children: pa.Array  # the rows of every collection in the chunk
+    owners: np.ndarray  # the parent slot of each collection
+
+
+def descend(parent: Layout, branch: Branch, batch: Batch) -> Layout:
+    """Lay out a child branch below its parent's records.
+
+    Each collection is cut to a window: the rows ``length`` and ``overflow``
+    keep, plus the final rows a forecast reads. The branch's grid is as wide
+    as the longest window in the batch.
+    """
+
+    parent_slots = math.prod(parent.shape)
+    present = np.zeros(parent_slots, dtype=bool)
+    valid = np.zeros(parent_slots, dtype=bool)
+    lengths = np.zeros(parent_slots, dtype=np.int64)
+    final = np.zeros(parent_slots, dtype=np.int64)
+
+    kept = ablation(parent, branch, batch)
+    owners = parent.placement if kept is None else parent.placement[kept]
     expression = branch.query or quote(cast(str, branch.name))
-    selected = None
+    read = None
     if len(owners):
         try:
-            selected = collection_source(layout.records, expression, kept=kept, address=branch.address)
+            read = read_collections(parent.records, expression, kept=kept, address=branch.address)
         except MissingFieldError:
-            if strata != Strata.predict:
-                absent(branch.address, expression, layout.records.type)
-    if selected is None or pa.types.is_null(selected.values.type):
-        if selected is not None:
-            collection_present[owners] = to_bools(selected.present)
-        empty = pa.array([], type=pa.struct([]))
+            if batch.strata != Strata.predict:
+                warn_absent_collection(branch.address, expression, parent.records.type)
+
+    if read is None or pa.types.is_null(read.values.type):
+        # No collections in this batch: the branch's grid has zero width.
+        if read is not None:
+            present[owners] = to_bools(read.present)
         return Layout(
-            records=empty,
+            records=pa.array([], type=pa.struct([])),
             placement=np.empty(0, dtype=np.int64),
-            shape=(*layout.shape, 0),
-            lengths=retained_lengths.reshape(layout.shape),
-            present=collection_present.reshape(layout.shape),
-            valid=collection_valid.reshape(layout.shape),
-            final=final.reshape(layout.shape),
+            shape=(*parent.shape, 0),
+            lengths=lengths.reshape(parent.shape),
+            present=present.reshape(parent.shape),
+            valid=valid.reshape(parent.shape),
+            final=final.reshape(parent.shape),
         )
-    if selected.present.type != pa.bool_():
+    if read.present.type != pa.bool_():
         raise ValueError(f"branch query {expression!r} must select one list per parent")
-    if not is_list_type(selected.values.type):
-        raise ValueError(f"branch query {expression!r} expected a list, got {selected.values.type}")
+    if not is_list_type(read.values.type):
+        raise ValueError(f"branch query {expression!r} expected a list, got {read.values.type}")
 
-    present = to_bools(selected.present)
-    source = compact(selected.values)
-    chunks = source.chunks if isinstance(source, pa.ChunkedArray) else [source]
-    retained: list[tuple[np.ndarray, np.ndarray, pa.Array, np.ndarray, np.ndarray]] = []
-    randomized = branch.length is not None and branch.overflow == Overflow.random and strata == Strata.train
-    ranges = np.zeros(parent_size, dtype=np.int64) if randomized else None
-    tail = branch.overflow == Overflow.tail or (branch.overflow == Overflow.random and not randomized)
+    forecast = next((rule for rule in selections(branch) if rule.last and rule.action != "hide"), NO_WINDOW)
+    cropping = branch.length is not None and branch.overflow == Overflow.random and batch.strata == Strata.train
+    from_tail = branch.overflow == Overflow.tail or (branch.overflow == Overflow.random and not cropping)
+    slack = np.zeros(parent_slots, dtype=np.int64)
+    exists = to_bools(read.present)
+    lists = compact(read.values)
+    windows: list[Window] = []
     offset = 0
-    for values in chunks:
-        parent_placement = owners[offset : offset + len(values)]
-        available = present[offset : offset + len(values)]
-        offset += len(values)
+    for chunk in chunks(lists):
+        chunk_owners = owners[offset : offset + len(chunk)]
+        chunk_exists = exists[offset : offset + len(chunk)]
+        offset += len(chunk)
+        offsets, children, non_null = unpack_list(chunk)
+        sizes = np.diff(offsets)
+        usable = chunk_exists & non_null
+        present[chunk_owners] = chunk_exists
+        valid[chunk_owners] = usable
 
-        list_offsets, children, valid_list = unpack_list(values)
-        lengths = np.diff(list_offsets)
-        collection_present[parent_placement] = available
-        available = available & valid_list
-        collection_valid[parent_placement] = available
-        if (
-            branch.length is not None
-            and branch.overflow == Overflow.error
-            and np.any(available & (lengths > branch.length))
-        ):
-            axis = len(layout.shape)
-            raise ValueError(f"branch overflow at dimension {axis} for {address}: capacity is {branch.length}")
-
-        counts, final[parent_placement] = reach(
-            children=children,
-            offsets=list_offsets,
-            branch=branch,
-            rule=window,
-            strata=strata,
-            available=available,
-            owners=parent_placement,
-        )
-        retained_lengths[parent_placement] = counts
-        starts = list_offsets[:-1] + (lengths - counts if tail else 0)
-        if ranges is not None:
-            ranges[parent_placement] = np.where(available, lengths - counts, 0)
-        retained.append((list_offsets, starts, children, counts, parent_placement))
-
-    shifts = None
-    if ranges is not None:
-        payload = f"relflow-overflow-v1:{seed}:{epoch}:{ordinal}:{branch.address}".encode()
-        random = np.random.default_rng(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big"))
-        # One canonical parent vector keeps draws independent of Arrow chunking.
-        shifts = random.integers(0, ranges + 1, dtype=np.int64)
-
-    extent = int(retained_lengths.max(initial=0))
-    shape = (*layout.shape, extent)
-    record_chunks: list[pa.Array] = []
-    placement_chunks: list[np.ndarray] = []
-    collections: list[Collection] = []
-    for list_offsets, starts, children, counts, parent_placement in retained:
-        if shifts is not None:
-            starts = starts + shifts[parent_placement]
-        total = int(counts.sum())
-        if total == 0:
-            record_chunks.append(children.slice(0, 0))
-            placement_chunks.append(np.empty(0, dtype=np.int64))
-            continue
-
-        parents = np.repeat(np.arange(len(counts), dtype=np.int64), counts)
-        boundaries = np.repeat(np.cumsum(counts) - counts, counts)
-        slots = np.arange(total, dtype=np.int64) - boundaries
-        indices = starts[parents] + slots
-        if int(indices[-1]) - int(indices[0]) + 1 == total:
-            records = children.slice(int(indices[0]), total)
-        else:
-            records = pc.take(children, pa.array(indices, type=pa.int64()))
-        valid_record = validity(records)
-        placement = parent_placement[parents] * extent + slots
-        if valid_record.any():
-            start = int(list_offsets[0])
-            stop = int(list_offsets[-1])
-            collections.append(
-                Collection(
-                    records=children.slice(start, stop - start),
-                    first=list_offsets[:-1],
-                    starts=starts,
-                    counts=counts,
-                    base=start,
-                    valid=None if valid_record.all() else valid_record,
+        if branch.length is not None and branch.overflow == Overflow.error:
+            too_long = usable & (sizes > branch.length)
+            if too_long.any():
+                raise ValueError(
+                    f"branch '{branch.address}' has a collection of {int(sizes[too_long].max())} rows, more than "
+                    f"its length {branch.length}; raise length or choose another overflow"
                 )
-            )
-        if valid_record.all():
-            record_chunks.append(records)
-            placement_chunks.append(placement)
-        else:
-            record_chunks.append(pc.filter(records, pa.array(valid_record)))
-            placement_chunks.append(placement[valid_record])
 
-    records = (
-        record_chunks[0] if len(record_chunks) == 1 else pa.chunked_array(record_chunks, type=source.type.value_type)
-    )
+        counts, final[chunk_owners] = reach(
+            children=children,
+            offsets=offsets,
+            branch=branch,
+            rule=forecast,
+            strata=batch.strata,
+            available=usable,
+            owners=chunk_owners,
+        )
+        lengths[chunk_owners] = counts
+        slack[chunk_owners] = np.where(usable, sizes - counts, 0)
+        starts = offsets[:-1] + (sizes - counts if from_tail else 0)
+        windows.append(Window(offsets=offsets, starts=starts, lengths=counts, children=children, owners=chunk_owners))
 
+    if cropping:
+        # Move each window a random number of rows from the head. One draw
+        # over the whole parent grid keeps the crops independent of chunking.
+        random = seeded(f"relflow-overflow-v1:{batch.seed}:{batch.epoch}:{batch.ordinal}:{branch.address}")
+        shifts = random.integers(0, slack + 1, dtype=np.int64)
+        windows = [replace(window, starts=window.starts + shifts[window.owners]) for window in windows]
+
+    width = int(lengths.max(initial=0))
+    placed = [place_window(window, width) for window in windows]
+    records = [records for records, _, _ in placed]
     return Layout(
-        records=records,
-        placement=np.concatenate(placement_chunks) if placement_chunks else np.empty(0, dtype=np.int64),
-        shape=shape,
-        lengths=retained_lengths.reshape(layout.shape),
-        present=collection_present.reshape(layout.shape),
-        valid=collection_valid.reshape(layout.shape),
-        collections=tuple(collections),
-        final=final.reshape(layout.shape),
+        records=records[0] if len(records) == 1 else pa.chunked_array(records, type=lists.type.value_type),
+        placement=np.concatenate([placement for _, placement, _ in placed]),
+        shape=(*parent.shape, width),
+        lengths=lengths.reshape(parent.shape),
+        present=present.reshape(parent.shape),
+        valid=valid.reshape(parent.shape),
+        final=final.reshape(parent.shape),
+        collections=tuple(chunk_rows for _, _, chunk_rows in placed if chunk_rows is not None),
     )
 
 
-def vacancy(shape: tuple[int, ...]) -> RaggedField:
-    """Represent a source-less leaf without inventing a leaf type."""
+def place_window(window: Window, width: int) -> tuple[pa.Array, np.ndarray, CollectionChunk | None]:
+    """Take a window's rows as records, with their slots; a null row leaves its slot empty."""
+
+    if not window.lengths.sum():
+        return window.children.slice(0, 0), np.empty(0, dtype=np.int64), None
+
+    # For each kept row: which collection of the chunk it belongs to, and its position in the window.
+    run, position = enumerate_runs(window.lengths)
+    rows = window.starts[run] + position
+    if int(rows[-1]) - int(rows[0]) + 1 == len(rows):
+        records = window.children.slice(int(rows[0]), len(rows))
+    else:
+        records = pc.take(window.children, pa.array(rows, type=pa.int64()))
+    placement = window.owners[run] * width + position
+
+    non_null = validity(records)
+    chunk_rows = None
+    if non_null.any():
+        first, last = int(window.offsets[0]), int(window.offsets[-1])
+        chunk_rows = CollectionChunk(
+            rows=window.children.slice(first, last - first),
+            offset=first,
+            starts=window.offsets[:-1],
+            window_starts=window.starts,
+            window_lengths=window.lengths,
+            recorded=None if non_null.all() else non_null,
+        )
+    if non_null.all():
+        return records, placement, chunk_rows
+    return pc.filter(records, pa.array(non_null)), placement[non_null], chunk_rows
+
+
+def empty_field(shape: tuple[int, ...]) -> RaggedField:
+    """A field with no records: every slot is padding."""
 
     return RaggedField(
         values=pa.nulls(0),
@@ -577,14 +638,13 @@ def vacancy(shape: tuple[int, ...]) -> RaggedField:
     )
 
 
-def source(
-    layout: Layout,
-    expression: str,
-    *,
-    ancestors: tuple[Layout, ...],
-    address: Address,
-) -> Column[pa.Array | pa.ChunkedArray]:
-    """Resolve a local source or gather an ancestor source by retained coordinates."""
+def read_source(layout: Layout, expression: str, *, ancestors: tuple[Layout, ...], address: Address) -> Column[Values]:
+    """Read one of a leaf's queries, one value per owner record.
+
+    A query that climbs ``n`` branches with ``../`` reads, for each owner
+    record, the ancestor record it sits under.
+    """
+
     depth, path = locate(expression, address=str(address))
     if not depth:
         return query(layout.records, path, address=str(address))
@@ -593,26 +653,28 @@ def source(
             f"source query {expression!r} at '{address}' ascends {depth} owner branches, "
             f"but only {len(ancestors)} ancestor branches exist; keep the source within the model root"
         )
-    owner = ancestors[-depth]
-    selected = query(owner.records, path, address=str(address))
-    stride = math.prod(layout.shape[len(owner.shape) :])
-    positions = layout.placement // stride if stride else np.empty(0, dtype=np.int64)
-    indices = np.searchsorted(owner.placement, positions)
-    if np.any(indices >= len(owner.placement)) or not np.array_equal(owner.placement[indices], positions):
+    ancestor = ancestors[-depth]
+    column = query(ancestor.records, path, address=str(address))
+    # A record's ancestor slot is its own slot with the axes below the ancestor's grid dropped.
+    below = math.prod(layout.shape[len(ancestor.shape) :])
+    slots = layout.placement // below if below else np.empty(0, dtype=np.int64)
+    rows = np.searchsorted(ancestor.placement, slots)
+    if np.any(rows >= len(ancestor.placement)) or not np.array_equal(ancestor.placement[rows], slots):
         raise RuntimeError(f"source query {expression!r} at '{address}' has no retained ancestor coordinate")
-    gather = pa.array(indices, type=pa.int64())
-    return Column(values=pc.take(selected.values, gather), present=pc.take(selected.present, gather))
+    rows = pa.array(rows, type=pa.int64())
+    return Column(values=pc.take(column.values, rows), present=pc.take(column.present, rows))
 
 
-def selected(values: object, present: object, *, rows: int, address: Address) -> Column[pa.Array | pa.ChunkedArray]:
-    """Validate one selected value and presence per owner record."""
+def check_column(values: object, present: object, *, rows: int, address: Address) -> Column[Values]:
+    """Check that a leaf type supplied one value and one Boolean presence per owner record."""
+
     for name, array in (("values", values), ("presence", present)):
         if not isinstance(array, (pa.Array, pa.ChunkedArray)):
             raise TypeError(f"field '{address}' {name} must be an Arrow array, got {type(array).__name__}")
         if len(array) != rows:
             raise ValueError(f"field '{address}' {name} must retain {rows} owner rows, got {len(array)}")
-    values = cast(pa.Array | pa.ChunkedArray, values)
-    present = cast(pa.Array | pa.ChunkedArray, present)
+    values = cast(Values, values)
+    present = cast(Values, present)
     datatype = present.type
     while is_list_type(datatype):
         datatype = datatype.value_type
@@ -624,30 +686,29 @@ def selected(values: object, present: object, *, rows: int, address: Address) ->
     return Column(values=values, present=present)
 
 
-def pristine(
-    placement: np.ndarray, shape: tuple[int, ...], selected: Column[pa.Array | pa.ChunkedArray]
-) -> RaggedField:
-    """Project one untouched leaf while preserving Arrow values its leaf type owns."""
-    present = (
-        to_bools(selected.present) if selected.present.type == pa.bool_() else to_bools(pc.is_valid(selected.present))
-    )
-    available = validity(selected.values)
-    valued = present & available
+def pristine_field(placement: np.ndarray, shape: tuple[int, ...], column: Column[Values]) -> RaggedField:
+    """Lay out one value per owner record: its slot is valued, null (present without a value), or padding."""
 
+    present = to_bools(column.row_present())
+    valued = present & validity(column.values)
     state = np.full(math.prod(shape), State.padded.value, dtype=np.int8)
     state[placement[present]] = State.null.value
     state[placement[valued]] = State.valued.value
-    placement = placement[valued]
     return RaggedField(
-        values=keep(selected.values, valued),
+        values=keep(column.values, valued),
         state=pa.array(state, type=pa.int8()),
-        placement=pa.array(placement, type=pa.int64()),
+        placement=pa.array(placement[valued], type=pa.int64()),
         shape=shape,
     )
 
 
-def active(rule: Selection, strata: Strata) -> bool:
-    """Return whether one normalized policy applies in a stratum."""
+def applies(rule: Selection, strata: Strata) -> bool:
+    """Whether a selection rule acts in this stratum.
+
+    Training applies every rule. Elsewhere ``hide``, which is input dropout,
+    is off, and prediction skips sampled rules, which exist to make training
+    answers. A forecast horizon (``last``) applies everywhere.
+    """
 
     if strata == Strata.train or rule.last:
         return True
@@ -656,42 +717,38 @@ def active(rule: Selection, strata: Strata) -> bool:
     return strata != Strata.predict or not rule.sampled
 
 
-def sample_fields(
-    schema: Schema, *, seed: int, epoch: int, ordinal: int, strata: Strata
-) -> dict[tuple[Address, Selection], frozenset[Address]]:
-    """Draw once per declaration and batch, independently of row sampling and encoder visibility."""
+def sample_fields(schema: Schema, batch: Batch) -> dict[tuple[Address, Selection], frozenset[Address]]:
+    """Draw the leaves each ``fields=N`` rule selects in this batch, independently of every other draw."""
+
     chosen: dict[tuple[Address, Selection], frozenset[Address]] = {}
-    if strata == Strata.predict:
+    if batch.strata == Strata.predict:
         return chosen
     for (owner, rule), pool in schema.field_pools.items():
         limit = cast(int, rule.fields)
         if limit >= len(pool):
-            targets = frozenset(pool)
-        else:
-            stream = json.dumps(
-                (
-                    "relflow-fields-v1",
-                    seed,
-                    strata.value,
-                    epoch if strata == Strata.train else 0,
-                    ordinal,
-                    owner,
-                    limit,
-                    rule.query,
-                    rule.rate,
-                    rule.span,
-                    rule.ignore,
-                ),
-                separators=(",", ":"),
-            ).encode()
-            rng = np.random.default_rng(int.from_bytes(hashlib.sha256(stream).digest()[:8], "big"))
-            targets = frozenset(pool[i] for i in rng.choice(len(pool), size=limit, replace=False))
-        chosen[owner, rule] = targets
+            chosen[owner, rule] = frozenset(pool)
+            continue
+        epoch = batch.epoch if batch.strata == Strata.train else 0
+        draw = (
+            "relflow-fields-v1",
+            batch.seed,
+            batch.strata.value,
+            epoch,
+            batch.ordinal,
+            owner,
+            limit,
+            rule.query,
+            rule.rate,
+            rule.span,
+            rule.ignore,
+        )
+        random = seeded(json.dumps(draw, separators=(",", ":")))
+        chosen[owner, rule] = frozenset(pool[i] for i in random.choice(len(pool), size=limit, replace=False))
     return chosen
 
 
-def eligible(layout: Layout, rule: Selection, *, address: Address) -> np.ndarray:
-    """Resolve one policy query against its owner's retained records."""
+def eligible_records(layout: Layout, rule: Selection, *, address: Address) -> np.ndarray:
+    """Return which records a rule's query admits; every record when it has no query."""
 
     if not len(layout.records):
         return np.empty(0, dtype=bool)
@@ -699,51 +756,41 @@ def eligible(layout: Layout, rule: Selection, *, address: Address) -> np.ndarray
         return np.ones(len(layout.records), dtype=bool)
 
     option = rule.action
-    selected = query(layout.records, rule.query, address=str(address))
-    if len(selected.values) != len(layout.records):
+    column = query(layout.records, rule.query, address=str(address))
+    if len(column.values) != len(layout.records):
         raise ValueError(
-            f"{option} query {rule.query!r} at '{address}' returned {len(selected.values)} values for "
+            f"{option} query {rule.query!r} at '{address}' returned {len(column.values)} values for "
             f"{len(layout.records)} owner records"
         )
-    if selected.values.type != pa.bool_():
+    if column.values.type != pa.bool_():
         raise TypeError(
-            f"{option} query {rule.query!r} at '{address}' must return Boolean values, got {selected.values.type}"
+            f"{option} query {rule.query!r} at '{address}' must return Boolean values, got {column.values.type}"
         )
-    if selected.present.type != pa.bool_():
+    if column.present.type != pa.bool_():
         raise ValueError(
             f"{option} query {rule.query!r} at '{address}' must return one scalar Boolean per owner record"
         )
-    structural = to_bools(selected.present)
-    if not structural.all():
-        missing = int((~structural).sum())
+    present = to_bools(column.present)
+    if not present.all():
         raise ValueError(
-            f"{option} query {rule.query!r} at '{address}' is structurally absent for {missing} owner record(s); "
-            "fill missing selector values explicitly"
+            f"{option} query {rule.query!r} at '{address}' is structurally absent for {int((~present).sum())} "
+            "owner record(s); fill missing selector values explicitly"
         )
-    if selected.values.null_count:
+    if column.values.null_count:
         raise ValueError(
-            f"{option} query {rule.query!r} at '{address}' contains {selected.values.null_count} null value(s); "
+            f"{option} query {rule.query!r} at '{address}' contains {column.values.null_count} null value(s); "
             "fill null selector values explicitly"
         )
-    return to_bools(selected.values)
+    return to_bools(column.values)
 
 
-def scores(
-    layout: Layout,
-    *,
-    address: Address,
-    rule: Selection,
-    seed: int,
-    epoch: int,
-    ordinal: int,
-    strata: Strata,
-) -> np.ndarray:
-    """Draw reproducible scores in canonical record order, distinct for every batch ordinal."""
+def draw_scores(layout: Layout, rule: Selection, *, address: Address, batch: Batch) -> np.ndarray:
+    """Draw one random uint64 per record, repeatable for the run, stratum, epoch, batch, leaf, and rule."""
 
     if not len(layout.records):
         return np.empty(0, dtype=np.uint64)
 
-    effective_epoch = epoch if strata == Strata.train else 0
+    epoch = batch.epoch if batch.strata == Strata.train else 0
     selection = json.dumps(
         (rule.query, float(rule.rate).hex() if rule.rate is not None else None),
         separators=(",", ":"),
@@ -753,127 +800,127 @@ def scores(
     if rule.action == "hide":
         # Input dropout and reconstruction draw independently even at the same rate.
         selection += ":hide"
-    payload = f"relflow-mask-v3:{seed}:{strata}:{effective_epoch}:{ordinal}:{address}:{selection}".encode()
-    random = np.random.default_rng(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big"))
+    random = seeded(f"relflow-mask-v3:{batch.seed}:{batch.strata}:{epoch}:{batch.ordinal}:{address}:{selection}")
     return random.integers(0, np.iinfo(np.uint64).max, len(layout.records), dtype=np.uint64)
 
 
-def select(
-    layout: Layout,
-    rule: Selection,
-    *,
-    address: Address,
-    seed: int,
-    epoch: int,
-    ordinal: int,
-    strata: Strata,
+def sample_runs(
+    eligible: np.ndarray, layout: Layout, rule: Selection, *, rate: float, address: Address, batch: Batch
 ) -> np.ndarray:
-    """Resolve one literal, query-backed, or uniformly sampled policy."""
+    """Choose about ``rate`` of the eligible records, in runs of up to ``span`` consecutive rows.
 
-    chosen = eligible(layout, rule, address=address)
-    dense = np.zeros(math.prod(layout.shape), dtype=bool)
+    A record inside a long eligible stretch has ``span`` possible run starts,
+    so each start is drawn with the probability ``p`` that solves
+    ``1 - (1 - p) ** span = rate``. A run stops at an ineligible or missing
+    row and at the end of its collection.
+    """
+
+    span = rule.span or 1
+    probability = rate if span == 1 else -math.expm1(math.log1p(-rate) / span)
+    threshold = np.uint64(int(probability * np.iinfo(np.uint64).max))
+    starts = eligible & (draw_scores(layout, rule, address=address, batch=batch) <= threshold)
+    if span == 1:
+        return starts
+
+    index = np.arange(len(eligible))
+    parent = layout.placement // layout.shape[-1]
+    new_stretch = np.r_[True, (parent[1:] != parent[:-1]) | (np.diff(layout.placement) != 1)]
+    # The earliest row whose run can reach each row: just after the last
+    # ineligible row, or the start of its collection or of a gap in it.
+    reachable_from = np.maximum.accumulate(np.where(~eligible, index + 1, np.where(new_stretch, index, 0)))
+    latest_start = np.maximum.accumulate(np.where(starts, index, -span))
+    return (latest_start >= reachable_from) & (index - latest_start < span)
+
+
+def choose_slots(layout: Layout, rule: Selection, *, address: Address, batch: Batch) -> np.ndarray:
+    """Return the slots one rule chooses, as one Boolean per slot of the layout's grid."""
+
+    chosen = eligible_records(layout, rule, address=address)
+    slots = np.zeros(math.prod(layout.shape), dtype=bool)
     if not len(chosen):
-        return dense
+        return slots
     if rule.last:
-        parent, slot = np.divmod(layout.placement, layout.shape[-1])
+        # Only each collection's final rows, which the forecast horizon selects.
+        parent, position = np.divmod(layout.placement, layout.shape[-1])
         final = layout.final.reshape(-1)
-        chosen = chosen & (slot >= layout.lengths.reshape(-1)[parent] - final[parent])
+        chosen = chosen & (position >= layout.lengths.reshape(-1)[parent] - final[parent])
     if rule.rate is not None and rule.rate < 1:
-        # Each row in a long eligible run has up to span candidate starts.
-        # P(at least one start) = 1 - (1 - start_probability) ** span.
-        span = rule.span or 1
-        probability = rule.rate if span == 1 else -math.expm1(math.log1p(-rule.rate) / span)
-        threshold = np.uint64(int(probability * np.iinfo(np.uint64).max))
-        draws = scores(layout, address=address, rule=rule, seed=seed, epoch=epoch, ordinal=ordinal, strata=strata)
-        starts = chosen & (draws <= threshold)
-        if span == 1:
-            chosen = starts
-        else:
-            index = np.arange(len(chosen))
-            parents = layout.placement // layout.shape[-1]
-            new_run = np.r_[True, (parents[1:] != parents[:-1]) | (np.diff(layout.placement) != 1)]
-            # A missing observation or query-ineligible row ends the current run.
-            first = np.maximum.accumulate(np.where(~chosen, index + 1, np.where(new_run, index, 0)))
-            latest = np.maximum.accumulate(np.where(starts, index, -span))
-            chosen = (latest >= first) & (index - latest < span)
-    dense[layout.placement] = chosen
-    return dense
+        chosen = sample_runs(chosen, layout, rule, rate=rule.rate, address=address, batch=batch)
+    slots[layout.placement] = chosen
+    return slots
 
 
-def resolve(
+def decide(
     layout: Layout,
     node: Any,
     *,
-    seed: int,
-    epoch: int,
-    ordinal: int,
-    strata: Strata,
+    batch: Batch,
     sampled: dict[tuple[Address, Selection], frozenset[Address]],
 ) -> tuple[Decision, ...]:
-    """Resolve every active policy once in one node's owner geometry."""
+    """Resolve the selection rules declared on ``node`` that act in this batch, on its owner grid."""
 
-    return tuple(
-        Decision(
-            rule=rule,
-            selected=select(
-                layout,
-                rule,
-                address=node.address,
-                seed=seed,
-                epoch=epoch,
-                ordinal=ordinal,
-                strata=strata,
-            ),
-            shape=layout.shape,
-            fields=sampled.get((node.address, rule)) if rule.fields is not None else None,
+    decisions = []
+    for rule in selections(node):
+        if not applies(rule, batch.strata):
+            continue
+        if rule.scoped and not any(rule.covers(name=child.name) for child in node.fields):
+            continue
+        if rule.fields is not None and (node.address, rule) not in sampled:
+            continue
+        decisions.append(
+            Decision(
+                rule=rule,
+                selected=choose_slots(layout, rule, address=node.address, batch=batch),
+                shape=layout.shape,
+                fields=sampled[node.address, rule] if rule.fields is not None else None,
+            )
         )
-        for rule in selections(node)
-        if active(rule, strata)
-        and (not rule.scoped or any(rule.covers(name=child.name) for child in node.fields))
-        and (rule.fields is None or (node.address, rule) in sampled)
-    )
+    return tuple(decisions)
 
 
 def broadcast(decision: Decision, shape: tuple[int, ...]) -> np.ndarray:
-    """Broadcast one ancestor decision through fixed descendant geometry."""
+    """Spread a decision on an ancestor's grid to every slot below it on a descendant's grid."""
 
     if shape[: len(decision.shape)] != decision.shape:
         raise ValueError(f"selection shape {decision.shape} is not a prefix of descendant shape {shape}")
     return np.repeat(decision.selected, math.prod(shape[len(decision.shape) :]))
 
 
-def project(
+def gather_sources(
     layout: Layout,
-    request: Any,
+    request: Leaf,
     decisions: tuple[Decision, ...],
     *,
     strata: Strata,
     ancestors: tuple[Layout, ...],
 ) -> Sources:
-    """Resolve a leaf's source queries and owner geometry."""
+    """Read a leaf's columns on its owner grid.
 
-    allow_vacancy = strata == Strata.predict and any(
+    At prediction, a rule can request a leaf that the batch has no column for.
+    That leaf is vacant: it has prediction requests but no values.
+    """
+
+    requested = strata == Strata.predict and any(
         decision.rule.action != "hide" and decision.rule.query is None and not decision.rule.sampled
         for decision in decisions
     )
-    source_less = bool(
-        not len(layout.records)
-        or allow_vacancy
+    vacant = not len(layout.records) or (
+        requested
         and request.query is None
         and pa.types.is_struct(layout.records.type)
-        and not layout.records.type.get_all_field_indices(request.name)
+        and not layout.records.type.get_all_field_indices(cast(str, request.name))
     )
-    inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...] = ()
-    if not source_less:
+    inputs: tuple[Column[Values], ...] = ()
+    if not vacant:
         try:
             inputs = tuple(
-                source(layout, expression, ancestors=ancestors, address=request.address)
+                read_source(layout, expression, ancestors=ancestors, address=request.address)
                 for expression in request.queries()
             )
         except MissingFieldError:
-            if not allow_vacancy:
+            if not requested:
                 raise
-            source_less = True
+            vacant = True
     return Sources(
         inputs=inputs,
         placement=layout.placement,
@@ -881,48 +928,44 @@ def project(
         decisions=decisions,
         strata=strata,
         address=request.address,
-        vacant=source_less,
+        vacant=vacant,
         collections=layout.collections,
     )
 
 
 def route(
     placement: np.ndarray, field: RaggedField, decisions: tuple[Decision, ...], *, strata: Strata, vacant: bool
-) -> Projection:
-    """Route pristine values to visible inputs, training answers and predictions."""
+) -> RoutedField:
+    """Decide what each of a leaf's slots is for: model input, training answer, or prediction."""
+
     state = field.state.to_numpy(zero_copy_only=False)
-    observed = state != State.padded.value
-    owner = np.zeros(len(state), dtype=bool)
-    owner[placement] = True
-    requested = np.zeros(len(state), dtype=bool)
-    skipped = np.zeros(len(state), dtype=bool)
-    masked = np.zeros(len(state), dtype=bool)
+    observed = state != State.padded.value  # the slot has a record, valued or null
+    owned = np.zeros(len(state), dtype=bool)
+    owned[placement] = True
+    requested = np.zeros(len(state), dtype=bool)  # a rule asks for the slot's value
+    skipped = np.zeros(len(state), dtype=bool)  # a rule removes the slot from the input
+    masked = np.zeros(len(state), dtype=bool)  # a rule hides the slot's value but keeps the slot
 
     for decision in decisions:
-        selected = broadcast(decision, field.shape) & owner
+        chosen = broadcast(decision, field.shape) & owned
         if decision.rule.action != "hide":
-            requested |= selected
+            requested |= chosen
         if decision.rule.skips_input:
-            skipped |= selected
+            skipped |= chosen
         else:
-            masked |= selected
+            masked |= chosen
 
     predicting = strata == Strata.predict
-    modeled = observed.copy()
-    if predicting:
-        modeled |= requested
+    # At prediction a requested slot takes part even without a record: it is what the model predicts.
+    modeled = observed | requested if predicting else observed
     skipped &= modeled
     masked &= modeled & ~skipped
-    trainable = np.zeros(len(state), dtype=bool) if predicting else observed & requested
-    inferred = requested if predicting else np.zeros(len(state), dtype=bool)
-    present = modeled & ~skipped
-    visible = observed & ~masked & ~skipped
-    return Projection(
+    return RoutedField(
         pristine=field,
-        visible=visible,
-        present=present,
-        trainable=trainable,
-        inferred=inferred,
+        visible=observed & ~masked & ~skipped,
+        present=modeled & ~skipped,
+        trainable=np.zeros(len(state), dtype=bool) if predicting else observed & requested,
+        inferred=requested if predicting else np.zeros(len(state), dtype=bool),
         vacant=vacant,
     )
 
@@ -936,78 +979,58 @@ def coalesce(
     epoch: int = 0,
     ordinal: int = 0,
 ) -> Coalesced:
-    """Resolve schema geometry and masks before datatype conversion.
+    """Lay out one batch of processed records for every active leaf.
 
-    ``ordinal`` numbers the batch within its epoch so sampled masks differ
-    between batches while every batch stays reproducible.
+    ``ordinal`` numbers the batch within its epoch, so random selections
+    differ from batch to batch while a seeded run repeats them.
     """
+
     if not isinstance(values, pa.Table):
         raise TypeError(f"coalesce values must be a pyarrow.Table, got {type(values).__name__}")
     if not isinstance(seed, int) or isinstance(seed, bool):
         raise TypeError(f"coalesce seed must be an integer, got {type(seed).__name__}")
-    if not isinstance(epoch, int) or isinstance(epoch, bool) or epoch < 0:
+    if not is_size(epoch):
         raise ValueError("coalesce epoch must be a non-negative integer")
-    if not isinstance(ordinal, int) or isinstance(ordinal, bool) or ordinal < 0:
+    if not is_size(ordinal):
         raise ValueError("coalesce ordinal must be a non-negative batch index")
 
-    strata = Strata.normalize(strata)
-    sampled = sample_fields(schema, seed=seed, epoch=epoch, ordinal=ordinal, strata=strata)
-    addresses = tuple(schema.active_requests)
-    descendants: dict[Address, list[Address]] = {}
-    for address in addresses:
-        for node in schema.requests[address].path:
-            if getattr(node, "type", None) == "branch":
-                descendants.setdefault(node.address, []).append(address)
-
+    batch = Batch(seed=seed, strata=Strata.normalize(strata), epoch=epoch, ordinal=ordinal)
+    sampled = sample_fields(schema, batch)
+    # Only branches with an active leaf below them are laid out.
+    needed = {
+        node.address for address in schema.active_requests for node in schema.requests[address].path if is_branch(node)
+    }
     fields: dict[Address, Sources] = {}
     layouts: dict[Address, Layout] = {}
     positions: dict[Address, np.ndarray] = {}
 
-    def visit(
-        branch: Branch,
-        layout: Layout,
-        inherited: tuple[Decision, ...],
-        ancestors: tuple[Layout, ...],
-    ) -> None:
+    def visit(branch: Branch, layout: Layout, inherited: tuple[Decision, ...], ancestors: tuple[Layout, ...]) -> None:
         layouts[branch.address] = layout
         index = indexed(branch)
         if index is not None:
             positions[branch.address] = place(layout, index)
-        owned = resolve(layout, branch, seed=seed, epoch=epoch, ordinal=ordinal, strata=strata, sampled=sampled)
+        own = decide(layout, branch, batch=batch, sampled=sampled)
         for child in branch.fields:
-            # Twigs shape their branch's geometry above; they are never coalesced as fields.
             if isinstance(child, Twig):
+                # A twig, such as an Index, shapes its branch's positions above; it is not a field.
                 continue
-            scoped = (*inherited, *(decision for decision in owned if decision.rule.covers(name=child.name)))
-            if getattr(child, "type", None) == "branch":
-                child = cast("Branch", child)
-                active = descendants.get(child.address, [])
-                if active:
-                    child_layout = descend(
-                        layout, child, active[0], strata=strata, seed=seed, epoch=epoch, ordinal=ordinal
-                    )
-                    visit(child, child_layout, scoped, (*ancestors, layout))
+            # The rules that reach this child: those from above, then this branch's own.
+            reaching = (*inherited, *(decision for decision in own if decision.rule.covers(name=child.name)))
+            if is_branch(child):
+                if child.address in needed:
+                    visit(child, descend(layout, child, batch), reaching, (*ancestors, layout))
             elif child.address in schema.active_requests:
-                kept = retention(layout, child, strata=strata, seed=seed, epoch=epoch, ordinal=ordinal)
-                owners = layout if kept is None else layout.retaining(kept)
-                decisions = resolve(
-                    owners,
-                    child,
-                    seed=seed,
-                    epoch=epoch,
-                    ordinal=ordinal,
-                    strata=strata,
-                    sampled=sampled,
-                )
-                inherited_fields = (d for d in scoped if d.fields is None or child.address in d.fields)
-                fields[child.address] = project(
-                    owners, child, (*inherited_fields, *decisions), strata=strata, ancestors=ancestors
+                child = cast(Leaf, child)
+                kept = ablation(layout, child, batch)
+                owners = layout if kept is None else layout.subset(kept)
+                drawn = tuple(d for d in reaching if d.fields is None or child.address in d.fields)
+                decisions = (*drawn, *decide(owners, child, batch=batch, sampled=sampled))
+                fields[child.address] = gather_sources(
+                    owners, child, decisions, strata=batch.strata, ancestors=ancestors
                 )
 
-    layout = root(values, schema.fields)
-    visit(schema.fields, layout, (), ())
-
+    visit(schema.fields, root_layout(values, schema.fields), (), ())
     return Coalesced(fields=fields, layouts=layouts, positions=positions)
 
 
-__all__ = ["Coalesced", "Projection", "RaggedField"]
+__all__ = ["Coalesced", "RaggedField", "RoutedField"]

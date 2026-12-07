@@ -271,12 +271,12 @@ def test_branch_exemptions_require_distinct_direct_child_names(ignore):
 
 
 def test_reconstruction_span_stops_at_null_rows_and_parent_boundaries(monkeypatch):
-    def first_draw_only(layout, **kwargs):
+    def first_draw_only(layout, *args, **kwargs):
         draws = np.full(len(layout.records), np.iinfo(np.uint64).max, dtype=np.uint64)
         draws[0] = 0
         return draws
 
-    monkeypatch.setattr(ragged, "scores", first_draw_only)
+    monkeypatch.setattr(ragged, "draw_scores", first_draw_only)
     model = rf.Model(
         d_model=8,
         n_heads=2,

@@ -197,9 +197,9 @@ model = rf.Model(
   MPS, which has no float64), so large offsets keep their spread. A float NaN
   tensorizes as the `other` state, not as a value or a null; ±inf stays valued
   but is never a regression target. Integers beyond ±2^53 are rejected.
-- `hurdle` turns sentinel values into nulls before `pristine()` assigns states:
-  Number's `Encoding.new` screens the sources and then calls `tensorize`. A
-  Numeric-based leaf type that derives or ranks its own values must call
+- `hurdle` turns sentinel values into nulls before `pristine_field()` assigns
+  states: Number's `Encoding.new` screens the sources and then calls
+  `tensorize`. A Numeric-based leaf type that derives or ranks its own values must call
   `tensorize`, not `new`, so the screen never runs on derived values. Leaf types
   opt in by overriding `Numeric.sentinels()`, with their rules in
   `require_sentinels()`; Quantile screens in its own `Encoding.new`.

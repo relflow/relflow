@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import multiprocessing as mp
 import os
 from collections.abc import Callable, Generator, Iterable, Iterator, Mapping
@@ -20,6 +19,7 @@ from tensordict import TensorDict
 from torch.utils.data import DataLoader, IterableDataset, get_worker_info
 
 import relflow
+from relflow.data.arrays import seeded
 from relflow.data.geometry import Encoded, Retain, retention
 from relflow.data.iterables import encode
 from relflow.data.modules.base import InterprocessEncodingContext, StratumConfig
@@ -402,8 +402,7 @@ def process(
 def randomizer(seed: int, *, strata: Strata, epoch: int, operation: str) -> np.random.Generator:
     """Create one operation-isolated deterministic random generator."""
 
-    payload = f"{seed}:{strata}:{epoch}:{operation}".encode()
-    return np.random.default_rng(int.from_bytes(hashlib.sha256(payload).digest()[:8], "big"))
+    return seeded(f"{seed}:{strata}:{epoch}:{operation}")
 
 
 def arrange(table: pa.Table, *, random: np.random.Generator) -> pa.Table:

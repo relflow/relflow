@@ -183,7 +183,7 @@ def enumerate_runs(lengths: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return run, np.arange(len(run), dtype=np.int64) - first[run]
 
 
-def seed(payload: str) -> int:
+def digest(payload: str) -> int:
     """Hash a description of a random draw to a 64-bit seed; equal descriptions repeat the draw."""
 
     return int.from_bytes(hashlib.sha256(payload.encode()).digest()[:8], "big")
@@ -192,7 +192,7 @@ def seed(payload: str) -> int:
 def seeded(payload: str) -> np.random.Generator:
     """Return a NumPy generator seeded from ``payload``."""
 
-    return np.random.default_rng(seed(payload))
+    return np.random.default_rng(digest(payload))
 
 
 __all__: list[str] = []

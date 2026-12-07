@@ -13,7 +13,7 @@ import torch
 from tensordict import TensorDict, tensorclass
 
 from relflow.data.query import Column
-from relflow.data.ragged import RaggedField, selected
+from relflow.data.ragged import RaggedField, check_column
 from relflow.leaves import number, vector
 from relflow.leaves.base import Context, EncodingBase, LeafType, TensorInput
 from relflow.leaves.output import array, fixed, struct
@@ -64,7 +64,7 @@ class Request(vector.Request):
 
 def values(inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...], *, rows: int, address: Address) -> Column:
     """Validate and combine sources before masking can hide invalid coordinates."""
-    sources = [selected(item.values, item.present, rows=rows, address=address) for item in inputs]
+    sources = [check_column(item.values, item.present, rows=rows, address=address) for item in inputs]
     present: pa.Array | pa.ChunkedArray = pa.repeat(pa.scalar(True), rows)
     masked: list[pa.Array | pa.ChunkedArray] = []
     for source in sources:

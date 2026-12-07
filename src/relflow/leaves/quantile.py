@@ -299,11 +299,12 @@ class Encoding(EncodingBase[torch.Tensor]):
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
         address = sources.address
         request = cast(Request, schema.requests[address])
-        # Sentinels become nulls before pristine() assigns states, so the digest binding, inputs and targets omit them.
+        # Sentinels become nulls before pristine_field() assigns states, so the digest binding, inputs and
+        # targets omit them.
         sources = screen(sources, request.hurdle, leaf_type=LEAF_TYPES[request.type])
-        projection, context, observation, binding = resolve(sources, schema=schema, context=context)
-        input, target = projection.split()
-        present, trainable, inferred = masks(projection)
+        routed, context, observation, binding = resolve(sources, schema=schema, context=context)
+        input, target = routed.split()
+        present, trainable, inferred = masks(routed)
         digest = context.state if isinstance(context.state, Digest) else Digest(request.compression)
 
         content, state = encode(input, address=address)

@@ -12,7 +12,7 @@ import pyarrow.compute as pc
 import pydantic
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.arrays import is_list_type, nullify
+from relflow.data.arrays import enumerate_runs, is_list_type, nullify
 from relflow.data.query import Column, Query, gather, locate
 from relflow.leaves import number
 from relflow.leaves.base import Context, LeafType
@@ -21,7 +21,7 @@ from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
 
 if TYPE_CHECKING:
-    from relflow.data.ragged import Collection, Sources
+    from relflow.data.ragged import CollectionChunk, Sources
     from relflow.schema.experiment import Schema
 
 duration = LeafType.inherit(number.Request, name="duration", queries=slice(0, 3))
@@ -170,26 +170,23 @@ def refuse(hurdle: object) -> None:
         )
 
 
-def previous(collections: tuple[Collection, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
-    """Select the preceding timestamp for each retained record in its original collection."""
-    chunks = []
-    for collection in collections:
-        total = int(collection.counts.sum())
-        parents = np.repeat(np.arange(len(collection.counts), dtype=np.int64), collection.counts)
-        boundaries = np.repeat(np.cumsum(collection.counts) - collection.counts, collection.counts)
-        slots = np.arange(total, dtype=np.int64) - boundaries
-        positions = collection.starts[parents] + slots
-        if collection.valid is not None:
-            positions = positions[collection.valid]
-            parents = parents[collection.valid]
-        prior = positions - 1
-        reachable = prior >= collection.first[parents].astype(np.int64, copy=False)
-        indices = pa.array(np.where(reachable, prior - collection.base, 0), mask=~reachable, type=pa.int64())
-        selected = gather(collection.records, expression, indices, address=str(address))
-        chunks.append(pc.if_else(selected.present, selected.values, None))
-    if not chunks:
+def previous(chunks: tuple[CollectionChunk, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
+    """Read the timestamp of the row before each record in its collection; null for a collection's first row."""
+
+    read = []
+    for chunk in chunks:
+        collection, position = enumerate_runs(chunk.window_lengths)
+        rows = chunk.window_starts[collection] + position
+        if chunk.recorded is not None:
+            rows, collection = rows[chunk.recorded], collection[chunk.recorded]
+        prior = rows - 1
+        has_prior = prior >= chunk.starts[collection].astype(np.int64, copy=False)
+        indices = pa.array(np.where(has_prior, prior - chunk.offset, 0), mask=~has_prior, type=pa.int64())
+        column = gather(chunk.rows, expression, indices, address=str(address))
+        read.append(pc.if_else(column.present, column.values, None))
+    if not read:
         raise RuntimeError(f"Duration delta at '{address}' has no branch collection")
-    return chunks[0] if len(chunks) == 1 else pa.chunked_array(chunks)
+    return read[0] if len(read) == 1 else pa.chunked_array(read)
 
 
 @duration.register(Component.Encoding)

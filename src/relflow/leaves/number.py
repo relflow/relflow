@@ -354,9 +354,9 @@ class Encoding(EncodingBase[torch.Tensor]):
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
         """Tensorize sources whose values are already final; leaf types that derive their numbers call this."""
         address = sources.address
-        projection, context, observation, binding = resolve(sources, schema=schema, context=context)
-        input, target = projection.split()
-        present, trainable, inferred = masks(projection)
+        routed, context, observation, binding = resolve(sources, schema=schema, context=context)
+        input, target = routed.split()
+        present, trainable, inferred = masks(routed)
         content, state = encode(input, address=address)
         targets = TensorDict({}, batch_size=input.shape)
         if sources.needs_targets(schema):

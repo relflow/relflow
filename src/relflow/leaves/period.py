@@ -378,9 +378,9 @@ class Encoding(EncodingBase[TensorDict]):
         context: Context,
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
         address = sources.address
-        projection, context, observation, binding = resolve(sources, schema=schema, context=context)
-        input, target = projection.split()
-        present, trainable, inferred = masks(projection)
+        routed, context, observation, binding = resolve(sources, schema=schema, context=context)
+        input, target = routed.split()
+        present, trainable, inferred = masks(routed)
         request: Request = cast(Request, schema.requests[address])
 
         def encode(field: RaggedField) -> TensorDict:
