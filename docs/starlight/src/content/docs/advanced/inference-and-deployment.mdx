@@ -205,6 +205,12 @@ if __name__ == "__main__":
     deployment.serve()
 ```
 
+:::caution[Choose the bind address]
+`rf.Deployment` listens on every network interface (`0.0.0.0`) unless you set
+`host`. The example binds `127.0.0.1` for local testing or a server behind a
+proxy. `relflow serve` binds `127.0.0.1` by default.
+:::
+
 `serve()` starts the configured server. `app()` builds the FastAPI application
 for integration into an application-owned ASGI deployment. Both load and place
 the model during startup. Import any custom field registration modules before
@@ -291,7 +297,7 @@ cover request isolation, schemas, row ordering, and queue capacity.
 | Control | What it bounds or changes |
 | --- | --- |
 | Direct `batch_size` | Encoded/forwarded root observations after whole-input preprocessing. It does not bound the already supplied table or combined output. |
-| Data-module `batch_size` | Per-device model batch size. File scanning and writer buffering have separate memory costs. |
+| `batch_size` with a data module | Per-device model batch size. File scanning and writer buffering have separate memory costs. |
 | Branch `length` and `overflow` | Retained child-record context. Batch row count alone does not bound nested history size. |
 | `max_batch_size` | JSON microbatch size; also the encoded row chunk size within an Arrow HTTP request. |
 | `batch_timeout` | Additional time allowed to gather a partially filled JSON microbatch, in seconds. |

@@ -60,9 +60,9 @@ class Measurement(measurement.Request):
 
 
 @measurement.register(rf.Component.loss)
-def loss(model, prediction, batch, strata):
-    request = model.schema.requests[prediction.address]
-    return request.loss_scale * number_loss(model, prediction, batch, strata)
+def loss(module, prediction, batch, strata):
+    request = module.schema.requests[prediction.address]
+    return request.loss_scale * number_loss(module, prediction, batch, strata)
 
 
 model = rf.Model(
@@ -187,14 +187,6 @@ class BearingEncoding(rf.EncodingBase[torch.Tensor]):
         values = input.values
         encoded = np.empty((0, 2), dtype=np.float32)
         if len(values):
-            if not (
-                pa.types.is_integer(values.type)
-                or pa.types.is_floating(values.type)
-            ):
-                raise ValueError(
-                    f"bearing at '{address}' expects numeric scalars; "
-                    f"got {values.type}"
-                )
             degrees = pc.cast(values, pa.float64(), safe=True).to_numpy(
                 zero_copy_only=False
             )
@@ -246,8 +238,8 @@ class BearingEmbedder(rf.EmbedderBase):
         )
 ```
 
-The third-party parcel type is imported from its defining module; the leaf type
-constructors and base classes are available from `relflow` directly. The
+`Parcel`, `resolve`, and `masks` are not exported from `relflow` yet, so we
+import them from their modules; everything else comes from `rf`. The
 component classes have ordinary Python names. Their decorators bind them to
 the registered `Request`, `Encoding`, and `Embedder` roles.
 
@@ -263,7 +255,7 @@ record presence from `content != 0`: a bearing of zero degrees is a legitimate
 value, and null, masked, and padded positions have separate meanings. Branch
 geometry remains owned by the shared data pipeline. The field can therefore
 be placed inside a nested branch without reconstructing its parent’s offsets.
-See the [RaggedField contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/ragged.py#L104).
+See the [RaggedField contract](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/data/ragged.py#L188).
 
 The base embedder compacts present coordinates before calling `forward`. This
 implementation receives `K` states and a `[K, 2]` content tensor, and returns a
@@ -319,8 +311,9 @@ An output-capable leaf type owns the whole result contract:
 
 1. A `rf.DecoderBase` implementation decodes context into the leaf type’s
    tensors. It must follow the decoder’s target-coordinate and batch contract.
-2. A `rf.Component.loss` callable receives the model, prediction, encoding,
-   and split, and returns the scalar objective for that field. Loss and decoder
+2. A `rf.Component.loss` callable returns the scalar objective for that field.
+   relflow calls it with the keyword arguments `module`, `prediction`, `batch`,
+   and `strata`, so keep those parameter names. Loss and decoder
    are required together for reconstruction.
 3. A `rf.Component.output` callable returns the Arrow struct type of the
    result fields the leaf type owns. A `rf.Component.write` callable materializes
@@ -381,7 +374,7 @@ order. It can pass a converted projection to its parent constructor, which
 observes and tensorizes it. The leaf type's `types` contract applies to the
 converted values. A leaf type's `queries` option declares the allowed query
 counts: an integer, a tuple of counts, or a Python slice; the default is one. A
-request validator owns any rules that also depend on the datatype's other options.
+request validator owns any rules that also depend on the leaf type's other options.
 
 Each `../` prefix selects a source from one enclosing branch, aligned with the
 retained child records. It does not perform a relational join, and a path cannot

@@ -67,7 +67,7 @@ class Station(rf.Model):
         length=336,
         overflow="tail",
         fieldwise=False,
-        mixer=rf.Conv(n_blocks=4),
+        mixer=rf.Conv(),
         causal=True,
     )
 ```
@@ -153,12 +153,16 @@ class Station(rf.Model):
 
     ett = Reading.chronological(
         length=336,
+        mixer=rf.Transformer(),
         task=rf.forecast(horizon=24, targets="OT", known="promotion"),
     )
 
 
 model = Station(preset="small")
 ```
+
+The Transformer mixer lets the hourly `date` index place each row; the default
+`rf.Conv()` would read only the row order.
 
 - The branch needs a finite `length` and `overflow="tail"` or `"random"`.
 - `targets` and `known` name direct leaf children, each in one role only.
@@ -219,13 +223,19 @@ other objectives.
 - It logs `loss/validate` like any other objective, so the default early
   stopping and rollback monitor a contrast-only fit.
 
-Pretrain on unlabeled histories, then drop the task and add the target:
+Pretrain on unlabeled histories, then drop the task and add the target. The
+`fault` target describes the whole series, so the branch is built with
+`causal=False` from the start; the pretrained weights then fit the classifier.
 
 ```python
 class Pretraining(rf.Model):
     """Unlabeled station histories."""
 
-    ett = Load.chronological(length=336, task=rf.contrast(width=128))
+    ett = Load.chronological(
+        length=336,
+        causal=False,
+        task=rf.contrast(width=128),
+    )
 
 
 pretrain = Pretraining(preset="small")

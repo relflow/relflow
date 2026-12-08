@@ -32,10 +32,10 @@ some strings happen to match.
 | Validation, test, prediction | Look up existing labels without automatic admission or training-count updates. | Use the fitted parameters. |
 | Save and load | Restore label identity and storage alongside model state. | Restore the corresponding learned rows. Full optimizer continuation requires a training checkpoint. |
 
-In the ordinary data path, the `strata` passed to encoding determines whether
-admission and observation learning are enabled. `model.encode(...,
-strata="train")` therefore changes training state even without `fit` or a
-backward pass. Treat it as a mutation, rather than a dry-run inspection.
+The table follows the data-module path. In every path, the `strata` passed to
+encoding determines whether admission and observation learning are enabled.
+Calling `model.encode(..., strata="train")` directly admits new labels and
+updates counts immediately, even without `fit` or a backward pass. Treat it as a mutation, rather than a dry-run inspection.
 Torch's training/evaluation flag does not replace the encoding split.
 
 These phases are implemented separately by
@@ -253,8 +253,8 @@ exercise restoring training state before further admissions.
 ## Diagnose coverage, exposure, and retention separately
 
 Use vocabulary snapshots to answer **can the model name this label?**
-Use training counts to answer **has this label been observed during
-training?** Use held-out cohorts to answer **does the current model predict
+Use training counts (`rf.Category.counts`; Set keeps none) to answer **has
+this label been observed during training?** Use held-out cohorts to answer **does the current model predict
 it usefully?** None of those questions substitutes for the other two.
 
 The selected [Evidence library](/evidence/) keeps measurements tied to their

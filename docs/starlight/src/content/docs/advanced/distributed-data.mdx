@@ -165,9 +165,9 @@ For automatic resource growth, the current implementation requires:
   preserved. The resize code supports the recognized Adam/AdamW moments, SGD
   momentum, and step state; arbitrary optimizer tensors are not inferred.
 
-DDP-native mixed precision is a different mechanism from Lightning's Trainer
-precision setting. The example uses `32-true`; do not infer support for another
-strategy or plugin combination from the fact that it has several devices.
+Lightning's Trainer `precision` setting is a different mechanism from DDP's own
+`mixed_precision` option, and the growth checks do not restrict it. Only the
+`32-true` example above is tested end to end across devices.
 The [binding guards](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/model/binding.py#L66)
 and [distributed growth tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/leaves/shared/test_distributed_vocabulary_growth.py#L227)
 define the supported path.

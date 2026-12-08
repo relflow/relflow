@@ -36,7 +36,7 @@ target_statistics = rf.Number.normalization(model, "/horizon/units_sold")`,
     inspect: `account_types = rf.Category.vocabulary(model, "/accounts/account_type")
 amount_statistics = rf.Number.normalization(model, "/requested_amount")`,
     stateNote: 'Inspect the training categories and requested-amount scale. A saved model restores this state; constructing CreditModel again would create a new network and fresh field state.',
-    takeaway: 'Default fit monitoring uses validation loss and restores the selected best model when rollback is enabled. Evaluate the score and the application policy separately on the intended population; validation selection is not a test result.',
+    takeaway: 'The small fit preset trains for eight epochs and keeps the final, averaged weights. Call fit without a preset, or pass rollback=True, to restore the epoch with the best validation loss instead. Evaluate the score and the application policy separately on the intended population; validation selection is not a test result.',
   },
   maintenance: {
     title: 'Train from asset snapshots, then reuse the learned encodings',

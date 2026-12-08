@@ -276,10 +276,10 @@ branch, each declaration shares its row decisions across descendants and
 applies its own `ignore` and `span` settings. At prediction time, the
 query-only declaration still requests its selected temperatures.
 
-For query-backed prediction, retain the selector and the queried source
-structure; place nulls in selected value positions when appropriate rather
-than assuming the entire field may disappear. Automatic omission of a source
-target is supported by unconditional reconstruction such as `predict=True`.
+A field selected by a query or a sampled rate must still be present in a
+prediction request; send a null where its value is unknown. Only a field whose
+every value is an answer, with `predict=True` or `rf.reconstruct()` without a
+rate or query, may leave its column out of the request.
 The [selector validation tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_dynamic_masking.py#L187)
 and [branch selection tests](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/tests/data/test_mask_policies.py#L182)
 cover these boundaries.
@@ -416,11 +416,10 @@ answer. For the maintenance task, ensure the source history was already
 cut at the assessment time. Hiding a value does not remove future records,
 join leakage, or an answer duplicated in another input field.
 
-A reconstruction mask controls value visibility and objective selection;
-it does not introduce a causal attention policy or generate a sequence of
-future records. The [attention implementation](https://github.com/relflow/relflow/blob/3896121aaa5cf152e6de6ee3ca89e08d77f53876/src/relflow/nn/attention.py#L90)
-uses the retained context. Build an explicit prefix/cutoff task when the
-evaluation question requires past-only information.
+A reconstruction mask chooses which values are hidden and answered; every
+retained row can still inform a hidden value. When only earlier rows should
+count, use `causal=True` or `task=rf.forecast(...)` on a
+[chronological branch](/advanced/chronological-branches/).
 
 Masking also leaves pristine training observation intact: the vocabulary
 and numeric statistics can still learn from the source values before the

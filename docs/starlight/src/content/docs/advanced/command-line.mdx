@@ -80,6 +80,9 @@ predict with. The job uses the Arrow data module and `rf.Writer`, with one devic
 and `return_predictions=False`, so it does not collect the complete output in
 memory.
 
+Unless you set `--batch-size` or `predict.batch_size`, a job uses 256
+observations per batch, whatever batch size the model was saved with.
+
 `--format parquet` is the default and writes `rank-0.parquet`. `--format ipc`
 writes `rank-0.arrow`, preserving sparse fixed-width vector layouts unsupported
 by Parquet. Repeat `--retain` to keep several processed source columns. Retained
@@ -135,8 +138,8 @@ Local data paths in the file resolve relative to that file; an explicit
 options override the corresponding run-file values. The version-1 contract
 rejects unknown settings and invalid values rather than silently ignoring them.
 
-Custom field modules can be registered with repeatable `--import` options or
-the run file's `imports` list. A run file can refer to an already configured
+Import modules that register custom leaf types with repeatable `--import`
+options or the run file's `imports` list. A run file can refer to an already configured
 `rf.Preprocessor` or `rf.Postprocessor` as `preprocessor: package.module:object`
 or `postprocessor: package.module:object`. The referenced application code must
 be installed and importable in that process.
@@ -152,8 +155,9 @@ relflow serve customer.rf --host 127.0.0.1 --port 8000 \
 
 The command starts the same HTTP deployment runtime described in
 [inference and deployment](/advanced/inference-and-deployment/), using one
-server worker. Request validation, JSON and Arrow transport, queue limits, and
-application-level preprocessing requirements follow that runtime's contract.
+server worker. JSON and Arrow transport, queue limits, and preprocessing
+requirements follow that runtime. To validate JSON requests with a Pydantic
+model, start the server from Python with `rf.Deployment(...).forge(request=...)`.
 Run-file serving options belong under `serve`, separately from `predict`.
 
 Add `--json` when a caller needs one machine-readable terminal report on
