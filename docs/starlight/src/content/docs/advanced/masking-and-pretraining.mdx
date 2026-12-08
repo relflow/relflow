@@ -1,6 +1,8 @@
 ---
 title: Masking and pretraining
 description: Build reconstruction objectives, select hidden coordinates, and adapt learned context to a supervised task.
+tableOfContents:
+  maxHeadingLevel: 2
 ---
 
 import DataViews from '../../../components/DataViews.astro';
@@ -11,9 +13,9 @@ Use four schema options to declare what the model sees and learns.
 
 | Option | Applies to | Behavior |
 | --- | --- | --- |
-| `predict: bool` | Leaf or child branch | Keep the answers out of the encoder on every split. Learn and score observed answers. At prediction, return an answer for each supplied position. A branch supervises all active descendant leaves. |
-| `hide: rf.HideInput` | Leaf or branch, including the root | Replace selected training inputs with a masked placeholder. Keep row positions. This option adds no objective and has no effect during validation, test, or prediction. |
-| `ablate: float` | Leaf or child branch | Drop the input and its targets during training. Draw once per record for a leaf or once per parent for a whole collection. |
+| `predict` | Leaf or child branch | Keep the answers out of the encoder on every split. Learn and score observed answers. At prediction, return an answer for each supplied position. A branch supervises all active descendant leaves. |
+| `hide` | Leaf or branch, including the root | Replace selected training inputs with a masked placeholder. Keep row positions. This option adds no objective and has no effect during validation, test, or prediction. |
+| `ablate` | Leaf or child branch | Drop the input and its targets during training. Draw once per record for a leaf or once per parent for a whole collection. |
 | `task` | Leaf or branch, including the root | Declare a learning task. `rf.reconstruct(...)` hides selected observations and uses their original values as answers. `rf.forecast(...)` and `rf.contrast(...)` apply to child branches. |
 
 `task: rf.Reconstruction | tuple[rf.Reconstruction, ...] | None` accepts one
@@ -389,8 +391,8 @@ Two more tasks work on the rows of a child branch. Both are described in
 
 | Task | Behavior |
 | --- | --- |
-| `rf.forecast(horizon=, targets=, known=())` | Hide the last `horizon` rows except the `known` children and learn the `targets` there. At prediction the trailing rows with null targets are forecast. |
-| `rf.contrast(width=, overlap=, mask=, weight=)` | Pull the rows of two crops of one history together on a branch with `fieldwise=False`. Prediction skips it, and it hides and answers no field. |
+| `rf.forecast(...)` | Hide the last `horizon` rows except the `known` children and learn the `targets` there. At prediction the trailing rows with null targets are forecast. |
+| `rf.contrast(...)` | Pull the rows of two crops of one history together on a branch with `fieldwise=False`. Prediction skips it, and it hides and answers no field. |
 
 ```python
 class Load(rf.Branch):

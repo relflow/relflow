@@ -118,20 +118,46 @@ export default defineConfig({
           collapsed: true,
           items: [
             { label: 'Overview', slug: 'advanced' },
-            { label: 'Data modules', slug: 'advanced/data-modules' },
-            { label: 'Training & learned state', slug: 'advanced/training' },
-            { label: 'Regularization', slug: 'advanced/regularization' },
-            { label: 'Custom data modules', slug: 'advanced/custom-data-modules' },
-            { label: 'Custom leaf types', slug: 'advanced/custom-data-types' },
-            { label: 'Online vocabulary', slug: 'advanced/online-vocabulary' },
-            { label: 'Mutations', slug: 'advanced/mutations' },
-            { label: 'Embeddings', slug: 'advanced/embeddings' },
-            { label: 'Distributed training & streaming', slug: 'advanced/distributed-data' },
-            { label: 'Checkpoints & model state', slug: 'advanced/checkpoints-and-state' },
-            { label: 'Command line', slug: 'advanced/command-line' },
-            { label: 'Masking & pretraining', slug: 'advanced/masking-and-pretraining' },
-            { label: 'Chronological branches', slug: 'advanced/chronological-branches' },
-            { label: 'Inference & deployment', slug: 'advanced/inference-and-deployment' },
+            {
+              label: 'Data',
+              items: [
+                { label: 'Data modules', slug: 'advanced/data-modules' },
+                { label: 'Distributed training & streaming', slug: 'advanced/distributed-data' },
+              ],
+            },
+            {
+              label: 'Modeling',
+              items: [
+                { label: 'Masking & pretraining', slug: 'advanced/masking-and-pretraining' },
+                { label: 'Chronological branches', slug: 'advanced/chronological-branches' },
+                { label: 'Regularization', slug: 'advanced/regularization' },
+              ],
+            },
+            {
+              label: 'Model state',
+              items: [
+                { label: 'Training & learned state', slug: 'advanced/training' },
+                { label: 'Online vocabulary', slug: 'advanced/online-vocabulary' },
+                { label: 'Checkpoints & model state', slug: 'advanced/checkpoints-and-state' },
+                { label: 'Mutations', slug: 'advanced/mutations' },
+              ],
+            },
+            {
+              label: 'Production',
+              items: [
+                { label: 'Inference & deployment', slug: 'advanced/inference-and-deployment' },
+                { label: 'Embeddings', slug: 'advanced/embeddings' },
+                { label: 'Command line', slug: 'advanced/command-line' },
+              ],
+            },
+            {
+              label: 'Extensions',
+              items: [
+                { label: 'Custom data modules', slug: 'advanced/custom-data-modules' },
+                // Also listed under Leaf types; its frontmatter sets prev/next for this position.
+                { label: 'Custom leaf types', slug: 'advanced/custom-data-types' },
+              ],
+            },
           ],
         },
         { label: 'API map', slug: 'api-map' },

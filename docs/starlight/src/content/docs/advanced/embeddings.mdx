@@ -1,6 +1,8 @@
 ---
 title: Embeddings
 description: Export learned context, identify nested representation records, and preserve model identity in downstream vector workflows.
+tableOfContents:
+  maxHeadingLevel: 2
 ---
 
 import ConceptPage from '../../../components/ConceptPage.astro';
@@ -27,7 +29,7 @@ ordinal as a permanent record identifier.
 
 A branch with `fieldwise=False` and `reduction=None` keeps one vector per row.
 With `embed=True` it writes one representation per row, with `parents` ending in
-the row ordinal and `output_index` `0`; a fieldwise branch keeps one per token.
+the row ordinal and `output_index=0`; a fieldwise branch keeps one per token.
 See [Chronological branches](/advanced/chronological-branches/#representations).
 
 The representation struct has these four fields. It does not use the rich

@@ -1,6 +1,8 @@
 ---
 title: Inference and deployment
 description: Stream batch predictions, bound direct requests, preserve output contracts, and tune the optional JSON/Arrow serving runtime.
+tableOfContents:
+  maxHeadingLevel: 2
 ---
 
 import DataViews from '../../../components/DataViews.astro';
@@ -233,9 +235,12 @@ an output format.
 
 | Request | Response and validation |
 | --- | --- |
-| `application/json`: one object | One prediction-row object. Optional Pydantic signatures validate the JSON representation. |
-| `application/json`: an array of objects | An array preserving request positions. Valid rows can be microbatched with other ready requests. |
-| `application/vnd.apache.arrow.stream`: Arrow IPC stream | Arrow IPC stream with the selected output schema. Arrow input is validated through preprocessing and the model; JSON signatures are not applied. |
+| JSON object | One prediction-row object. Optional Pydantic signatures validate the JSON representation. |
+| JSON array of objects | An array preserving request positions. Valid rows can be microbatched with other ready requests. |
+| Arrow IPC stream | Arrow IPC stream with the selected output schema. Arrow input is validated through preprocessing and the model; JSON signatures are not applied. |
+
+JSON requests use `Content-Type: application/json`; Arrow requests use
+`Content-Type: application/vnd.apache.arrow.stream`.
 
 For a small JSON client request:
 
@@ -262,9 +267,8 @@ with urlopen(request, timeout=10) as response:
     row = json.load(response)
     if row.get("error") is not None:
         raise ValueError(row["error"]["message"])
-    probability: float = row["predictions"]["returns_in_30d"][
-        "content"
-    ]["probability"]
+    prediction = row["predictions"]["returns_in_30d"]
+    probability: float = prediction["content"]["probability"]
 ```
 
 JSON settles dates, times, and durations to ISO 8601, bytes to URL-safe base64,
