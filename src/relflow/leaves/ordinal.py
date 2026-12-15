@@ -50,14 +50,14 @@ class Request(number.Request):
     # A specialized Request deliberately replaces its parent's discriminator.
     type: Literal["ordinal"] = "ordinal"  # pyrefly: ignore [bad-override-mutable-attribute]
     values: tuple[enum.Value, ...] | None = None
-    # Ordinal deliberately widens Number's numeric sentinels to declared labels, which may be strings.
+    # Ordinal deliberately widens Number's numeric sentinels to strings, which match string label columns.
     hurdle: Annotated[  # pyrefly: ignore [bad-override-mutable-attribute]
         Labels | None,
         pydantic.Field(
             description=(
-                "Sentinel rank, or with declared values a declared label, or a tuple of them, read as null "
-                "before statistics and states: a matching record stays present with a null value. Requires "
-                "nullable=True. None disables it."
+                "Sentinel value, or tuple of values, read as null before ranking: a matching record stays "
+                "present with a null value and never gets a rank. With declared values it has the labels' type "
+                "and is not itself a label. Requires nullable=True. None disables it."
             ),
         ),
     ] = None
@@ -94,7 +94,10 @@ class Request(number.Request):
         return check(value, leaf="Ordinal", labels=True)
 
     def require_sentinels(self) -> None:
-        """Require declared labels as sentinels when values are declared, and numeric ranks otherwise."""
+        """Keep sentinels outside the declared labels and of their type, and numeric for integer ranks.
+
+        A sentinel is read as null before ranking, so it can never be a label itself.
+        """
         super().require_sentinels()
         if self.hurdle is None:
             return
@@ -105,17 +108,21 @@ class Request(number.Request):
                     raise ValueError(
                         f"Ordinal hurdle {self.hurdle!r} contains the string {sentinel!r}, but values is not "
                         "declared, so this field reads integer ranks; use an integer sentinel such as -1, or "
-                        f"declare values that include {sentinel!r}"
+                        "declare ordered string values"
                     )
             return
         kind = type(self.values[0])
         for sentinel in sentinels:
-            if type(sentinel) is not kind or sentinel not in self.values:
+            if type(sentinel) is not kind:
                 raise ValueError(
-                    f"Ordinal hurdle {sentinel!r} ({type(sentinel).__name__}) is not one of the declared values "
-                    f"{self.values!r} ({kind.__name__}); with declared values, hurdle must name a declared label "
-                    f"of the same type. Add {sentinel!r} to values, or name a declared label such as "
-                    f"{self.values[-1]!r}"
+                    f"Ordinal hurdle {sentinel!r} is a {type(sentinel).__name__}, but the declared values "
+                    f"{self.values!r} are {kind.__name__}; a hurdle must have the labels' type to match their "
+                    f"column. Use a {kind.__name__} sentinel"
+                )
+            if sentinel in self.values:
+                raise ValueError(
+                    f"Ordinal hurdle {sentinel!r} is one of the declared values {self.values!r}; a hurdle is "
+                    f"read as null, so it cannot also be a label. Remove {sentinel!r} from values or from hurdle"
                 )
 
     @pydantic.field_serializer("values", when_used="json")
@@ -222,11 +229,12 @@ class Encoding(number.Encoding):
         if pa.types.is_dictionary(values.type):
             values = pc.dictionary_decode(values)  # pyrefly: ignore [missing-attribute]
         values = nullify(values, selected.present)
+        # Sentinels become nulls before ranking: they never get a rank, never trip the integer, range or
+        # undeclared-label checks below, and typos still fail those checks.
+        values = censor(values, request.hurdle, leaf_type=LEAF_TYPES[request.type], address=address)
         if pa.types.is_null(values.type):
             ranks = pc.cast(values, pa.int64())
         elif request.values is None:
-            # A sentinel leaves before the integer and range checks, so huge sentinels such as 2**60 never trip them.
-            values = censor(values, request.hurdle, leaf_type=LEAF_TYPES[request.type], address=address)
             if not pa.types.is_integer(values.type):
                 raise ValueError(
                     f"Ordinal field at '{address}' expects integer ranks, got {values.type}; "
@@ -266,11 +274,6 @@ class Encoding(number.Encoding):
                     "declare it in values or normalize the source"
                 )
             ranks = pc.cast(ranks, pa.int64())
-            if request.hurdle is not None:
-                # Sentinels are declared labels with ranks, so typos still fail the undeclared-label check above.
-                sentinels = request.hurdle if isinstance(request.hurdle, tuple) else (request.hurdle,)
-                hidden = pa.array([request.values.index(label) for label in sentinels], type=pa.int64())
-                ranks = nullify(ranks, pc.invert(pc.is_in(ranks, value_set=hidden)))
         # Ranks are derived values: Number's sentinel screen must not run on them.
         return super().tensorize(
             replace(sources, inputs=(Projection(ranks, selected.present),)),
