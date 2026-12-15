@@ -19,6 +19,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.ragged import RaggedField
 from relflow.distributed import all_gather_object, broadcast_object, is_distributed
 from relflow.leaves.base import (
+    LEAF_TYPES,
     Context,
     DecoderBase,
     EmbedderBase,
@@ -34,6 +35,7 @@ from relflow.leaves.output import array, struct
 from relflow.leaves.shared import interprocess
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
 from relflow.leaves.shared.digest import Digest
+from relflow.leaves.shared.hurdle import Numbers, check, require, screen, warn
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
@@ -154,6 +156,15 @@ class Request(RequestBase):
     compression: Annotated[int, pydantic.Field(ge=10)] = 100
     n_bands: Annotated[int, pydantic.Field(gt=0)] = 8
     objective: Literal["mae", "mse", "huber"] = "mae"
+    hurdle: Annotated[
+        Numbers | None,
+        pydantic.Field(
+            description=(
+                "Sentinel value, or tuple of values, read as null before the digest and states: a matching "
+                "record stays present with a null value. Requires nullable=True. None disables it."
+            ),
+        ),
+    ] = None
 
     if TYPE_CHECKING:
 
@@ -163,9 +174,25 @@ class Request(RequestBase):
             compression: int = 100,
             n_bands: int = 8,
             objective: Literal["mae", "mse", "huber"] = "mae",
+            hurdle: float | tuple[float, ...] | None = None,
             type: Literal["quantile"] = "quantile",
             **options: Unpack[FieldOptions],
         ) -> None: ...
+
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> object:
+        return check(value, leaf="Quantile", labels=False)
+
+    @pydantic.model_validator(mode="after")
+    def check_nullable(self) -> Self:
+        require("Quantile", self.hurdle, self.nullable)
+        return self
+
+    def post_bind_validate(self) -> None:
+        super().post_bind_validate()
+        # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
+        require("Quantile", self.hurdle, self.nullable)
 
     @classmethod
     def normalization(
@@ -265,10 +292,12 @@ class Encoding(EncodingBase[torch.Tensor]):
         context: Context,
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
         address = sources.address
+        request = cast(Request, schema.requests[address])
+        # Sentinels become nulls before pristine() assigns states, so the digest binding, inputs and targets omit them.
+        sources = screen(sources, request.hurdle, leaf_type=LEAF_TYPES[request.type])
         projection, context, observation, binding = resolve(sources, schema=schema, context=context)
         input, target = projection.split()
         present, trainable, inferred = masks(projection)
-        request = cast(Request, schema.requests[address])
         digest = context.state if isinstance(context.state, Digest) else Digest(request.compression)
 
         content, state = encode(input, address=address)
@@ -339,6 +368,8 @@ class Embedder(EmbedderBase):
         self.linear = torch.nn.Linear(2 * request.n_bands + 1, schema.d_model)
         self.register_buffer("frequencies", torch.arange(1, request.n_bands + 1).float() * math.pi)
         self.frequencies: torch.Tensor
+        if request.hurdle is not None:
+            warn(LEAF_TYPES[request.type].name, address, request.hurdle)
 
     @property
     def context(self) -> Snapshot:

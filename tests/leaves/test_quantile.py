@@ -1,5 +1,7 @@
 """Percentile coordinates preserve numeric state, units, and training ownership."""
 
+import math
+from logging.handlers import BufferingHandler
 from pathlib import Path
 
 import lightning.pytorch as lit
@@ -7,12 +9,15 @@ import pyarrow as pa
 import pydantic
 import pytest
 import torch
+import yaml
 from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.iterables import encode
+from relflow.logging import logger
 from relflow.model.binding import bind
 from relflow.schema.enums import Metric, State, TensorKey
+from relflow.schema.experiment import Schema
 from relflow.schema.packages import Prediction
 
 ADDRESS = rf.Address("amount")
@@ -553,3 +558,238 @@ def test_quantile_readout_stays_wide_under_autocast():
 
     assert payload["percentile"].dtype == torch.float32
     assert payload[TensorKey.content].dtype == torch.float64
+
+
+def trained(**options) -> rf.Model:
+    configured = model(hurdle=-1, **options)
+    configured.encode(values(10, -1, 30, -1), strata=rf.Strata.train)
+    return configured
+
+
+def named(name: str):
+    return lambda node: getattr(node, "name", None) == name
+
+
+def logged(action) -> list[str]:
+    """Return the hurdle warnings logged while ``action`` runs."""
+    records = BufferingHandler(capacity=100)
+    records.setLevel("WARNING")
+    logger.logger.addHandler(records)
+    try:
+        action()
+    finally:
+        logger.logger.removeHandler(records)
+    return [record.getMessage() for record in records.buffer if "hurdle=" in record.getMessage()]
+
+
+def leaf(checkpoint: dict, name: str) -> dict:
+    return next(entry for entry in checkpoint["schema"]["fields"]["fields"] if entry["name"] == name)
+
+
+@pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.predict])
+def test_quantile_hurdle_reads_sentinels_as_null_in_every_stratum(strata):
+    configured = trained()
+
+    field = configured.encode(values(10, -1, None, 30), strata=strata)[ADDRESS]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+    assert field.raw.flatten().tolist()[1:3] == [0, 0]
+    assert field.content.flatten().tolist()[1:3] == [0.5, 0.5]
+
+
+def test_quantile_hurdle_keeps_sentinels_out_of_the_digest():
+    statistics = normalization(trained())
+
+    assert statistics["count"] == 2
+    assert statistics["minimum"] == 10.0
+
+
+@pytest.mark.parametrize(
+    "options", [{"predict": True}, {"task": rf.reconstruct(rate=1.0)}], ids=["predict", "reconstruct"]
+)
+def test_quantile_hurdle_keeps_target_sentinels_out_of_the_digest(options):
+    configured = model(hurdle=-1, **options)
+
+    field = configured.encode(values(10, -1, 30, -1), strata=rf.Strata.train)[ADDRESS]
+
+    assert field.targets[TensorKey.state].flatten().tolist() == [State.valued, State.null, State.valued, State.null]
+    statistics = normalization(configured)
+    assert statistics["count"] == 2
+    assert statistics["minimum"] == 10.0
+
+
+@pytest.mark.parametrize(
+    "column",
+    [
+        pa.array([10.0, -1.0, 30.0, -1.0]).dictionary_encode(),
+        pa.array([10, -1, 30, -1], type=pa.int64()),
+        pa.array([10, -1, 30, -1], type=pa.int32()).dictionary_encode(),
+    ],
+    ids=["dictionary-float", "integer", "dictionary-integer"],
+)
+def test_quantile_hurdle_matches_dictionary_and_integer_columns(column):
+    configured = model(hurdle=-1)
+
+    field = configured.encode(pa.table({"amount": column}), strata=rf.Strata.train)[ADDRESS]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.valued, State.null]
+    assert normalization(configured)["count"] == 2
+
+
+def test_quantile_hurdle_tuple_matches_every_sentinel():
+    configured = model(hurdle=(-1, 999))
+
+    field = configured.encode(values(10, -1, 999, 30), strata=rf.Strata.train)[ADDRESS]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+    assert normalization(configured)["count"] == 2
+
+
+def test_quantile_hurdle_absent_from_the_data_changes_nothing():
+    plain = model()
+    screened = model(hurdle=-1)
+    for configured in (plain, screened):
+        configured.encode(values(10, 20, 30), strata=rf.Strata.train)
+
+    expected = plain.encode(values(15, None, 25))[ADDRESS]
+    actual = screened.encode(values(15, None, 25))[ADDRESS]
+
+    assert torch.equal(actual.state, expected.state)
+    assert torch.equal(actual.raw, expected.raw)
+    assert torch.equal(actual.content, expected.content)
+    assert normalization(screened) == normalization(plain)
+
+
+@pytest.mark.parametrize("sentinel", [0, 0.0, -0.0], ids=["int", "float", "negative-zero"])
+def test_quantile_hurdle_zero_matches_both_signed_zeros(sentinel):
+    configured = model(hurdle=sentinel)
+
+    field = configured.encode(values(0.0, -0.0, 5.0, None), strata=rf.Strata.train)[ADDRESS]
+
+    assert field.state.flatten().tolist() == [State.null, State.null, State.valued, State.null]
+    assert normalization(configured)["count"] == 1
+
+
+def test_quantile_without_hurdle_keeps_negative_values_valued():
+    assert rf.Quantile().hurdle is None
+    field = model().encode(values(-1), strata=rf.Strata.train)[ADDRESS]
+    assert field.state.flatten().tolist() == [State.valued]
+
+
+@pytest.mark.parametrize(
+    "value", [math.inf, -math.inf, math.nan, True, (), "x"], ids=["inf", "-inf", "nan", "bool", "empty", "string"]
+)
+def test_quantile_hurdle_rejects_values_that_cannot_be_sentinels(value):
+    with pytest.raises(pydantic.ValidationError, match="Quantile hurdle"):
+        rf.Quantile(hurdle=value)
+
+
+def test_quantile_hurdle_with_nullable_false_is_rejected_at_construction():
+    with pytest.raises(pydantic.ValidationError, match=r"Quantile sets hurdle=-1 and nullable=False"):
+        rf.Quantile(hurdle=-1, nullable=False)
+
+
+def test_quantile_hurdle_with_nullable_false_is_rejected_from_yaml(tmp_path: Path):
+    path = tmp_path / "model.yaml"
+    declaration = {"type": "quantile", "hurdle": -1, "nullable": False}
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"amount": declaration}}))
+
+    with pytest.raises(ValueError, match=r"Quantile sets hurdle=-1 and nullable=False"):
+        rf.Model.from_yaml(path)
+
+
+def test_quantile_hurdle_with_nullable_false_is_rejected_from_a_checkpoint(tmp_path: Path):
+    path = tmp_path / "model.ckpt"
+    model(hurdle=-1).save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    leaf(checkpoint, "amount")["nullable"] = False
+    torch.save(checkpoint, path)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        rf.Model.load(path)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_quantile_update_cannot_forbid_nulls_on_a_hurdle_field(validate: bool):
+    configured = model(hurdle=-1)
+
+    with pytest.raises(ValueError, match=r"Quantile sets hurdle=-1 and nullable=False"):
+        configured.update(named("amount"), validate=validate, nullable=False)
+
+    assert configured.schema.requests[ADDRESS].nullable is True
+    assert configured.encode(values(10, -1))[ADDRESS].state.flatten().tolist() == [State.valued, State.null]
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_quantile_update_cannot_add_a_hurdle_to_a_field_that_forbids_nulls(validate: bool):
+    configured = model(nullable=False)
+
+    with pytest.raises(ValueError, match=r"Quantile sets hurdle=-1 and nullable=False"):
+        configured.update(named("amount"), validate=validate, hurdle=-1)
+
+    assert configured.schema.requests[ADDRESS].hurdle is None
+
+
+def test_quantile_override_cannot_forbid_nulls_on_a_hurdle_field():
+    configured = model(hurdle=-1)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        with configured.override(named("amount"), validate=False, nullable=False):
+            pytest.fail("override entered with a hurdle on a field that forbids nulls")
+
+    assert configured.schema.requests[ADDRESS].nullable is True
+
+
+def test_quantile_extend_cannot_add_a_hurdle_field_that_forbids_nulls():
+    configured = model()
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        configured.extend(lambda node: node.address == "/", risk=rf.Quantile(hurdle=-1, nullable=False))
+
+    assert rf.Address("/", "risk") not in configured.schema.requests
+
+
+@pytest.mark.parametrize("value", [-1, (-1, 999.5)], ids=["single", "tuple"])
+def test_quantile_hurdle_round_trips_through_schema_yaml_and_checkpoint(value, tmp_path: Path):
+    configured = model(hurdle=value)
+    configured.encode(values(10, -1, 30, 999.5), strata=rf.Strata.train)
+
+    schema = Schema.model_validate_json(configured.schema.model_dump_json(round_trip=True))
+    assert schema.requests[ADDRESS].hurdle == value
+
+    declaration = configured.schema.requests[ADDRESS].model_dump(mode="json", exclude={"name"})
+    path = tmp_path / "model.yaml"
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"amount": declaration}}))
+    assert rf.Model.from_yaml(path).schema.requests[ADDRESS].hurdle == value
+
+    checkpoint = tmp_path / "model.ckpt"
+    configured.save(checkpoint)
+    restored = rf.Model.load(checkpoint)
+    assert restored.schema.requests[ADDRESS].hurdle == value
+    assert normalization(restored) == normalization(configured)
+    probe = values(10, -1, None, 30)
+    assert torch.equal(restored.encode(probe)[ADDRESS].state, configured.encode(probe)[ADDRESS].state)
+
+
+def test_quantile_checkpoint_saved_before_hurdle_existed_still_loads(tmp_path: Path):
+    configured = model()
+    configured.encode(values(10, -1, 30), strata=rf.Strata.train)
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    assert leaf(checkpoint, "amount").pop("hurdle") is None
+    torch.save(checkpoint, path)
+
+    restored = rf.Model.load(path)
+
+    assert restored.schema.requests[ADDRESS].hurdle is None
+    assert normalization(restored) == normalization(configured)
+    assert restored.encode(values(-1))[ADDRESS].state.flatten().tolist() == [State.valued]
+
+
+def test_quantile_hurdle_warns_once_with_its_leaf_type_name():
+    assert logged(lambda: model(hurdle=-1)) == [
+        "leaf type 'quantile' at address '/amount' reads values equal to -1 as null (hurdle=-1); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    ]
+    assert logged(model) == []
