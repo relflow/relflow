@@ -1,5 +1,6 @@
 import ast
 import math
+from logging.handlers import BufferingHandler
 from pathlib import Path
 
 import numpy as np
@@ -12,6 +13,8 @@ from relflow.data.query import Projection
 from relflow.data.ragged import Sources
 from relflow.leaves.base import LEAF_TYPES
 from relflow.leaves.shared import hurdle
+from relflow.logging import logger
+from relflow.logging.config import CONTEXT
 from relflow.schema.enums import State, Strata
 
 ADDRESS = rf.Address("/", "amount")
@@ -270,6 +273,28 @@ def test_require_rejects_a_hurdle_on_a_field_that_forbids_nulls():
 @pytest.mark.parametrize(("sentinel", "nullable"), [(-1, True), (None, False), (None, True)])
 def test_require_accepts_nullable_fields_and_fields_without_a_hurdle(sentinel, nullable):
     assert hurdle.require("Number", sentinel, nullable) is None
+
+
+@pytest.mark.parametrize(
+    ("sentinel", "shown"),
+    [(-1, "-1 as null (hurdle=-1)"), ((-1, 999.5), "-1 or 999.5 as null (hurdle=(-1, 999.5))")],
+    ids=["single", "tuple"],
+)
+def test_warn_names_the_field_and_its_sentinels(sentinel, shown):
+    records = BufferingHandler(capacity=10)
+    records.setLevel("WARNING")
+    logger.logger.addHandler(records)
+    try:
+        hurdle.warn("number", ADDRESS, sentinel)
+    finally:
+        logger.logger.removeHandler(records)
+
+    (record,) = records.buffer
+    assert record.getMessage() == (
+        f"leaf type 'number' at address '/amount' reads values equal to {shown}; "
+        "they are excluded from statistics and answers and predicted as the null state."
+    )
+    assert getattr(record, CONTEXT) == {"component": "leaf", "address": "/amount"}
 
 
 def test_shared_data_and_model_code_never_import_the_hurdle_helper():

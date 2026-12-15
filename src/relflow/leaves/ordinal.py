@@ -221,7 +221,8 @@ class Encoding(number.Encoding):
                     "declare it in values or normalize the source"
                 )
             ranks = pc.cast(ranks, pa.int64())
-        return super().new(
+        # Ranks are derived values: Number's sentinel screen must not run on them.
+        return super().tensorize(
             replace(sources, inputs=(Projection(ranks, selected.present),)),
             schema=schema,
             context=context,

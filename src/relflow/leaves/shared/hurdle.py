@@ -19,6 +19,7 @@ from pydantic import StrictFloat, StrictInt, StrictStr
 
 from relflow.data.geometry import nullify
 from relflow.data.query import Projection
+from relflow.logging import logger
 
 if TYPE_CHECKING:
     from relflow.data.ragged import Sources
@@ -86,6 +87,19 @@ def require(leaf: str, hurdle: object | None, nullable: bool) -> None:
             "which nullable=False rejects. Remove nullable=False, or remove hurdle and replace the sentinel "
             "in a preprocessor"
         )
+
+
+def warn(leaf: str, address: Address, hurdle: object) -> None:
+    """Report that a field reads its sentinels as null; the leaf type calls this when it builds the field.
+
+    ``leaf`` is the registered leaf type name, such as ``"number"``.
+    """
+    sentinels = hurdle if isinstance(hurdle, tuple) else (hurdle,)
+    shown = " or ".join(repr(sentinel) for sentinel in sentinels)
+    logger.bind(component="leaf", address=str(address)).warning(
+        f"leaf type '{leaf}' at address '{address}' reads values equal to {shown} as null (hurdle={hurdle!r}); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    )
 
 
 def represent(sentinel: int | float | str, datatype: pa.DataType) -> int | float | str | None:
@@ -202,4 +216,4 @@ def screen(sources: Sources, hurdle: object | None, *, leaf_type: LeafType) -> S
     return replace(sources, inputs=inputs)
 
 
-__all__ = ["Labels", "Numbers", "censor", "check", "represent", "require", "screen"]
+__all__ = ["Labels", "Numbers", "censor", "check", "require", "screen", "warn"]

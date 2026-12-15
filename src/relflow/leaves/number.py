@@ -17,6 +17,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.ragged import RaggedField
 from relflow.distributed import all_gather
 from relflow.leaves.base import (
+    LEAF_TYPES,
     Context,
     DecoderBase,
     EmbedderBase,
@@ -30,6 +31,7 @@ from relflow.leaves.base import (
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared import copula
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
+from relflow.leaves.shared.hurdle import Numbers, check, require, screen, warn
 from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.logging import logger
@@ -126,6 +128,16 @@ class Numeric(RequestBase):
         """Whether the target trains on the signed log scale: the median-preserving ``"mae"`` objective does."""
         return self.objective == Objective.mae
 
+    def sentinels(self) -> object | None:
+        """Name the source values this leaf reads as null before tensorizing, or None for none.
+
+        Numeric reads no sentinels. A Numeric subclass opts in by overriding
+        this method; Number returns its ``hurdle``. A type that derives its
+        values and then calls ``super().new`` has its sentinels matched against
+        the derived values.
+        """
+        return None
+
     @classmethod
     def normalization(
         cls,
@@ -168,6 +180,15 @@ class Numeric(RequestBase):
 @number.register(Component.Request)
 class Request(Numeric):
     type: Literal["number"] = "number"
+    hurdle: Annotated[
+        Numbers | None,
+        pydantic.Field(
+            description=(
+                "Sentinel value, or tuple of values, read as null before statistics and states: a matching "
+                "record stays present with a null value. Requires nullable=True. None disables it."
+            ),
+        ),
+    ] = None
 
     if TYPE_CHECKING:
 
@@ -179,9 +200,28 @@ class Request(Numeric):
             offset: int = 4,
             alpha: float | None = None,
             objective: Objective | Literal["mae", "mse", "huber"] = Objective.mae,
+            hurdle: float | tuple[float, ...] | None = None,
             type: Literal["number"] = "number",
             **options: Unpack[FieldOptions],
         ) -> None: ...
+
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> object:
+        return check(value, leaf="Number", labels=False)
+
+    @pydantic.model_validator(mode="after")
+    def check_nullable(self) -> Self:
+        require("Number", self.hurdle, self.nullable)
+        return self
+
+    def post_bind_validate(self) -> None:
+        super().post_bind_validate()
+        # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
+        require("Number", self.hurdle, self.nullable)
+
+    def sentinels(self) -> object | None:
+        return self.hurdle
 
 
 def compress(values: torch.Tensor) -> torch.Tensor:
@@ -275,6 +315,19 @@ class Encoding(EncodingBase[torch.Tensor]):
         schema: Schema,
         context: Context,
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
+        request = cast(Numeric, schema.requests[sources.address])
+        screened = screen(sources, request.sentinels(), leaf_type=LEAF_TYPES[request.type])
+        return cls.tensorize(screened, schema=schema, context=context)
+
+    @classmethod
+    def tensorize(
+        cls,
+        sources: Sources,
+        *,
+        schema: Schema,
+        context: Context,
+    ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
+        """Tensorize sources whose values are already final; leaf types that derive their numbers call this."""
         address = sources.address
         projection, context, observation, binding = resolve(sources, schema=schema, context=context)
         input, target = projection.split()
@@ -474,6 +527,8 @@ class Embedder(EmbedderBase):
         self.max_fourier_input: torch.Tensor
 
         self.normalizers = torch.nn.ModuleDict({name: GlobalOnlineNormalizer(alpha=request.alpha) for name in LANES})
+        if (sentinels := request.sentinels()) is not None:
+            warn(LEAF_TYPES[request.type].name, address, sentinels)
 
     def clamp(self, content: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
         bound = self.max_fourier_input.to(device=content.device, dtype=content.dtype)
