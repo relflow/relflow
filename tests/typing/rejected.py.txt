@@ -29,6 +29,12 @@ rf.Quantile(n_bands="eight")  # rejected
 rf.Quantile(objective="l2")  # rejected
 rf.Quantile(jitter=0.1)  # rejected
 rf.Quantile("amount")  # rejected
+rf.Duration(query=("start", "end"), hurdle=2)  # rejected
+rf.Number(hurdle="n/a")  # rejected
+rf.Quantile(hurdle="n/a")  # rejected
+rf.Number(hurdle=(-1, "n/a"))  # rejected
+rf.Number(hurdle=[-1])  # rejected
+rf.Ordinal(values=(b"low", b"high"), hurdle=b"n/a")  # rejected
 rf.Category(size=16, notes="Merchant label")  # rejected
 rf.Enum()  # rejected
 rf.Enum(values=["yes", "no"])  # rejected
