@@ -122,6 +122,7 @@ export default defineConfig({
               label: 'Data',
               items: [
                 { label: 'Data modules', slug: 'advanced/data-modules' },
+                { label: 'Hurdle', slug: 'advanced/hurdle' },
                 { label: 'Distributed training & streaming', slug: 'advanced/distributed-data' },
               ],
             },

@@ -179,10 +179,11 @@ protocol, revisions, controls, seeds, budgets, and provenance.
   Do not fill unwritten sections with new tutorials; the purchase quickstart was
   deliberately removed. Explain inputs,
   learning, and outputs before architecture details.
-- Advanced Usage owns data modules and preprocessing, training and learned state,
-  regularization, custom data modules/types, online vocabulary, mutations,
-  embeddings, distributed data, checkpoints and state, masking/pretraining, and
-  inference/deployment. Keep basic predictions in Core Concepts. Mutations and
+- Advanced Usage owns data modules and preprocessing, hurdle sentinels,
+  training and learned state, regularization, custom data modules/types, online
+  vocabulary, mutations, embeddings, distributed data, checkpoints and state,
+  masking/pretraining, and inference/deployment. Leaf type pages list `hurdle`
+  in their options tables only; its behavior lives on the Hurdle page. Keep basic predictions in Core Concepts. Mutations and
   embeddings retain the six-case selector through `ConceptPage.astro`, with
   lesson data in `src/data/advanced/`. Other advanced pages may use a focused
   example. Verify leaf type protocols and lifecycle claims against named source
