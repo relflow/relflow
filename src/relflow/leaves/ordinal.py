@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any, Literal, Self, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, Unpack, cast
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -14,9 +14,10 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.geometry import nullify
 from relflow.data.query import Projection
 from relflow.leaves import enum, number
-from relflow.leaves.base import Context, EncodingBase, LeafType
+from relflow.leaves.base import LEAF_TYPES, Context, EncodingBase, LeafType
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared.counter import Counter
+from relflow.leaves.shared.hurdle import Labels, censor, check
 from relflow.leaves.shared.rebuild import compatible
 from relflow.leaves.shared.vocabulary import canonical
 from relflow.schema.enums import Component, Strata, TensorKey
@@ -49,6 +50,17 @@ class Request(number.Request):
     # A specialized Request deliberately replaces its parent's discriminator.
     type: Literal["ordinal"] = "ordinal"  # pyrefly: ignore [bad-override-mutable-attribute]
     values: tuple[enum.Value, ...] | None = None
+    # Ordinal deliberately widens Number's numeric sentinels to declared labels, which may be strings.
+    hurdle: Annotated[  # pyrefly: ignore [bad-override-mutable-attribute]
+        Labels | None,
+        pydantic.Field(
+            description=(
+                "Sentinel rank, or with declared values a declared label, or a tuple of them, read as null "
+                "before statistics and states: a matching record stays present with a null value. Requires "
+                "nullable=True. None disables it."
+            ),
+        ),
+    ] = None
 
     if TYPE_CHECKING:
 
@@ -61,6 +73,7 @@ class Request(number.Request):
             offset: int = 4,
             alpha: float | None = None,
             objective: number.Objective | Literal["mae", "mse", "huber"] = number.Objective.mae,
+            hurdle: float | str | tuple[float | str, ...] | None = None,
             type: Literal["ordinal"] = "ordinal",
             **options: Unpack[FieldOptions],
         ) -> None: ...
@@ -74,6 +87,45 @@ class Request(number.Request):
             return enum.Request.check_values(values)
         except (ValueError, TypeError) as error:
             raise ValueError(str(error).replace("Enum", "Ordinal")) from error
+
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> object:
+        return check(value, leaf="Ordinal", labels=True)
+
+    @pydantic.model_validator(mode="after")
+    def check_labels(self) -> Self:
+        self.require_labels()
+        return self
+
+    def post_bind_validate(self) -> None:
+        super().post_bind_validate()
+        # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
+        self.require_labels()
+
+    def require_labels(self) -> None:
+        """Require declared labels as sentinels when values are declared, and numeric ranks otherwise."""
+        if self.hurdle is None:
+            return
+        sentinels = self.hurdle if isinstance(self.hurdle, tuple) else (self.hurdle,)
+        if self.values is None:
+            for sentinel in sentinels:
+                if isinstance(sentinel, str):
+                    raise ValueError(
+                        f"Ordinal hurdle {self.hurdle!r} contains the string {sentinel!r}, but values is not "
+                        "declared, so this field reads integer ranks; use an integer sentinel such as -1, or "
+                        f"declare values that include {sentinel!r}"
+                    )
+            return
+        kind = type(self.values[0])
+        for sentinel in sentinels:
+            if type(sentinel) is not kind or sentinel not in self.values:
+                raise ValueError(
+                    f"Ordinal hurdle {sentinel!r} ({type(sentinel).__name__}) is not one of the declared values "
+                    f"{self.values!r} ({kind.__name__}); with declared values, hurdle must name a declared label "
+                    f"of the same type. Add {sentinel!r} to values, or name a declared label such as "
+                    f"{self.values[-1]!r}"
+                )
 
     @pydantic.field_serializer("values", when_used="json")
     def serialize_values(self, values: tuple[enum.Value, ...] | None) -> list[Any] | None:
@@ -182,6 +234,8 @@ class Encoding(number.Encoding):
         if pa.types.is_null(values.type):
             ranks = pc.cast(values, pa.int64())
         elif request.values is None:
+            # A sentinel leaves before the integer and range checks, so huge sentinels such as 2**60 never trip them.
+            values = censor(values, request.hurdle, leaf_type=LEAF_TYPES[request.type], address=address)
             if not pa.types.is_integer(values.type):
                 raise ValueError(
                     f"Ordinal field at '{address}' expects integer ranks, got {values.type}; "
@@ -221,6 +275,11 @@ class Encoding(number.Encoding):
                     "declare it in values or normalize the source"
                 )
             ranks = pc.cast(ranks, pa.int64())
+            if request.hurdle is not None:
+                # Sentinels are declared labels with ranks, so typos still fail the undeclared-label check above.
+                sentinels = request.hurdle if isinstance(request.hurdle, tuple) else (request.hurdle,)
+                hidden = pa.array([request.values.index(label) for label in sentinels], type=pa.int64())
+                ranks = nullify(ranks, pc.invert(pc.is_in(ranks, value_set=hidden)))
         # Ranks are derived values: Number's sentinel screen must not run on them.
         return super().tensorize(
             replace(sources, inputs=(Projection(ranks, selected.present),)),

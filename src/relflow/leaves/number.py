@@ -212,13 +212,14 @@ class Request(Numeric):
 
     @pydantic.model_validator(mode="after")
     def check_nullable(self) -> Self:
-        require("Number", self.hurdle, self.nullable)
+        # Subclasses such as Ordinal inherit this check, so the message names the request's own type.
+        require(self.type.capitalize(), self.hurdle, self.nullable)
         return self
 
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
         # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
-        require("Number", self.hurdle, self.nullable)
+        require(self.type.capitalize(), self.hurdle, self.nullable)
 
     def sentinels(self) -> object | None:
         return self.hurdle
