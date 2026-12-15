@@ -92,11 +92,40 @@ aligned result per supplied retained record.
 | `jitter` | `0.0` | Move each training rank by up to this many standard-normal units of rank while preserving targets. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent to `-n_bands`; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
+| `hurdle` | `None` | Read a sentinel value, or a tuple of them, as missing before ranking; see [Hurdle](#hurdle). |
 
 Changing the declaration changes what learned ranks mean. A checkpoint with a
 different declaration is rejected rather than silently reinterpreting its
 learned state. Ordinal uses keyword `values=(...)`; the positional-label syntax
 shown for Enum does not apply here.
+
+### Hurdle
+
+Declare a placeholder that marks a missing value with `hurdle`. It is read as
+null before ranking, so it never receives a rank and never appears in a
+prediction:
+
+```python
+class Ticket(rf.Model):
+    """One support ticket."""
+
+    priority = rf.Ordinal(values=("low", "medium", "high"), hurdle="n/a")
+    stage = rf.Ordinal(hurdle=-1)
+    escalated = rf.Boolean(predict=True)
+
+
+model = Ticket(preset="small")
+```
+
+With declared labels, each sentinel has the labels' scalar type and must not be
+one of them; inputs equal to a sentinel are exempt from the declared-label
+check. `"n/a"` above is a string because the labels are strings. Declarations of
+Boolean or bytes labels do not support `hurdle`. With integer ranks, sentinels
+are numbers, and a sentinel is removed before the ±2^53 range check. The record
+stays present with the [`null` state](/concepts/data-types/#state-vs-content),
+and the value is left out of rank normalization. Accepted values, the
+`nullable=True` requirement, and checkpoint compatibility otherwise follow
+[Number's hurdle](/data-types/number/#hurdle).
 
 ### Request methods
 
@@ -126,6 +155,8 @@ vocabulary or per-label counts helper.
 | Duplicate, mixed-type, or nonfinite declared labels | Declaration validation rejects the ordering. | Supply unique finite labels of one scalar type in the intended order. |
 | An undeclared label, non-integer bare rank, or rank outside ±2^53 | `ValueError` identifies the source contract violation. | Normalize labels, declare the full ordering, or use Number for continuous values. |
 | A checkpoint or encoded batch with a different declaration | `ValueError` rejects reinterpretation of existing ranks. | Use the matching model declaration and encode observations again. |
+| A `hurdle` that is a declared label, has another type than the labels, or is a string for integer ranks | Configuration validation rejects the option. | Choose a sentinel outside the declaration with the labels' type, or a number for integer ranks. |
+| A Boolean, NaN, infinite, or empty `hurdle`, or one combined with `nullable=False` | Configuration validation rejects the option. | Use one finite value or a non-empty tuple, and keep `nullable=True`. |
 
 ### Footguns
 

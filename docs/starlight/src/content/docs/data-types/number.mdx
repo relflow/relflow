@@ -94,6 +94,41 @@ structure is given below.
 | `jitter` | `0.0` | Move each training input by up to this many standard-normal units of rank; reconstruction targets stay pristine. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
+| `hurdle` | `None` | Read a sentinel value, or a tuple of them, as missing; see [Hurdle](#hurdle). |
+
+### Hurdle
+
+Some producers write a placeholder such as `-1` or `999` where a measurement
+is missing. Declare it with `hurdle` so the field reads it as missing instead
+of as a number:
+
+```python
+class Order(rf.Model):
+    """One order at checkout."""
+
+    order_total = rf.Number(hurdle=-1)
+    shipping_cost = rf.Number(hurdle=(-1, 999))
+    late = rf.Boolean(predict=True)
+
+
+model = Order(preset="small")
+```
+
+A value equal to a sentinel becomes a null before statistics and states are
+computed. The record stays present with the
+[`null` state](/concepts/data-types/#state-vs-content), the value is left out
+of normalization statistics, and a matching training answer is learned as the
+`null` state rather than regressed as a number. Matching compares numbers:
+`-1` also matches `-1.0`, `0` also matches `-0.0`, and a sentinel that the
+column's type cannot hold exactly matches nothing.
+
+A hurdle is one finite integer or float, or a non-empty tuple of them; a list
+is stored as a tuple. Booleans, NaN, infinities, strings, and empty tuples are
+rejected, and the field must keep `nullable=True`, the default. Building or
+loading a model logs a warning that names each hurdle field.
+
+Saved checkpoints record every Number field's `hurdle`, including the default
+`None`, so relflow versions that predate `hurdle` cannot load them.
 
 ### Request methods
 
@@ -125,6 +160,7 @@ dictionary does not change the model.
 | A list or record supplied as one numeric value | `ValueError`: Number expects scalar Arrow values. | Use a branch for repeated records or Vector for fixed-width coordinates. |
 | An integer outside ±2^53 | `ValueError`: float64 cannot represent the integer exactly. | Use Hash for identifiers, or rescale an actual measurement before encoding. |
 | Invalid `alpha`, Fourier extent, or objective | Configuration validation rejects the option. | Keep `alpha` unset or in `(0, 1)`, Fourier extents positive, and select a listed objective. |
+| A Boolean, NaN, infinite, string, or empty `hurdle`, or one combined with `nullable=False` | Configuration validation rejects the option. | Use a finite number or a non-empty tuple of numbers, and keep `nullable=True`. |
 
 ### Footguns
 

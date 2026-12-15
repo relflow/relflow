@@ -158,6 +158,10 @@ source with exactly one constant, one source with `delta=True` inside a
 branch, or two constants without queries. The
 numeric options operate on the derived duration and follow
 [Number's semantics](/data-types/number/#leaf-specific-parameters).
+Duration does not support Number's [`hurdle`](/data-types/number/#hurdle),
+because its values derive from timestamps: use Number with `hurdle` on a
+precomputed elapsed value, or replace sentinel timestamps with null in a
+[preprocessor](/advanced/data-modules/).
 
 ### Request methods
 
