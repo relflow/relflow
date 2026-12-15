@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Annotated, Any, Literal, Self, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, Unpack, cast
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -17,7 +17,7 @@ from relflow.leaves import enum, number
 from relflow.leaves.base import LEAF_TYPES, Context, EncodingBase, LeafType
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared.counter import Counter
-from relflow.leaves.shared.hurdle import Labels, censor, check
+from relflow.leaves.shared.hurdle import Labels, censor
 from relflow.leaves.shared.rebuild import compatible
 from relflow.leaves.shared.vocabulary import canonical
 from relflow.schema.enums import Component, Strata, TensorKey
@@ -50,6 +50,7 @@ class Request(number.Request):
     # A specialized Request deliberately replaces its parent's discriminator.
     type: Literal["ordinal"] = "ordinal"  # pyrefly: ignore [bad-override-mutable-attribute]
     values: tuple[enum.Value, ...] | None = None
+    labels: ClassVar[bool] = True
     # Ordinal deliberately widens Number's numeric sentinels to strings, which match string label columns.
     hurdle: Annotated[  # pyrefly: ignore [bad-override-mutable-attribute]
         Labels | None,
@@ -88,11 +89,6 @@ class Request(number.Request):
         except (ValueError, TypeError) as error:
             raise ValueError(str(error).replace("Enum", "Ordinal")) from error
 
-    @pydantic.field_validator("hurdle", mode="before")
-    @classmethod
-    def check_hurdle(cls, value: object) -> object:
-        return check(value, leaf="Ordinal", labels=True)
-
     def require_sentinels(self) -> None:
         """Keep sentinels outside the declared labels and of their type, and numeric for integer ranks.
 
@@ -112,12 +108,17 @@ class Request(number.Request):
                     )
             return
         kind = type(self.values[0])
+        if kind not in (int, float, str):
+            raise ValueError(
+                f"Ordinal hurdle {self.hurdle!r} cannot apply to {kind.__name__} values {self.values!r}: hurdle "
+                "sentinels are int, float or str. Remove hurdle, or replace the sentinel with null in a preprocessor"
+            )
         for sentinel in sentinels:
             if type(sentinel) is not kind:
                 raise ValueError(
-                    f"Ordinal hurdle {sentinel!r} is a {type(sentinel).__name__}, but the declared values "
-                    f"{self.values!r} are {kind.__name__}; a hurdle must have the labels' type to match their "
-                    f"column. Use a {kind.__name__} sentinel"
+                    f"Ordinal hurdle {sentinel!r} has type {type(sentinel).__name__}, but the declared values "
+                    f"{self.values!r} have type {kind.__name__}; a hurdle must have the labels' type to match "
+                    f"their column. Use a sentinel of type {kind.__name__}"
                 )
             if sentinel in self.values:
                 raise ValueError(

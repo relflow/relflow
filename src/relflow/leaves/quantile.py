@@ -35,7 +35,7 @@ from relflow.leaves.output import array, struct
 from relflow.leaves.shared import interprocess
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
 from relflow.leaves.shared.digest import Digest
-from relflow.leaves.shared.hurdle import Numbers, check, require, screen, warn
+from relflow.leaves.shared.hurdle import Numbers, check, recheck, require, screen, warn
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.packages import Parcel, Prediction
@@ -199,6 +199,7 @@ class Request(RequestBase):
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
         # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
+        recheck(self.hurdle, leaf="Quantile", labels=False)
         require("Quantile", self.hurdle, self.nullable)
 
     @classmethod

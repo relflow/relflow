@@ -79,6 +79,20 @@ def check(value: object, *, leaf: str, labels: bool) -> object:
     return tuple(value) if isinstance(value, (list, tuple)) else value
 
 
+def recheck(value: object, *, leaf: str, labels: bool) -> None:
+    """Reject a stored hurdle that ``check`` would reject, where pydantic validators did not run.
+
+    Mutations with ``validate=False`` store values as given, so a list cannot
+    be converted here and is rejected with a pointer to a tuple instead.
+    """
+    if isinstance(value, list):
+        raise ValueError(
+            f"{leaf} hurdle must be stored as a tuple, got the list {value!r}; pass a tuple such as "
+            f"{tuple(value)!r}, or update with validate=True"
+        )
+    check(value, leaf=leaf, labels=labels)
+
+
 def require(leaf: str, hurdle: object | None, nullable: bool) -> None:
     """Reject a sentinel on a field that forbids nulls: a hurdle produces nulls by design."""
     if hurdle is not None and not nullable:
@@ -218,4 +232,4 @@ def screen(sources: Sources, hurdle: object | None, *, leaf_type: LeafType) -> S
     return replace(sources, inputs=inputs)
 
 
-__all__ = ["Labels", "Numbers", "censor", "check", "require", "screen", "warn"]
+__all__ = ["Labels", "Numbers", "censor", "check", "recheck", "require", "screen", "warn"]

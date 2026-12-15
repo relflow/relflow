@@ -4,7 +4,7 @@ import enum
 import math
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import InitVar
-from typing import TYPE_CHECKING, Annotated, Literal, Self, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, Unpack, cast
 
 import numpy as np
 import pyarrow as pa
@@ -31,7 +31,7 @@ from relflow.leaves.base import (
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared import copula
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
-from relflow.leaves.shared.hurdle import Numbers, check, require, screen, warn
+from relflow.leaves.shared.hurdle import Numbers, check, recheck, require, screen, warn
 from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.logging import logger
@@ -202,6 +202,8 @@ class Numeric(RequestBase):
 @number.register(Component.Request)
 class Request(Numeric):
     type: Literal["number"] = "number"
+    # Whether sentinels may be strings; Ordinal's declared labels may be.
+    labels: ClassVar[bool] = False
     hurdle: Annotated[
         Numbers | None,
         pydantic.Field(
@@ -230,11 +232,15 @@ class Request(Numeric):
     @pydantic.field_validator("hurdle", mode="before")
     @classmethod
     def check_hurdle(cls, value: object) -> object:
-        return check(value, leaf="Number", labels=False)
+        # Subclasses such as Ordinal inherit this check, so messages and kinds follow the request's own type.
+        return check(value, leaf=str(cls.model_fields["type"].default).capitalize(), labels=cls.labels)
 
     def require_sentinels(self) -> None:
-        # Subclasses such as Ordinal inherit this rule, so the message names the request's own type.
-        require(self.type.capitalize(), self.hurdle, self.nullable)
+        # Subclasses such as Ordinal inherit these rules, so messages and kinds follow the request's own type.
+        leaf = self.type.capitalize()
+        # Mutations with validate=False skip check_hurdle, so stored values are checked again here.
+        recheck(self.hurdle, leaf=leaf, labels=self.labels)
+        require(leaf, self.hurdle, self.nullable)
 
     def post_bind_validate(self) -> None:
         super().post_bind_validate()

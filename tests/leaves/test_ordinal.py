@@ -429,9 +429,9 @@ def test_ordinal_hurdle_that_is_a_declared_label_is_rejected(values, hurdle):
 @pytest.mark.parametrize(
     ("values", "hurdle", "shown"),
     [
-        ((100, 20, 5), -1.0, "-1.0 is a float, but the declared values (100, 20, 5) are int"),
-        ((1.25, -3.5), 1, "1 is a int, but the declared values (1.25, -3.5) are float"),
-        (LABELS, -1, "-1 is a int, but the declared values ('low', 'mid', 'high') are str"),
+        ((100, 20, 5), -1.0, "-1.0 has type float, but the declared values (100, 20, 5) have type int"),
+        ((1.25, -3.5), 1, "1 has type int, but the declared values (1.25, -3.5) have type float"),
+        (LABELS, -1, "-1 has type int, but the declared values ('low', 'mid', 'high') have type str"),
     ],
     ids=["float-for-int", "int-for-float", "number-for-string"],
 )
@@ -673,3 +673,49 @@ def test_ordinal_hurdle_trains_one_batch_and_predicts():
     assert rf.Ordinal.normalization(configured, ADDRESS)["count"] == 2
     predicted = configured.predict(table.drop(["level"]))["predictions"].struct.field("level").struct.field("content")
     assert len(predicted) == 4 and set(predicted.to_list()) <= set(LABELS)
+
+
+@pytest.mark.parametrize("values", [(True, False), (b"low", b"high")], ids=["bool", "bytes"])
+def test_ordinal_hurdle_on_labels_it_cannot_match_suggests_no_rejected_type(values):
+    with pytest.raises(pydantic.ValidationError) as raised:
+        rf.Ordinal(values=values, hurdle=1)
+    message = str(raised.value)
+    assert f"cannot apply to {type(values[0]).__name__} values" in message
+    assert "sentinels are int, float or str" in message and "Remove hurdle" in message
+    assert "Use a sentinel of type" not in message
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (math.inf, "cannot contain an infinite value"),
+        (-math.inf, "cannot contain an infinite value"),
+        (math.nan, "cannot contain NaN"),
+        (True, "cannot contain a boolean"),
+        ((), "must list at least one sentinel"),
+        (["n/a"], "must be stored as a tuple, got the list ['n/a']"),
+    ],
+    ids=["inf", "-inf", "nan", "bool", "empty", "list"],
+)
+def test_ordinal_update_without_validation_still_rejects_invalid_hurdles(value, shown, tmp_path: Path):
+    configured = hurdled()
+
+    with pytest.raises(ValueError) as raised:
+        configured.update(named("level"), validate=False, hurdle=value)
+
+    assert str(raised.value).startswith("Ordinal hurdle") and shown in str(raised.value)
+    assert configured.schema.requests[ADDRESS].hurdle == SENTINEL
+    assert states(configured, ["low", SENTINEL]) == [State.valued, State.null]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert rf.Model.load(path).schema.requests[ADDRESS].hurdle == SENTINEL
+
+
+@pytest.mark.parametrize("value", [SENTINEL, ("n/a", "?")], ids=["single", "tuple"])
+def test_ordinal_update_without_validation_accepts_valid_hurdles(value):
+    configured = model(LABELS)
+
+    configured.update(named("level"), validate=False, hurdle=value)
+
+    assert configured.schema.requests[ADDRESS].hurdle == value
+    assert states(configured, ["low", SENTINEL]) == [State.valued, State.null]

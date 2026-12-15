@@ -809,3 +809,40 @@ def test_quantile_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
     path = tmp_path / "model.ckpt"
     configured.save(path)
     assert logged(lambda: rf.Model.load(path)) == [QUANTILE_WARNING]
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (math.inf, "cannot contain an infinite value"),
+        (-math.inf, "cannot contain an infinite value"),
+        (math.nan, "cannot contain NaN"),
+        (True, "cannot contain a boolean"),
+        ((), "must list at least one sentinel"),
+        ([-1], "must be stored as a tuple, got the list [-1]"),
+        ("x", "got the string 'x'"),
+    ],
+    ids=["inf", "-inf", "nan", "bool", "empty", "list", "string"],
+)
+def test_quantile_update_without_validation_still_rejects_invalid_hurdles(value, shown, tmp_path: Path):
+    configured = model(hurdle=-1)
+
+    with pytest.raises(ValueError) as raised:
+        configured.update(named("amount"), validate=False, hurdle=value)
+
+    assert str(raised.value).startswith("Quantile hurdle") and shown in str(raised.value)
+    assert configured.schema.requests[ADDRESS].hurdle == -1
+    assert configured.encode(values(10, -1))[ADDRESS].state.flatten().tolist() == [State.valued, State.null]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert rf.Model.load(path).schema.requests[ADDRESS].hurdle == -1
+
+
+@pytest.mark.parametrize("value", [-1, (-1, 999)], ids=["single", "tuple"])
+def test_quantile_update_without_validation_accepts_valid_hurdles(value):
+    configured = model()
+
+    configured.update(named("amount"), validate=False, hurdle=value)
+
+    assert configured.schema.requests[ADDRESS].hurdle == value
+    assert configured.encode(values(10, -1))[ADDRESS].state.flatten().tolist() == [State.valued, State.null]

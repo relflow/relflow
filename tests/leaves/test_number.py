@@ -1134,3 +1134,40 @@ def test_number_hurdle_trains_one_batch_and_predicts():
     assert rf.Number.normalization(model, HURDLE)["count"] == 2
     predicted = model.predict(table.drop(["label"]))
     assert len(predicted) == 4
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (math.inf, "cannot contain an infinite value"),
+        (-math.inf, "cannot contain an infinite value"),
+        (math.nan, "cannot contain NaN"),
+        (True, "cannot contain a boolean"),
+        ((), "must list at least one sentinel"),
+        ([-1], "must be stored as a tuple, got the list [-1]"),
+        ("x", "got the string 'x'"),
+    ],
+    ids=["inf", "-inf", "nan", "bool", "empty", "list", "string"],
+)
+def test_number_update_without_validation_still_rejects_invalid_hurdles(value, shown, tmp_path: Path):
+    model = hurdled()
+
+    with pytest.raises(ValueError) as raised:
+        model.update(named("amount"), validate=False, hurdle=value)
+
+    assert str(raised.value).startswith("Number hurdle") and shown in str(raised.value)
+    assert model.schema.requests[HURDLE].hurdle == -1
+    assert model.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.null
+    path = tmp_path / "model.ckpt"
+    model.save(path)
+    assert rf.Model.load(path).schema.requests[HURDLE].hurdle == -1
+
+
+@pytest.mark.parametrize("value", [-1, (-1, 999)], ids=["single", "tuple"])
+def test_number_update_without_validation_accepts_valid_hurdles(value):
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number)
+
+    model.update(named("amount"), validate=False, hurdle=value)
+
+    assert model.schema.requests[HURDLE].hurdle == value
+    assert model.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.null
