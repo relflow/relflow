@@ -93,18 +93,9 @@ class Request(number.Request):
     def check_hurdle(cls, value: object) -> object:
         return check(value, leaf="Ordinal", labels=True)
 
-    @pydantic.model_validator(mode="after")
-    def check_labels(self) -> Self:
-        self.require_labels()
-        return self
-
-    def post_bind_validate(self) -> None:
-        super().post_bind_validate()
-        # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
-        self.require_labels()
-
-    def require_labels(self) -> None:
+    def require_sentinels(self) -> None:
         """Require declared labels as sentinels when values are declared, and numeric ranks otherwise."""
+        super().require_sentinels()
         if self.hurdle is None:
             return
         sentinels = self.hurdle if isinstance(self.hurdle, tuple) else (self.hurdle,)

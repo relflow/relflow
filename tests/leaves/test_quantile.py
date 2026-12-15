@@ -560,6 +560,12 @@ def test_quantile_readout_stays_wide_under_autocast():
     assert payload[TensorKey.content].dtype == torch.float64
 
 
+QUANTILE_WARNING = (
+    "leaf type 'quantile' field 'amount' reads values equal to -1 as null (hurdle=-1); "
+    "they are excluded from statistics and answers and predicted as the null state."
+)
+
+
 def trained(**options) -> rf.Model:
     configured = model(hurdle=-1, **options)
     configured.encode(values(10, -1, 30, -1), strata=rf.Strata.train)
@@ -788,8 +794,18 @@ def test_quantile_checkpoint_saved_before_hurdle_existed_still_loads(tmp_path: P
 
 
 def test_quantile_hurdle_warns_once_with_its_leaf_type_name():
-    assert logged(lambda: model(hurdle=-1)) == [
-        "leaf type 'quantile' at address '/amount' reads values equal to -1 as null (hurdle=-1); "
-        "they are excluded from statistics and answers and predicted as the null state."
-    ]
+    assert logged(lambda: model(hurdle=-1)) == [QUANTILE_WARNING]
     assert logged(model) == []
+
+
+def test_quantile_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
+    configured = rf.Model(preset="small", d_model=8, amount=rf.Quantile(hurdle=-1), plain=rf.Quantile)
+
+    assert logged(lambda: rf.Quantile(hurdle=-1)) == []
+    assert logged(lambda: configured.update(named("plain"), n_bands=4)) == []
+    assert logged(lambda: configured.extend(lambda node: node.address == "/", risk=rf.Quantile)) == []
+    assert logged(lambda: configured.delete(named("risk"))) == []
+    assert logged(lambda: configured.update(named("amount"), n_bands=4)) == [QUANTILE_WARNING]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert logged(lambda: rf.Model.load(path)) == [QUANTILE_WARNING]

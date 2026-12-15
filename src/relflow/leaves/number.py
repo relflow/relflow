@@ -138,6 +138,28 @@ class Numeric(RequestBase):
         """
         return None
 
+    def require_sentinels(self) -> None:
+        """Enforce the rules declared sentinels must satisfy; Numeric declares none.
+
+        Subclasses that declare sentinels override this. Validation and every
+        schema change call it, including mutations with ``validate=False``.
+        """
+        return None
+
+    @pydantic.model_validator(mode="after")
+    def check_sentinels(self) -> Self:
+        """Enforce sentinel rules, then report a named field's sentinels.
+
+        A field carries its name when it binds into a model, loads, or is
+        updated with ``validate=True``, so the report follows those moments;
+        an unbound definition has no name and stays silent. The rules run
+        first so a rejected request never reports.
+        """
+        self.require_sentinels()
+        if self.name is not None and (sentinels := self.sentinels()) is not None:
+            warn(LEAF_TYPES[self.type].name, self.name, sentinels)
+        return self
+
     @classmethod
     def normalization(
         cls,
@@ -210,16 +232,14 @@ class Request(Numeric):
     def check_hurdle(cls, value: object) -> object:
         return check(value, leaf="Number", labels=False)
 
-    @pydantic.model_validator(mode="after")
-    def check_nullable(self) -> Self:
-        # Subclasses such as Ordinal inherit this check, so the message names the request's own type.
+    def require_sentinels(self) -> None:
+        # Subclasses such as Ordinal inherit this rule, so the message names the request's own type.
         require(self.type.capitalize(), self.hurdle, self.nullable)
-        return self
 
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
         # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
-        require(self.type.capitalize(), self.hurdle, self.nullable)
+        self.require_sentinels()
 
     def sentinels(self) -> object | None:
         return self.hurdle
@@ -528,8 +548,6 @@ class Embedder(EmbedderBase):
         self.max_fourier_input: torch.Tensor
 
         self.normalizers = torch.nn.ModuleDict({name: GlobalOnlineNormalizer(alpha=request.alpha) for name in LANES})
-        if (sentinels := request.sentinels()) is not None:
-            warn(LEAF_TYPES[request.type].name, address, sentinels)
 
     def clamp(self, content: torch.Tensor, state: torch.Tensor) -> torch.Tensor:
         bound = self.max_fourier_input.to(device=content.device, dtype=content.dtype)

@@ -998,10 +998,39 @@ def test_number_hurdle_warns_once_when_the_model_is_built():
     messages = logged(hurdled)
 
     assert messages == [
-        "leaf type 'number' at address '/amount' reads values equal to -1 as null (hurdle=-1); "
+        "leaf type 'number' field 'amount' reads values equal to -1 as null (hurdle=-1); "
         "they are excluded from statistics and answers and predicted as the null state."
     ]
     assert logged(lambda: rf.Model(preset="small", d_model=8, amount=rf.Number)) == []
+
+
+def test_number_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
+    expected = [
+        "leaf type 'number' field 'amount' reads values equal to -1 as null (hurdle=-1); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    ]
+    model = None
+
+    def build():
+        nonlocal model
+        model = rf.Model(preset="small", d_model=8, amount=rf.Number(hurdle=-1), plain=rf.Number)
+
+    def rejected():
+        with pytest.raises(ValueError, match="nullable=False"):
+            built.update(named("amount"), nullable=False)
+
+    assert logged(lambda: rf.Number(hurdle=-1)) == []
+    assert logged(build) == expected
+    built = cast(rf.Model, model)
+    assert logged(lambda: built.update(named("plain"), n_bands=4)) == []
+    assert logged(lambda: built.extend(lambda node: node.address == "/", risk=rf.Number)) == []
+    assert logged(lambda: built.delete(named("risk"))) == []
+    assert logged(lambda: built.reset(named("plain"))) == []
+    assert logged(rejected) == []
+    assert logged(lambda: built.update(named("amount"), n_bands=4)) == expected
+    path = tmp_path / "model.ckpt"
+    built.save(path)
+    assert logged(lambda: rf.Model.load(path)) == expected
 
 
 @pytest.fixture
@@ -1063,7 +1092,7 @@ def test_numeric_subclass_overriding_sentinels_is_screened_and_warned(numeric_le
 
     messages = logged(build)
     assert messages == [
-        f"leaf type '{Request().type}' at address '/amount' reads values equal to -1 as null (hurdle=-1); "
+        f"leaf type '{Request().type}' field 'amount' reads values equal to -1 as null (hurdle=-1); "
         "they are excluded from statistics and answers and predicted as the null state."
     ]
     field = cast(rf.Model, model).encode(SENTINELS, strata=Strata.train)[HURDLE]

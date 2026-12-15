@@ -285,16 +285,16 @@ def test_warn_names_the_field_and_its_sentinels(sentinel, shown):
     records.setLevel("WARNING")
     logger.logger.addHandler(records)
     try:
-        hurdle.warn("number", ADDRESS, sentinel)
+        hurdle.warn("number", "amount", sentinel)
     finally:
         logger.logger.removeHandler(records)
 
     (record,) = records.buffer
     assert record.getMessage() == (
-        f"leaf type 'number' at address '/amount' reads values equal to {shown}; "
+        f"leaf type 'number' field 'amount' reads values equal to {shown}; "
         "they are excluded from statistics and answers and predicted as the null state."
     )
-    assert getattr(record, CONTEXT) == {"component": "leaf", "address": "/amount"}
+    assert getattr(record, CONTEXT) == {"component": "leaf", "field": "amount"}
 
 
 def test_shared_data_and_model_code_never_import_the_hurdle_helper():

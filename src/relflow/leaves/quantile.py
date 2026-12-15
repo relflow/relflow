@@ -185,8 +185,15 @@ class Request(RequestBase):
         return check(value, leaf="Quantile", labels=False)
 
     @pydantic.model_validator(mode="after")
-    def check_nullable(self) -> Self:
+    def check_sentinels(self) -> Self:
+        """Reject a hurdle on a field that forbids nulls, then report a named field's sentinels.
+
+        A field carries its name when it binds into a model, loads, or is
+        updated with ``validate=True``; an unbound definition stays silent.
+        """
         require("Quantile", self.hurdle, self.nullable)
+        if self.name is not None and self.hurdle is not None:
+            warn(LEAF_TYPES[self.type].name, self.name, self.hurdle)
         return self
 
     def post_bind_validate(self) -> None:
@@ -368,8 +375,6 @@ class Embedder(EmbedderBase):
         self.linear = torch.nn.Linear(2 * request.n_bands + 1, schema.d_model)
         self.register_buffer("frequencies", torch.arange(1, request.n_bands + 1).float() * math.pi)
         self.frequencies: torch.Tensor
-        if request.hurdle is not None:
-            warn(LEAF_TYPES[request.type].name, address, request.hurdle)
 
     @property
     def context(self) -> Snapshot:

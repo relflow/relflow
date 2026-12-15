@@ -89,15 +89,17 @@ def require(leaf: str, hurdle: object | None, nullable: bool) -> None:
         )
 
 
-def warn(leaf: str, address: Address, hurdle: object) -> None:
-    """Report that a field reads its sentinels as null; the leaf type calls this when it builds the field.
+def warn(leaf: str, field: str, hurdle: object) -> None:
+    """Report that a field reads its sentinels as null; its request calls this when the field is validated.
 
-    ``leaf`` is the registered leaf type name, such as ``"number"``.
+    ``leaf`` is the registered leaf type name, such as ``"number"``. Requests
+    validate before the schema attaches them, so the report names the field
+    rather than its address.
     """
     sentinels = hurdle if isinstance(hurdle, tuple) else (hurdle,)
     shown = " or ".join(repr(sentinel) for sentinel in sentinels)
-    logger.bind(component="leaf", address=str(address)).warning(
-        f"leaf type '{leaf}' at address '{address}' reads values equal to {shown} as null (hurdle={hurdle!r}); "
+    logger.bind(component="leaf", field=field).warning(
+        f"leaf type '{leaf}' field '{field}' reads values equal to {shown} as null (hurdle={hurdle!r}); "
         "they are excluded from statistics and answers and predicted as the null state."
     )
 

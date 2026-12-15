@@ -605,12 +605,35 @@ def test_ordinal_checkpoint_saved_before_hurdle_existed_still_loads(tmp_path: Pa
     assert states(restored, ["unknown"]) == [State.valued]
 
 
+ORDINAL_WARNING = (
+    "leaf type 'ordinal' field 'level' reads values equal to 'unknown' as null (hurdle='unknown'); "
+    "they are excluded from statistics and answers and predicted as the null state."
+)
+
+
 def test_ordinal_hurdle_warns_once_with_its_leaf_type_name():
-    assert logged(hurdled) == [
-        "leaf type 'ordinal' at address '/level' reads values equal to 'unknown' as null (hurdle='unknown'); "
-        "they are excluded from statistics and answers and predicted as the null state."
-    ]
+    assert logged(hurdled) == [ORDINAL_WARNING]
     assert logged(lambda: model(LABELS)) == []
+
+
+def test_ordinal_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
+    configured = rf.Model(
+        preset="small", d_model=8, level=rf.Ordinal(values=LABELS, hurdle="unknown"), plain=rf.Ordinal
+    )
+
+    def rejected():
+        with pytest.raises(ValueError, match="not one of the declared values"):
+            configured.update(named("level"), hurdle="nope")
+
+    assert logged(lambda: rf.Ordinal(values=LABELS, hurdle="unknown")) == []
+    assert logged(lambda: configured.update(named("plain"), n_bands=4)) == []
+    assert logged(lambda: configured.extend(lambda node: node.address == "/", risk=rf.Ordinal)) == []
+    assert logged(lambda: configured.delete(named("risk"))) == []
+    assert logged(rejected) == []
+    assert logged(lambda: configured.update(named("level"), n_bands=4)) == [ORDINAL_WARNING]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert logged(lambda: rf.Model.load(path)) == [ORDINAL_WARNING]
 
 
 @pytest.mark.integration
