@@ -1,7 +1,10 @@
 import pickle
 from datetime import datetime, timezone
+from logging.handlers import BufferingHandler
+from pathlib import Path
 
 import pyarrow as pa
+import pydantic
 import pytest
 import torch
 import yaml
@@ -10,6 +13,7 @@ import relflow as rf
 from relflow.leaves import number as numeric
 from relflow.leaves.duration import duration
 from relflow.leaves.number import number
+from relflow.logging import logger
 
 
 def test_duration_uses_numbers_modeling_components_without_a_second_learner():
@@ -279,3 +283,113 @@ def test_absolute_ancestor_queries_and_ordinal_train_in_worker_batches(tmp_path)
     assert all(
         event["age"]["inferred"] for row in rows for group in row["predictions"]["groups"] for event in group["events"]
     )
+
+
+ELAPSED = rf.Address("/", "elapsed")
+SPANS = pa.table({"start": ["2026-01-01", "2026-01-01", None], "end": ["2026-01-03", "2026-01-08", "2026-01-02"]})
+
+
+def spans(**options) -> rf.Model:
+    return rf.Model(preset="small", d_model=8, elapsed=rf.Duration(query=("start", "end"), **options))
+
+
+def entry(checkpoint: dict) -> dict:
+    return next(field for field in checkpoint["schema"]["fields"]["fields"] if field["name"] == "elapsed")
+
+
+def test_duration_pins_the_inherited_hurdle_field():
+    # Registration requires Duration's Request to subclass Number's, so the field exists but only holds None.
+    assert "hurdle" in rf.Duration.model_fields
+    assert rf.Duration(query=("start", "end")).hurdle is None
+    assert rf.Duration(query=("start", "end"), hurdle=None).hurdle is None
+
+
+@pytest.mark.parametrize("value", [2, 0, -1.5, (1, 2), "n/a"], ids=["int", "zero", "float", "tuple", "string"])
+def test_duration_rejects_any_hurdle_at_construction(value):
+    with pytest.raises(pydantic.ValidationError, match=r"leaf type 'duration' does not support hurdle") as raised:
+        rf.Duration(query=("start", "end"), hurdle=value)
+    message = str(raised.value)
+    assert f"got {value!r}" in message
+    assert "rf.Number(hurdle=...) on a precomputed duration" in message and "preprocessor" in message
+
+
+def test_duration_rejects_a_hurdle_from_yaml(tmp_path: Path):
+    path = tmp_path / "model.yaml"
+    declaration = {"type": "duration", "query": ["start", "end"], "hurdle": 2}
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"elapsed": declaration}}))
+
+    with pytest.raises(ValueError, match="does not support hurdle"):
+        rf.Model.from_yaml(path)
+
+
+def test_duration_rejects_a_hurdle_from_a_checkpoint(tmp_path: Path):
+    path = tmp_path / "model.ckpt"
+    spans().save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    entry(checkpoint)["hurdle"] = 2
+    torch.save(checkpoint, path)
+
+    with pytest.raises(ValueError, match="does not support hurdle"):
+        rf.Model.load(path)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_duration_update_cannot_set_a_hurdle(validate: bool):
+    model = spans()
+
+    with pytest.raises(ValueError, match="does not support hurdle"):
+        model.update(lambda node: getattr(node, "name", None) == "elapsed", validate=validate, hurdle=2)
+
+    assert model.schema.requests[ELAPSED].hurdle is None
+    assert model.encode(SPANS)[ELAPSED].state.flatten().tolist() == [rf.State.valued, rf.State.valued, rf.State.null]
+
+
+def test_duration_hurdle_never_appears_in_dumps(tmp_path: Path):
+    model = spans()
+    request = model.schema.requests[ELAPSED]
+
+    assert "hurdle" not in request.model_dump()
+    assert "hurdle" not in request.model_dump(mode="json")
+    assert "hurdle" not in yaml.safe_load(yaml.safe_dump(request.model_dump(mode="json", exclude={"name"})))
+    path = tmp_path / "model.ckpt"
+    model.save(path)
+    assert "hurdle" not in entry(torch.load(path, weights_only=False, map_location="cpu"))
+
+
+@pytest.mark.parametrize("stored", [False, True], ids=["key-absent", "explicit-null"])
+def test_duration_checkpoints_load_without_or_with_a_null_hurdle(stored: bool, tmp_path: Path):
+    model = spans()
+    model.encode(SPANS, strata="train")
+    path = tmp_path / "model.ckpt"
+    model.save(path)
+    if stored:
+        checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+        entry(checkpoint)["hurdle"] = None
+        torch.save(checkpoint, path)
+
+    restored = rf.Model.load(path)
+
+    assert restored.schema.requests[ELAPSED].hurdle is None
+    assert rf.Duration.normalization(restored, ELAPSED) == rf.Duration.normalization(model, ELAPSED)
+
+
+def test_duration_logs_no_hurdle_warning():
+    records = BufferingHandler(capacity=100)
+    records.setLevel("WARNING")
+    logger.logger.addHandler(records)
+    try:
+        spans(hurdle=None)
+    finally:
+        logger.logger.removeHandler(records)
+
+    assert not any("hurdle=" in record.getMessage() for record in records.buffer)
+
+
+def test_duration_encoding_with_a_null_hurdle_is_unchanged():
+    plain = spans().encode(SPANS, strata="train")[ELAPSED]
+    explicit = spans(hurdle=None).encode(SPANS, strata="train")[ELAPSED]
+
+    assert plain.state.flatten().tolist() == [rf.State.valued, rf.State.valued, rf.State.null]
+    assert plain.content.flatten().tolist() == [2.0, 7.0, 0.0]
+    assert torch.equal(explicit.state, plain.state)
+    assert torch.equal(explicit.content, plain.content)

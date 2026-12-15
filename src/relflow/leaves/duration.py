@@ -55,6 +55,8 @@ class Request(number.Request):
     granularity: Literal["seconds", "minutes", "hours", "days", "weeks"] = "days"
     pattern: str | None = None
     delta: pydantic.StrictBool = False
+    # Registration requires Number's hurdle field, so Duration keeps it locked to None and out of every dump.
+    hurdle: None = pydantic.Field(default=None, exclude=True)  # pyrefly: ignore [bad-override-mutable-attribute]
 
     if TYPE_CHECKING:
 
@@ -113,6 +115,12 @@ class Request(number.Request):
             raise ValueError("Duration pattern must be a nonempty timestamp format")
         return value
 
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> None:
+        refuse(value)
+        return None
+
     @pydantic.model_validator(mode="after")
     def check_endpoints(self) -> Self:
         constants = int(self.start is not None) + int(self.end is not None)
@@ -134,6 +142,11 @@ class Request(number.Request):
             "or both configured endpoints without queries"
         )
 
+    def require_sentinels(self) -> None:
+        super().require_sentinels()
+        # Mutations with validate=False skip check_hurdle; post_bind_validate reaches this rule instead.
+        refuse(self.hurdle)
+
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
         if self.delta:
@@ -143,6 +156,16 @@ class Request(number.Request):
                 raise ValueError(f"Duration delta at '{self.address}' requires a query in its own Branch")
             if sum(node.type == "branch" for node in self.path) < 2:
                 raise ValueError(f"Duration delta at '{self.address}' requires a Branch of timestamp records")
+
+
+def refuse(hurdle: object) -> None:
+    """Reject a hurdle on Duration, whose values derive from timestamps rather than raw numbers."""
+    if hurdle is not None:
+        raise ValueError(
+            f"leaf type 'duration' does not support hurdle, got {hurdle!r}: Duration derives its values from "
+            "start and end timestamps, so a sentinel on raw dates has no meaning. Use rf.Number(hurdle=...) on a "
+            "precomputed duration, or replace sentinel timestamps with null in a preprocessor"
+        )
 
 
 def previous(collections: tuple[Collection, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
