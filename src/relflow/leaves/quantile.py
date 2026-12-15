@@ -156,15 +156,13 @@ class Request(RequestBase):
     compression: Annotated[int, pydantic.Field(ge=10)] = 100
     n_bands: Annotated[int, pydantic.Field(gt=0)] = 8
     objective: Literal["mae", "mse", "huber"] = "mae"
-    hurdle: Annotated[
-        Numbers | None,
-        pydantic.Field(
-            description=(
-                "Sentinel value, or tuple of values, read as null before the digest and states: a matching "
-                "record stays present with a null value. Requires nullable=True. None disables it."
-            ),
+    hurdle: Numbers | None = pydantic.Field(
+        default=None,
+        description=(
+            "Sentinel value, or tuple of values, read as null before the digest and states: a matching "
+            "record stays present with a null value. Requires nullable=True. None disables it."
         ),
-    ] = None
+    )
 
     if TYPE_CHECKING:
 

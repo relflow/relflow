@@ -204,15 +204,13 @@ class Request(Numeric):
     type: Literal["number"] = "number"
     # Whether sentinels may be strings; Ordinal's declared labels may be.
     labels: ClassVar[bool] = False
-    hurdle: Annotated[
-        Numbers | None,
-        pydantic.Field(
-            description=(
-                "Sentinel value, or tuple of values, read as null before statistics and states: a matching "
-                "record stays present with a null value. Requires nullable=True. None disables it."
-            ),
+    hurdle: Numbers | None = pydantic.Field(
+        default=None,
+        description=(
+            "Sentinel value, or tuple of values, read as null before statistics and states: a matching "
+            "record stays present with a null value. Requires nullable=True. None disables it."
         ),
-    ] = None
+    )
 
     if TYPE_CHECKING:
 

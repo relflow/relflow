@@ -56,7 +56,9 @@ class Request(number.Request):
     pattern: str | None = None
     delta: pydantic.StrictBool = False
     # Registration requires Number's hurdle field, so Duration keeps it locked to None and out of every dump.
-    hurdle: None = pydantic.Field(default=None, exclude=True)  # pyrefly: ignore [bad-override-mutable-attribute]
+    hurdle: None = pydantic.Field(  # pyrefly: ignore [bad-override-mutable-attribute]
+        default=None, exclude=True, description="Not supported; always None."
+    )
 
     if TYPE_CHECKING:
 

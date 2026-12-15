@@ -21,7 +21,8 @@ Choose one of two contracts:
 - **Declared labels:** `values=("low", "normal", "high")` maps labels to
   consecutive ranks `0`, `1`, and `2`. Tuple order defines their meaning; names
   do not supply an order or a distance. Every non-null input must match a
-  declared label exactly. The declaration does not grow during training.
+  declared label exactly, except a [hurdle](#hurdle) sentinel, which is read as
+  null first. The declaration does not grow during training.
 - **Integer ranks:** omit `values` to use source integers directly. Negative
   ranks and ranks absent from training are valid. Gaps retain their size:
   `10` to `20` is a ten-step difference. Booleans, floats, and numeric strings

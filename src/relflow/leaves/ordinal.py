@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, Self, Unpack, cast
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, Unpack, cast
 
 import pyarrow as pa
 import pyarrow.compute as pc
@@ -52,16 +52,14 @@ class Request(number.Request):
     values: tuple[enum.Value, ...] | None = None
     labels: ClassVar[bool] = True
     # Ordinal deliberately widens Number's numeric sentinels to strings, which match string label columns.
-    hurdle: Annotated[  # pyrefly: ignore [bad-override-mutable-attribute]
-        Labels | None,
-        pydantic.Field(
-            description=(
-                "Sentinel value, or tuple of values, read as null before ranking: a matching record stays "
-                "present with a null value and never gets a rank. With declared values it has the labels' type "
-                "and is not itself a label. Requires nullable=True. None disables it."
-            ),
+    hurdle: Labels | None = pydantic.Field(  # pyrefly: ignore [bad-override-mutable-attribute]
+        default=None,
+        description=(
+            "Sentinel value, or tuple of values, read as null before ranking: a matching record stays "
+            "present with a null value and never gets a rank. With declared values it has the labels' type "
+            "and is not itself a label. Requires nullable=True. None disables it."
         ),
-    ] = None
+    )
 
     if TYPE_CHECKING:
 
