@@ -92,6 +92,7 @@ aligned result per supplied retained record.
 | `jitter` | `0.0` | Move each training rank by up to this many standard-normal units of rank while preserving targets. |
 | `n_bands` | `8` | Set the lower base-two Fourier exponent to `-n_bands`; must be positive. |
 | `offset` | `4` | Set the upper base-two Fourier exponent; must be positive. |
+| `hurdle` | `None` | Read a sentinel value, or a tuple of them, as missing before ranking; see [Hurdle](/advanced/hurdle/). |
 
 Changing the declaration changes what learned ranks mean. A checkpoint with a
 different declaration is rejected rather than silently reinterpreting its

@@ -173,9 +173,9 @@ class Encoding(EncodingBase[torch.Tensor]):
         schema: Schema,
         context: Context,
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
-        projection, context, observation, binding = resolve(sources, schema=schema, context=context)
-        input, target = projection.split()
-        present, trainable, inferred = masks(projection)
+        routed, context, observation, binding = resolve(sources, schema=schema, context=context)
+        input, target = routed.split()
+        present, trainable, inferred = masks(routed)
 
         def encode(field: RaggedField) -> torch.Tensor:
             encoded = pc.if_else(field.values, pa.scalar(1.0, pa.float32()), pa.scalar(-1.0, pa.float32()))

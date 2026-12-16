@@ -177,9 +177,9 @@ class Reconstruction(Task):
         if self.span is not None and self.rate is None:
             raise ValueError("reconstruct(span=...) requires a rate for sampling row spans")
         if self.query is not None:
-            from relflow.data.query import compile
+            from relflow.data.query import parse
 
-            compile(self.query)
+            parse(self.query)
         return self
 
     def validate_placement(self, *, site: Literal["root", "branch", "leaf"], address: str | None) -> None:
@@ -315,7 +315,7 @@ class Forecast(Task):
 
     @override
     def validate_branch(self, *, branch: Branch) -> None:
-        from relflow.data.query import origin
+        from relflow.data.query import locate
         from relflow.schema.tree import Leaf
 
         where = f"branch '{branch.address or branch.name}'"
@@ -342,7 +342,7 @@ class Forecast(Task):
             for child in children.values()
             if isinstance(child, Leaf) and child.name in (*self.targets, *self.known)
             for expression in child.queries()
-            if origin(expression, address=str(child.address))[0]
+            if locate(expression, address=str(child.address))[0]
         ]
         if ancestral:
             leaf, expression = ancestral[0]

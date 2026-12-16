@@ -14,23 +14,37 @@ addressed here, please feel free to
 [open a ticket](https://github.com/relflow/relflow/issues/new/choose),
 or [reach out to our community on Discord](https://discord.gg/DVyZUkvTFA)!
 
-## Choose the boundary you need
+## Find the guide you need
 
-| You need to… | Start here | What you will control |
-| --- | --- | --- |
-| Configure prepared sources and preprocessing | [Data modules](/advanced/data-modules/) | Observation boundaries, source delivery, and preprocessing. |
-| Inspect learning and fitted field state | [Training and learned state](/advanced/training/) | Vocabularies, numeric state, training policies, and model artifacts. |
-| Vary training context and input representations | [Regularization](/advanced/regularization/) | Input masking, jitter, dropout, and sampled history windows. |
-| Read a specialized source, stream records, or own a loader | [Custom data modules](/advanced/custom-data-modules/) | Repeatable sources, explicit Arrow schemas, split delivery, and batch ownership. |
-| Introduce a new field representation or learning objective | [Custom leaf types](/advanced/custom-data-types/) | Accepted values, tensorization, neural components, objectives, and output contracts. |
-| Train with a changing population of labels | [Online vocabulary](/advanced/online-vocabulary/) | Admission, unknown values, training exposure, persistence, and synchronization. |
-| Evolve an existing model schema | [Mutations](/advanced/mutations/) | Selection, compatible state retention, temporary overrides, and retraining after an edit. |
-| Export learned context for another system | [Embeddings](/advanced/embeddings/) | Output selection, structural coordinates, reduction outputs, and representation identity. |
-| Train across devices or stream through several consumers | [Distributed training and streaming](/advanced/distributed-data/) | Rank and worker ownership, batch budgets, replay, and synchronization. |
-| Continue a run or version a trained artifact | [Checkpoints and model state](/advanced/checkpoints-and-state/) | Model artifacts, optimizer and loop resumption, external resources, and provenance. |
-| Learn from selected or partially hidden context | [Masking and pretraining](/advanced/masking-and-pretraining/) | Visibility, reconstruction objectives, task construction, and adaptation. |
-| Batch or serve a fitted model | [Inference and deployment](/advanced/inference-and-deployment/) | Streaming writers, request contracts, runtime resources, and serving boundaries. |
-| Inspect, check, predict, or serve from the shell | [Command-line workflows](/advanced/command-line/) | Artifact inspection, sampled preflight, file-backed jobs, run settings, and completion records. |
+### Data
+
+- **[Data modules](/advanced/data-modules/):** Configure prepared sources and preprocessing.
+- **[Hurdle](/advanced/hurdle/):** Read placeholder values such as `-1` as missing.
+- **[Distributed training and streaming](/advanced/distributed-data/):** Train across devices or stream through several consumers.
+
+### Modeling
+
+- **[Masking and pretraining](/advanced/masking-and-pretraining/):** Learn from selected or partially hidden context.
+- **[Chronological branches](/advanced/chronological-branches/):** Model ordered histories such as time series, and forecast their next rows.
+- **[Regularization](/advanced/regularization/):** Vary training context and input representations.
+
+### Model state
+
+- **[Training and learned state](/advanced/training/):** Inspect learning and fitted field state.
+- **[Online vocabulary](/advanced/online-vocabulary/):** Train with a changing population of labels.
+- **[Checkpoints and model state](/advanced/checkpoints-and-state/):** Continue a run or version a trained artifact.
+- **[Mutations](/advanced/mutations/):** Evolve an existing model schema.
+
+### Production
+
+- **[Inference and deployment](/advanced/inference-and-deployment/):** Batch or serve a fitted model.
+- **[Embeddings](/advanced/embeddings/):** Export learned context for another system.
+- **[Command-line workflows](/advanced/command-line/):** Inspect, check, predict, or serve from the shell.
+
+### Extensions
+
+- **[Custom data modules](/advanced/custom-data-modules/):** Read a specialized source, stream records, or own a loader.
+- **[Custom leaf types](/advanced/custom-data-types/):** Introduce a new field representation or learning objective.
 
 ## Keep the surrounding contract explicit
 
@@ -41,15 +55,15 @@ the pipeline.
 
 | Change | Owning layer |
 | --- | --- |
-| Join, filter, rename, sort, or derive source values | `rf.Preprocessor`. |
-| Select values already present in the prepared observation | The schema’s explicit node queries. |
-| Deliver observations repeatedly for training and evaluation | A source factory or data module. |
-| Represent a new kind of value and/or learn from it in a chosen manner | A custom leaf type. |
-| Choose a decision from a prediction | Application policy or an `rf.Postprocessor`. |
+| Join, filter, rename, sort, or derive source values | `rf.Preprocessor` |
+| Select values already present in the prepared observation | The schema’s explicit node queries |
+| Deliver observations repeatedly for training and evaluation | A source factory or data module |
+| Represent a new kind of value and/or learn from it in a chosen manner | A custom leaf type |
+| Choose a decision from a prediction | Application policy or an `rf.Postprocessor` |
 
 For example, grouping transactions into customer histories belongs to data
 preparation. Choosing how a new signal is encoded and embedded belongs to its
-field type. The [data flow guide](/concepts/data-flow/) explains how those
+leaf type. The [data flow guide](/concepts/data-flow/) explains how those
 operations meet at the model schema.
 
 ## State is part of the model
@@ -80,7 +94,7 @@ ownership, and output identity belong to that plan as well as the model’s sche
 
 ## Follow the implementation boundary
 
-The guides link to the source definitions and contract tests behind their
+Several guides link to the source definitions and contract tests behind their
 examples. The [API map](/api-map/) identifies the documented source revisions
 and the public leaf type bases. The [Evidence library](/evidence/) provides
 separately recorded learning experiments, with their original revisions and

@@ -1,4 +1,5 @@
 import math
+import uuid
 from logging.handlers import BufferingHandler
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,16 +9,18 @@ import pyarrow as pa
 import pydantic
 import pytest
 import torch
+import yaml
 from tensordict import TensorDict
 
 import relflow as rf
 from relflow.data.ragged import coalesce
-from relflow.leaves.base import TensorInput
+from relflow.leaves.base import LEAF_TYPES, Context, LeafType, TensorInput
 from relflow.leaves.number import (
     Decoder,
     Embedder,
     Encoding,
     GlobalOnlineNormalizer,
+    Numeric,
     loss,
     moments,
     write,
@@ -28,7 +31,7 @@ from relflow.leaves.number import (
 from relflow.leaves.shared import copula
 from relflow.logging import logger
 from relflow.logging.config import CONTEXT
-from relflow.schema.enums import Metric, State, Strata, TensorKey
+from relflow.schema.enums import Component, Metric, State, Strata, TensorKey
 from relflow.schema.experiment import Schema
 from relflow.schema.packages import Prediction
 from tests.support.arrow import table as arrow_table
@@ -792,3 +795,379 @@ def test_number_normalizer_keeps_float32_statistics_on_mps():
 
     assert normalizer.count.item() == 2
     assert normalizer.mean.item() == pytest.approx(2.0)
+
+
+HURDLE = rf.Address("/", "amount")
+SENTINELS = pa.table({"amount": [5.0, -1.0, None, 7.0]})
+
+
+def hurdled(**options) -> rf.Model:
+    return rf.Model(preset="small", d_model=8, amount=rf.Number(**{"hurdle": -1, **options}))
+
+
+def named(name: str):
+    return lambda node: getattr(node, "name", None) == name
+
+
+def logged(action) -> list[str]:
+    """Return the hurdle warnings logged while ``action`` runs."""
+    records = BufferingHandler(capacity=100)
+    records.setLevel("WARNING")
+    logger.logger.addHandler(records)
+    try:
+        action()
+    finally:
+        logger.logger.removeHandler(records)
+    return [record.getMessage() for record in records.buffer if "hurdle=" in record.getMessage()]
+
+
+def leaf(checkpoint: dict, name: str) -> dict:
+    return next(entry for entry in checkpoint["schema"]["fields"]["fields"] if entry["name"] == name)
+
+
+@pytest.mark.parametrize("strata", [Strata.train, Strata.predict])
+def test_number_hurdle_reads_sentinels_as_null_in_every_stratum(strata):
+    field = hurdled().encode(SENTINELS, strata=strata)[HURDLE]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+    assert field.content.flatten().tolist() == [5.0, 0.0, 0.0, 7.0]
+
+
+def test_number_hurdle_sentinels_reach_the_counter_as_nulls():
+    schema = rf.Schema.from_tree(d_model=8, n_heads=2, amount=rf.Number(hurdle=-1))
+    sources = coalesce(SENTINELS, schema=schema, strata=Strata.train).fields[HURDLE]
+
+    _, observation, _ = Encoding.new(sources, schema=schema, context=Context())
+
+    counts = cast(TensorDict, observation)[TensorKey.state].tolist()
+    assert counts[State.null] == 2
+    assert counts[State.valued] == 2
+
+
+def test_number_hurdle_sentinels_are_excluded_from_normalization():
+    plain = rf.Model(preset="small", d_model=8, amount=rf.Number)
+    plain.encode(SENTINELS, strata=Strata.train)
+    model = hurdled()
+    model.encode(SENTINELS, strata=Strata.train)
+
+    statistics = rf.Number.normalization(model, HURDLE)
+    assert statistics["count"] == 2
+    assert statistics["mean"] == pytest.approx(6.0)
+    assert rf.Number.normalization(plain, HURDLE)["count"] == 3
+
+
+def test_number_hurdle_matches_a_dictionary_encoded_column():
+    table = pa.table({"amount": pa.array([5.0, -1.0, None, 7.0]).dictionary_encode()})
+    field = hurdled().encode(table, strata=Strata.train)[HURDLE]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+    assert field.content.flatten().tolist() == [5.0, 0.0, 0.0, 7.0]
+
+
+def test_number_hurdle_tuple_matches_every_sentinel():
+    table = pa.table({"amount": [5, -1, 999, 7]})
+    field = hurdled(hurdle=(-1, 999)).encode(table)[HURDLE]
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+
+
+def test_number_hurdle_absent_from_the_data_changes_nothing():
+    table = pa.table({"amount": [5.0, 6.0, None]})
+    plain = rf.Model(preset="small", d_model=8, amount=rf.Number).encode(table)[HURDLE]
+    screened = hurdled().encode(table)[HURDLE]
+
+    assert torch.equal(screened.state, plain.state)
+    assert torch.equal(screened.content, plain.content)
+
+
+def test_number_without_hurdle_keeps_negative_values_valued():
+    assert rf.Number().hurdle is None
+    field = rf.Model(preset="small", d_model=8, amount=rf.Number).encode(pa.table({"amount": [-1.0]}))[HURDLE]
+    assert field.state.flatten().tolist() == [State.valued]
+
+
+@pytest.mark.parametrize(
+    "value", [math.inf, -math.inf, math.nan, True, (), "x"], ids=["inf", "-inf", "nan", "bool", "empty", "string"]
+)
+def test_number_hurdle_rejects_values_that_cannot_be_sentinels(value):
+    with pytest.raises(pydantic.ValidationError, match="Number hurdle"):
+        rf.Number(hurdle=value)
+
+
+def test_number_hurdle_with_nullable_false_is_rejected_at_construction():
+    with pytest.raises(pydantic.ValidationError, match=r"Number sets hurdle=-1 and nullable=False"):
+        rf.Number(hurdle=-1, nullable=False)
+
+
+def test_number_hurdle_with_nullable_false_is_rejected_from_yaml(tmp_path: Path):
+    path = tmp_path / "model.yaml"
+    declaration = {"type": "number", "hurdle": -1, "nullable": False}
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"amount": declaration}}))
+
+    with pytest.raises(ValueError, match=r"Number sets hurdle=-1 and nullable=False"):
+        rf.Model.from_yaml(path)
+
+
+def test_number_hurdle_with_nullable_false_is_rejected_from_a_checkpoint(tmp_path: Path):
+    path = tmp_path / "model.ckpt"
+    hurdled().save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    leaf(checkpoint, "amount")["nullable"] = False
+    torch.save(checkpoint, path)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        rf.Model.load(path)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_number_update_cannot_forbid_nulls_on_a_hurdle_field(validate: bool):
+    model = hurdled()
+
+    with pytest.raises(ValueError, match=r"Number sets hurdle=-1 and nullable=False"):
+        model.update(named("amount"), validate=validate, nullable=False)
+
+    assert model.schema.requests[HURDLE].nullable is True
+    assert model.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.null
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_number_update_cannot_add_a_hurdle_to_a_field_that_forbids_nulls(validate: bool):
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number(nullable=False))
+
+    with pytest.raises(ValueError, match=r"Number sets hurdle=-1 and nullable=False"):
+        model.update(named("amount"), validate=validate, hurdle=-1)
+
+    assert model.schema.requests[HURDLE].hurdle is None
+
+
+def test_number_override_cannot_forbid_nulls_on_a_hurdle_field():
+    model = hurdled()
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        with model.override(named("amount"), validate=False, nullable=False):
+            pytest.fail("override entered with a hurdle on a field that forbids nulls")
+
+    assert model.schema.requests[HURDLE].nullable is True
+
+
+def test_number_extend_cannot_add_a_hurdle_field_that_forbids_nulls():
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        model.extend(lambda node: node.address == "/", risk=rf.Number(hurdle=-1, nullable=False))
+
+    assert rf.Address("/", "risk") not in model.schema.requests
+
+
+@pytest.mark.parametrize("value", [-1, (-1, 999.5)], ids=["single", "tuple"])
+def test_number_hurdle_round_trips_through_schema_yaml_and_checkpoint(value, tmp_path: Path):
+    model = hurdled(hurdle=value)
+
+    schema = Schema.model_validate_json(model.schema.model_dump_json(round_trip=True))
+    assert schema.requests[HURDLE].hurdle == value
+
+    declaration = model.schema.requests[HURDLE].model_dump(mode="json", exclude={"name"})
+    path = tmp_path / "model.yaml"
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"amount": declaration}}))
+    assert rf.Model.from_yaml(path).schema.requests[HURDLE].hurdle == value
+
+    checkpoint = tmp_path / "model.ckpt"
+    model.save(checkpoint)
+    restored = rf.Model.load(checkpoint)
+    assert restored.schema.requests[HURDLE].hurdle == value
+    assert torch.equal(restored.encode(SENTINELS)[HURDLE].state, model.encode(SENTINELS)[HURDLE].state)
+
+
+def test_number_checkpoint_saved_before_hurdle_existed_still_loads(tmp_path: Path):
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number)
+    model.encode(SENTINELS, strata=Strata.train)
+    path = tmp_path / "model.ckpt"
+    model.save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    assert leaf(checkpoint, "amount").pop("hurdle") is None
+    torch.save(checkpoint, path)
+
+    restored = rf.Model.load(path)
+
+    assert restored.schema.requests[HURDLE].hurdle is None
+    assert rf.Number.normalization(restored, HURDLE) == rf.Number.normalization(model, HURDLE)
+    assert restored.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.valued
+
+
+def test_number_hurdle_warns_once_when_the_model_is_built():
+    messages = logged(hurdled)
+
+    assert messages == [
+        "leaf type 'number' field 'amount' reads values equal to -1 as null (hurdle=-1); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    ]
+    assert logged(lambda: rf.Model(preset="small", d_model=8, amount=rf.Number)) == []
+
+
+def test_number_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
+    expected = [
+        "leaf type 'number' field 'amount' reads values equal to -1 as null (hurdle=-1); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    ]
+    model = None
+
+    def build():
+        nonlocal model
+        model = rf.Model(preset="small", d_model=8, amount=rf.Number(hurdle=-1), plain=rf.Number)
+
+    def rejected():
+        with pytest.raises(ValueError, match="nullable=False"):
+            built.update(named("amount"), nullable=False)
+
+    assert logged(lambda: rf.Number(hurdle=-1)) == []
+    assert logged(build) == expected
+    built = cast(rf.Model, model)
+    assert logged(lambda: built.update(named("plain"), n_bands=4)) == []
+    assert logged(lambda: built.extend(lambda node: node.address == "/", risk=rf.Number)) == []
+    assert logged(lambda: built.delete(named("risk"))) == []
+    assert logged(lambda: built.reset(named("plain"))) == []
+    assert logged(rejected) == []
+    assert logged(lambda: built.update(named("amount"), n_bands=4)) == expected
+    path = tmp_path / "model.ckpt"
+    built.save(path)
+    assert logged(lambda: rf.Model.load(path)) == expected
+
+
+@pytest.fixture
+def numeric_leaf():
+    """Build test-local third-party Numeric leaf types that reuse Number's components."""
+    created: list[str] = []
+
+    def build(sentinels: object | None) -> type[Numeric]:
+        leaf_type = LeafType(
+            f"measure_{uuid.uuid4().hex[:8]}",
+            types=(int | float,),
+            callbacks=LEAF_TYPES["number"].callback_factories,
+        )
+        created.append(leaf_type.name)
+
+        class Request(Numeric):
+            type: str = leaf_type.name
+
+        class Screened(Request):
+            # A subclass opts into screening by overriding the protocol method.
+            def sentinels(self) -> object | None:
+                return sentinels
+
+        constructor = Request if sentinels is None else Screened
+        leaf_type.register(Component.Request, constructor)
+        for role, component in LEAF_TYPES["number"].components.items():
+            if role != Component.Request:
+                leaf_type.register(role, component)
+        return constructor
+
+    try:
+        yield build
+    finally:
+        for name in created:
+            LEAF_TYPES.pop(name, None)
+
+
+def test_numeric_subclass_without_sentinels_is_never_screened(numeric_leaf):
+    Request = numeric_leaf(None)
+    model = None
+
+    def build():
+        nonlocal model
+        model = rf.Model(preset="small", d_model=8, amount=Request())
+
+    assert logged(build) == []
+    field = cast(rf.Model, model).encode(SENTINELS, strata=Strata.train)[HURDLE]
+    assert field.state.flatten().tolist() == [State.valued, State.valued, State.null, State.valued]
+    assert field.content.flatten().tolist() == [5.0, -1.0, 0.0, 7.0]
+
+
+def test_numeric_subclass_overriding_sentinels_is_screened_and_warned(numeric_leaf):
+    Request = numeric_leaf(-1)
+    model = None
+
+    def build():
+        nonlocal model
+        model = rf.Model(preset="small", d_model=8, amount=Request())
+
+    messages = logged(build)
+    assert messages == [
+        f"leaf type '{Request().type}' field 'amount' reads values equal to -1 as null (hurdle=-1); "
+        "they are excluded from statistics and answers and predicted as the null state."
+    ]
+    field = cast(rf.Model, model).encode(SENTINELS, strata=Strata.train)[HURDLE]
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.null, State.valued]
+    assert field.content.flatten().tolist() == [5.0, 0.0, 0.0, 7.0]
+
+
+@pytest.mark.integration
+def test_number_hurdle_trains_one_batch_and_predicts():
+    torch.manual_seed(7)
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number(hurdle=-1), label=rf.Number(predict=True))
+    table = pa.table({"amount": [5.0, -1.0, 3.0, -1.0], "label": [1.0, 2.0, 3.0, 4.0]})
+    data = rf.ArrowDataModule(
+        model=model, train=table, validate=table, num_workers=0, persistent_workers=False, pin_memory=False
+    )
+
+    model.fit(
+        data,
+        batch_size=4,
+        early_stopping=False,
+        rollback=False,
+        max_epochs=1,
+        limit_train_batches=1,
+        limit_val_batches=1,
+        num_sanity_val_steps=0,
+        precision="32-true",
+        accelerator="cpu",
+        devices=1,
+        logger=False,
+        enable_checkpointing=False,
+        enable_model_summary=False,
+        enable_progress_bar=False,
+    )
+
+    # Exactly two values reach the statistics: ArrowDataModule rebatches the four rows into one batch of
+    # batch_size=4 (data/modules/arrow.py rebatch), that one training batch's observation is learned once
+    # (model/runtime.py step -> learn), observe keeps only valued values, validation and prediction carry no
+    # observations, and fit without a preset adds no averaging callback (model/root.py fit).
+    assert rf.Number.normalization(model, HURDLE)["count"] == 2
+    predicted = model.predict(table.drop(["label"]))
+    assert len(predicted) == 4
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (math.inf, "cannot contain an infinite value"),
+        (-math.inf, "cannot contain an infinite value"),
+        (math.nan, "cannot contain NaN"),
+        (True, "cannot contain a boolean"),
+        ((), "must list at least one sentinel"),
+        ([-1], "must be stored as a tuple, got the list [-1]"),
+        ("x", "got the string 'x'"),
+    ],
+    ids=["inf", "-inf", "nan", "bool", "empty", "list", "string"],
+)
+def test_number_update_without_validation_still_rejects_invalid_hurdles(value, shown, tmp_path: Path):
+    model = hurdled()
+
+    with pytest.raises(ValueError) as raised:
+        model.update(named("amount"), validate=False, hurdle=value)
+
+    assert str(raised.value).startswith("Number hurdle") and shown in str(raised.value)
+    assert model.schema.requests[HURDLE].hurdle == -1
+    assert model.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.null
+    path = tmp_path / "model.ckpt"
+    model.save(path)
+    assert rf.Model.load(path).schema.requests[HURDLE].hurdle == -1
+
+
+@pytest.mark.parametrize("value", [-1, (-1, 999)], ids=["single", "tuple"])
+def test_number_update_without_validation_accepts_valid_hurdles(value):
+    model = rf.Model(preset="small", d_model=8, amount=rf.Number)
+
+    model.update(named("amount"), validate=False, hurdle=value)
+
+    assert model.schema.requests[HURDLE].hurdle == value
+    assert model.encode(SENTINELS)[HURDLE].state.flatten().tolist()[1] == State.null

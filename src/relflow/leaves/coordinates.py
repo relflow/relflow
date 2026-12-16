@@ -12,8 +12,8 @@ import pyarrow.compute as pc
 import torch
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.query import Projection
-from relflow.data.ragged import RaggedField, selected
+from relflow.data.query import Column
+from relflow.data.ragged import RaggedField, check_column
 from relflow.leaves import number, vector
 from relflow.leaves.base import Context, EncodingBase, LeafType, TensorInput
 from relflow.leaves.output import array, fixed, struct
@@ -62,9 +62,9 @@ class Request(vector.Request):
         ) -> None: ...
 
 
-def values(inputs: tuple[Projection[pa.Array | pa.ChunkedArray], ...], *, rows: int, address: Address) -> Projection:
+def values(inputs: tuple[Column[pa.Array | pa.ChunkedArray], ...], *, rows: int, address: Address) -> Column:
     """Validate and combine sources before masking can hide invalid coordinates."""
-    sources = [selected(item.values, item.present, rows=rows, address=address) for item in inputs]
+    sources = [check_column(item.values, item.present, rows=rows, address=address) for item in inputs]
     present: pa.Array | pa.ChunkedArray = pa.repeat(pa.scalar(True), rows)
     masked: list[pa.Array | pa.ChunkedArray] = []
     for source in sources:
@@ -118,7 +118,7 @@ def values(inputs: tuple[Projection[pa.Array | pa.ChunkedArray], ...], *, rows: 
     lon_filled = cast(pa.Array, pc.fill_null(lon_array, pa.scalar(0.0)))
     dense = np.column_stack((lat_filled.to_numpy(), lon_filled.to_numpy())).reshape(-1)
     pairs = pa.FixedSizeListArray.from_arrays(pa.array(dense, type=pa.float64()), 2, mask=pc.invert(valid))
-    return Projection(pairs, present)
+    return Column(pairs, present)
 
 
 @coordinates.register(Component.Encoding)

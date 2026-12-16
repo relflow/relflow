@@ -42,6 +42,23 @@ def schema_api() -> None:
     assert_type(ordinal.values, tuple[bool | int | float | str | bytes, ...] | None)
     assert_type(ordinal.predict, bool)
     rf.Model(preset="small", rank=rf.Ordinal, rating=ordinal)
+    hurdled = rf.Number(hurdle=-1)
+    assert_type(hurdled.hurdle, int | float | tuple[int | float, ...] | None)
+    assert_type(rf.Number(hurdle=(-1, 999.5)).hurdle, int | float | tuple[int | float, ...] | None)
+    assert_type(rf.Number(hurdle=None).hurdle, int | float | tuple[int | float, ...] | None)
+    screened = rf.Quantile(hurdle=-1)
+    assert_type(screened.hurdle, int | float | tuple[int | float, ...] | None)
+    assert_type(rf.Quantile(hurdle=(-1, 999.5)).hurdle, int | float | tuple[int | float, ...] | None)
+    assert_type(rf.Quantile(hurdle=None).hurdle, int | float | tuple[int | float, ...] | None)
+    sentinel = rf.Ordinal(values=("low", "mid", "high"), hurdle="n/a")
+    assert_type(sentinel.hurdle, int | float | str | tuple[int | float | str, ...] | None)
+    assert_type(
+        rf.Ordinal(values=("low", "mid", "high"), hurdle=("n/a", "?")).hurdle,
+        int | float | str | tuple[int | float | str, ...] | None,
+    )
+    assert_type(rf.Ordinal(hurdle=-1).hurdle, int | float | str | tuple[int | float | str, ...] | None)
+    assert_type(rf.Duration(query=("start", "end")).hurdle, None)
+    rf.Model(preset="small", amount=hurdled, score=screened, level=sentinel, rank=rf.Ordinal(hurdle=(-1, 99)))
     assert_type(rf.Group(n_groups=4).n_groups, int)
     assert_type(rf.Group(n_groups=8).n_groups, int)
     assert_type(rf.Period(parts=["day_of_week", Part.hour_of_day]).parts, list[Part])

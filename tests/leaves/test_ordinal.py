@@ -1,10 +1,14 @@
 """Ordered labels and open integer ranks share one numeric modeling path."""
 
 import json
+import math
+from logging.handlers import BufferingHandler
+from pathlib import Path
 
 import lightning.pytorch as lit
 import polars as pl
 import pyarrow as pa
+import pydantic
 import pytest
 import torch
 import yaml
@@ -13,7 +17,9 @@ from tensordict import TensorDict
 import relflow as rf
 from relflow.data.iterables import encode
 from relflow.leaves import number, ordinal
+from relflow.logging import logger
 from relflow.model.binding import bind
+from relflow.schema.experiment import Schema
 from relflow.schema.packages import Prediction
 
 ADDRESS = rf.Address("level")
@@ -326,3 +332,390 @@ def test_one_batch_training_and_validation_keep_native_rank_or_label_output(valu
     assert len(predicted) == len(validate)
     if values is not None:
         assert set(predicted.to_list()) <= set(values)
+
+
+LABELS = ("low", "mid", "high")
+SENTINEL = "n/a"
+State = rf.State
+WARNING = (
+    "leaf type 'ordinal' field 'level' reads values equal to 'n/a' as null (hurdle='n/a'); "
+    "they are excluded from statistics and answers and predicted as the null state."
+)
+
+
+def hurdled(values=LABELS, hurdle=SENTINEL, **options) -> rf.Model:
+    return model(values, hurdle=hurdle, **options)
+
+
+def named(name: str):
+    return lambda node: getattr(node, "name", None) == name
+
+
+def logged(action) -> list[str]:
+    """Return the hurdle warnings logged while ``action`` runs."""
+    records = BufferingHandler(capacity=100)
+    records.setLevel("WARNING")
+    logger.logger.addHandler(records)
+    try:
+        action()
+    finally:
+        logger.logger.removeHandler(records)
+    return [record.getMessage() for record in records.buffer if "hurdle=" in record.getMessage()]
+
+
+def leaf(checkpoint: dict, name: str) -> dict:
+    return next(entry for entry in checkpoint["schema"]["fields"]["fields"] if entry["name"] == name)
+
+
+def encoded(configured: rf.Model, column, strata=rf.Strata.predict):
+    return configured.encode(pa.table({"level": column}), strata=strata)[ADDRESS]
+
+
+def states(configured: rf.Model, column, strata=rf.Strata.predict) -> list:
+    return encoded(configured, column, strata).state.flatten().tolist()
+
+
+@pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.predict])
+def test_ordinal_hurdle_reads_as_null_before_ranking(strata):
+    field = encoded(hurdled(), ["low", SENTINEL, "mid", None, "high"], strata)
+
+    assert field.state.flatten().tolist() == [State.valued, State.null, State.valued, State.null, State.valued]
+    assert field.content.flatten().tolist() == [0.0, 0.0, 1.0, 0.0, 2.0]
+
+
+def test_ordinal_hurdle_tuple_reads_every_sentinel_as_null():
+    configured = hurdled(hurdle=("n/a", "?"))
+
+    assert states(configured, ["low", "n/a", "?", "high"]) == [State.valued, State.null, State.null, State.valued]
+
+
+def test_ordinal_hurdle_matches_dictionary_encoded_labels():
+    column = pa.array(["low", SENTINEL, None, "high"]).dictionary_encode()
+
+    assert states(hurdled(), column) == [State.valued, State.null, State.null, State.valued]
+
+
+def test_ordinal_hurdle_keeps_the_undeclared_label_check():
+    with pytest.raises(ValueError, match="undeclared value 'hgih'"):
+        hurdled().encode(pa.table({"level": ["low", SENTINEL, "hgih"]}))
+
+
+def test_ordinal_hurdle_screen_never_touches_ranks():
+    field = encoded(hurdled(values=(3, 2, 1), hurdle=0), [3, 2, 1, 0])
+
+    assert field.state.flatten().tolist() == [State.valued, State.valued, State.valued, State.null]
+    assert field.content.flatten().tolist() == [0.0, 1.0, 2.0, 0.0]
+
+
+def test_ordinal_hurdle_is_excluded_from_normalization():
+    configured = hurdled()
+    encoded(configured, ["low", SENTINEL, "high", SENTINEL], rf.Strata.train)
+
+    statistics = rf.Ordinal.normalization(configured, ADDRESS)
+    assert statistics["count"] == 2
+    assert statistics["mean"] == pytest.approx(1.0)
+
+
+@pytest.mark.parametrize(
+    ("values", "hurdle"),
+    [(LABELS, "high"), (LABELS, ("n/a", "low")), ((100, 20, -1), -1)],
+    ids=["label", "label-in-tuple", "integer-label"],
+)
+def test_ordinal_hurdle_that_is_a_declared_label_is_rejected(values, hurdle):
+    with pytest.raises(pydantic.ValidationError, match=r"is one of the declared values .*cannot also be a label"):
+        rf.Ordinal(values=values, hurdle=hurdle)
+
+
+@pytest.mark.parametrize(
+    ("values", "hurdle", "shown"),
+    [
+        ((100, 20, 5), -1.0, "-1.0 has type float, but the declared values (100, 20, 5) have type int"),
+        ((1.25, -3.5), 1, "1 has type int, but the declared values (1.25, -3.5) have type float"),
+        (LABELS, -1, "-1 has type int, but the declared values ('low', 'mid', 'high') have type str"),
+    ],
+    ids=["float-for-int", "int-for-float", "number-for-string"],
+)
+def test_ordinal_hurdle_must_have_the_labels_type(values, hurdle, shown):
+    with pytest.raises(pydantic.ValidationError) as raised:
+        rf.Ordinal(values=values, hurdle=hurdle)
+    assert shown in str(raised.value)
+
+
+def test_ordinal_hurdle_that_is_a_label_is_rejected_from_yaml(tmp_path: Path):
+    path = tmp_path / "model.yaml"
+    declaration = {"type": "ordinal", "values": list(LABELS), "hurdle": "high"}
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"level": declaration}}))
+
+    with pytest.raises(ValueError, match="cannot also be a label"):
+        rf.Model.from_yaml(path)
+
+
+def test_ordinal_hurdle_that_is_a_label_is_rejected_from_a_checkpoint(tmp_path: Path):
+    path = tmp_path / "model.ckpt"
+    hurdled().save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    leaf(checkpoint, "level")["hurdle"] = "high"
+    torch.save(checkpoint, path)
+
+    with pytest.raises(ValueError, match="cannot also be a label"):
+        rf.Model.load(path)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+@pytest.mark.parametrize(
+    "change", [{"hurdle": "high"}, {"values": ("low", "mid", "n/a")}], ids=["hurdle-a-label", "label-the-hurdle"]
+)
+def test_ordinal_update_cannot_make_the_hurdle_a_label(validate: bool, change: dict):
+    configured = hurdled()
+
+    with pytest.raises(ValueError, match="cannot also be a label"):
+        configured.update(named("level"), validate=validate, **change)
+
+    request = configured.schema.requests[ADDRESS]
+    assert request.hurdle == SENTINEL and request.values == LABELS
+    assert states(configured, [SENTINEL, "high"]) == [State.null, State.valued]
+
+
+def test_ordinal_plain_ranks_reject_a_string_hurdle():
+    with pytest.raises(pydantic.ValidationError, match=r"contains the string 'n/a'.*integer ranks"):
+        rf.Ordinal(hurdle=SENTINEL)
+
+
+@pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.predict])
+def test_ordinal_plain_ranks_hurdle_reads_as_null(strata):
+    configured = model(hurdle=-1)
+
+    assert states(configured, [5, -1, None, 7], strata) == [State.valued, State.null, State.null, State.valued]
+
+
+def test_ordinal_plain_ranks_hurdle_is_removed_before_the_range_check():
+    with pytest.raises(ValueError, match="outside"):
+        model().encode(pa.table({"level": [5, 2**60]}))
+
+    assert states(model(hurdle=2**60), [5, 2**60, None]) == [State.valued, State.null, State.null]
+
+
+@pytest.mark.parametrize(
+    "value", [math.inf, -math.inf, math.nan, True, ()], ids=["inf", "-inf", "nan", "bool", "empty"]
+)
+def test_ordinal_hurdle_rejects_values_that_cannot_be_sentinels(value):
+    with pytest.raises(pydantic.ValidationError, match="Ordinal hurdle"):
+        rf.Ordinal(hurdle=value)
+
+
+def test_ordinal_hurdle_with_nullable_false_is_rejected_at_construction():
+    with pytest.raises(pydantic.ValidationError, match=r"Ordinal sets hurdle='n/a' and nullable=False"):
+        rf.Ordinal(values=LABELS, hurdle=SENTINEL, nullable=False)
+
+
+def test_ordinal_hurdle_with_nullable_false_is_rejected_from_yaml(tmp_path: Path):
+    path = tmp_path / "model.yaml"
+    declaration = {"type": "ordinal", "values": list(LABELS), "hurdle": SENTINEL, "nullable": False}
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"level": declaration}}))
+
+    with pytest.raises(ValueError, match=r"Ordinal sets hurdle='n/a' and nullable=False"):
+        rf.Model.from_yaml(path)
+
+
+def test_ordinal_hurdle_with_nullable_false_is_rejected_from_a_checkpoint(tmp_path: Path):
+    path = tmp_path / "model.ckpt"
+    hurdled().save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    leaf(checkpoint, "level")["nullable"] = False
+    torch.save(checkpoint, path)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        rf.Model.load(path)
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_ordinal_update_cannot_forbid_nulls_on_a_hurdle_field(validate: bool):
+    configured = hurdled()
+
+    with pytest.raises(ValueError, match=r"Ordinal sets hurdle='n/a' and nullable=False"):
+        configured.update(named("level"), validate=validate, nullable=False)
+
+    assert configured.schema.requests[ADDRESS].nullable is True
+
+
+@pytest.mark.parametrize("validate", [True, False])
+def test_ordinal_update_cannot_add_a_hurdle_to_a_field_that_forbids_nulls(validate: bool):
+    configured = model(LABELS, nullable=False)
+
+    with pytest.raises(ValueError, match=r"Ordinal sets hurdle='n/a' and nullable=False"):
+        configured.update(named("level"), validate=validate, hurdle=SENTINEL)
+
+    assert configured.schema.requests[ADDRESS].hurdle is None
+
+
+def test_ordinal_override_cannot_forbid_nulls_on_a_hurdle_field():
+    configured = hurdled()
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        with configured.override(named("level"), validate=False, nullable=False):
+            pytest.fail("override entered with a hurdle on a field that forbids nulls")
+
+    assert configured.schema.requests[ADDRESS].nullable is True
+
+
+def test_ordinal_extend_cannot_add_a_hurdle_field_that_forbids_nulls():
+    configured = model(LABELS)
+
+    with pytest.raises(ValueError, match=r"nullable=False"):
+        configured.extend(
+            lambda node: node.address == "/", risk=rf.Ordinal(values=LABELS, hurdle=SENTINEL, nullable=False)
+        )
+
+    assert rf.Address("/", "risk") not in configured.schema.requests
+
+
+@pytest.mark.parametrize(
+    ("values", "hurdle", "column"),
+    [
+        ((1.25, -3.5, 0.5), -9.5, [1.25, -9.5, 0.5]),
+        ((100, 20, 5), -1, [100, -1, 20]),
+        ((100, 20, 5), (-1, -9), [100, -9, 20]),
+        (LABELS, SENTINEL, ["low", SENTINEL, "high"]),
+    ],
+    ids=["float-labels", "int-labels", "int-sentinel-tuple", "string-labels"],
+)
+def test_ordinal_hurdle_round_trips_through_schema_yaml_and_checkpoint(values, hurdle, column, tmp_path: Path):
+    configured = hurdled(values=values, hurdle=hurdle)
+    encoded(configured, column, rf.Strata.train)
+
+    schema = Schema.model_validate_json(configured.schema.model_dump_json(round_trip=True))
+    assert schema.requests[ADDRESS].hurdle == hurdle
+
+    declaration = configured.schema.requests[ADDRESS].model_dump(mode="json", exclude={"name"})
+    path = tmp_path / "model.yaml"
+    path.write_text(yaml.safe_dump({"preset": "small", "d_model": 8, "fields": {"level": declaration}}))
+    assert rf.Model.from_yaml(path).schema.requests[ADDRESS].hurdle == hurdle
+
+    checkpoint = tmp_path / "model.ckpt"
+    configured.save(checkpoint)
+    restored = rf.Model.load(checkpoint)
+    assert restored.schema.requests[ADDRESS].hurdle == hurdle
+    assert rf.Ordinal.normalization(restored, ADDRESS) == rf.Ordinal.normalization(configured, ADDRESS)
+    assert states(restored, column) == states(configured, column)
+    assert states(restored, column)[1] == State.null
+
+
+def test_ordinal_checkpoint_saved_before_hurdle_existed_still_loads(tmp_path: Path):
+    configured = model(LABELS)
+    encoded(configured, ["low", "mid", "high"], rf.Strata.train)
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    checkpoint = torch.load(path, weights_only=False, map_location="cpu")
+    assert leaf(checkpoint, "level").pop("hurdle") is None
+    torch.save(checkpoint, path)
+
+    restored = rf.Model.load(path)
+
+    assert restored.schema.requests[ADDRESS].hurdle is None
+    assert rf.Ordinal.normalization(restored, ADDRESS) == rf.Ordinal.normalization(configured, ADDRESS)
+    with pytest.raises(ValueError, match="undeclared value 'n/a'"):
+        encoded(restored, [SENTINEL])
+
+
+def test_ordinal_hurdle_warns_once_with_its_leaf_type_name():
+    assert logged(hurdled) == [WARNING]
+    assert logged(lambda: model(LABELS)) == []
+
+
+def test_ordinal_hurdle_warning_follows_its_own_field_only(tmp_path: Path):
+    configured = rf.Model(preset="small", d_model=8, level=rf.Ordinal(values=LABELS, hurdle=SENTINEL), plain=rf.Ordinal)
+
+    def rejected():
+        with pytest.raises(ValueError, match="cannot also be a label"):
+            configured.update(named("level"), hurdle="high")
+
+    assert logged(lambda: rf.Ordinal(values=LABELS, hurdle=SENTINEL)) == []
+    assert logged(lambda: configured.update(named("plain"), n_bands=4)) == []
+    assert logged(lambda: configured.extend(lambda node: node.address == "/", risk=rf.Ordinal)) == []
+    assert logged(lambda: configured.delete(named("risk"))) == []
+    assert logged(rejected) == []
+    assert logged(lambda: configured.update(named("level"), n_bands=4)) == [WARNING]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert logged(lambda: rf.Model.load(path)) == [WARNING]
+
+
+@pytest.mark.integration
+def test_ordinal_hurdle_trains_one_batch_and_predicts():
+    torch.manual_seed(5)
+    configured = rf.Model(
+        preset="small", d_model=8, amount=rf.Number, level=rf.Ordinal(values=LABELS, hurdle=SENTINEL, predict=True)
+    )
+    table = pa.table({"amount": [1.0, 2.0, 3.0, 4.0], "level": ["low", SENTINEL, "high", SENTINEL]})
+    data = rf.ArrowDataModule(
+        model=configured, train=table, validate=table, num_workers=0, persistent_workers=False, pin_memory=False
+    )
+
+    configured.fit(
+        data,
+        batch_size=4,
+        early_stopping=False,
+        rollback=False,
+        max_epochs=1,
+        limit_train_batches=1,
+        limit_val_batches=1,
+        num_sanity_val_steps=0,
+        precision="32-true",
+        accelerator="cpu",
+        devices=1,
+        logger=False,
+        enable_checkpointing=False,
+        enable_model_summary=False,
+        enable_progress_bar=False,
+    )
+
+    # As in Number's smoke test: one 4-row training batch is learned once, and only its two valued labels count.
+    assert rf.Ordinal.normalization(configured, ADDRESS)["count"] == 2
+    predicted = configured.predict(table.drop(["level"]))["predictions"].struct.field("level").struct.field("content")
+    assert len(predicted) == 4 and set(predicted.to_list()) <= set(LABELS)
+
+
+@pytest.mark.parametrize("values", [(True, False), (b"low", b"high")], ids=["bool", "bytes"])
+def test_ordinal_hurdle_on_labels_it_cannot_match_suggests_no_rejected_type(values):
+    with pytest.raises(pydantic.ValidationError) as raised:
+        rf.Ordinal(values=values, hurdle=1)
+    message = str(raised.value)
+    assert f"cannot apply to {type(values[0]).__name__} values" in message
+    assert "sentinels are int, float or str" in message and "Remove hurdle" in message
+    assert "Use a sentinel of type" not in message
+
+
+@pytest.mark.parametrize(
+    ("value", "shown"),
+    [
+        (math.inf, "cannot contain an infinite value"),
+        (-math.inf, "cannot contain an infinite value"),
+        (math.nan, "cannot contain NaN"),
+        (True, "cannot contain a boolean"),
+        ((), "must list at least one sentinel"),
+        (["n/a"], "must be stored as a tuple, got the list ['n/a']"),
+    ],
+    ids=["inf", "-inf", "nan", "bool", "empty", "list"],
+)
+def test_ordinal_update_without_validation_still_rejects_invalid_hurdles(value, shown, tmp_path: Path):
+    configured = hurdled()
+
+    with pytest.raises(ValueError) as raised:
+        configured.update(named("level"), validate=False, hurdle=value)
+
+    assert str(raised.value).startswith("Ordinal hurdle") and shown in str(raised.value)
+    assert configured.schema.requests[ADDRESS].hurdle == SENTINEL
+    assert states(configured, ["low", SENTINEL]) == [State.valued, State.null]
+    path = tmp_path / "model.ckpt"
+    configured.save(path)
+    assert rf.Model.load(path).schema.requests[ADDRESS].hurdle == SENTINEL
+
+
+@pytest.mark.parametrize("value", [SENTINEL, ("n/a", "?")], ids=["single", "tuple"])
+def test_ordinal_update_without_validation_accepts_valid_hurdles(value):
+    configured = model(LABELS)
+
+    configured.update(named("level"), validate=False, hurdle=value)
+
+    assert configured.schema.requests[ADDRESS].hurdle == value
+    assert states(configured, ["low", SENTINEL]) == [State.valued, State.null]

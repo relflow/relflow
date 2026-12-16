@@ -15,7 +15,8 @@ jobs:
   build:
     name: Validate documentation
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The job takes about 11 minutes on a typical runner and 15 or more on a slow one.
+    timeout-minutes: 25
     env:
       ASTRO_TELEMETRY_DISABLED: '1'
     steps:

@@ -11,7 +11,7 @@ import torch
 from tensordict import tensorclass
 
 import relflow as rf
-from relflow.data.query import MissingFieldError, Projection, compile, scope
+from relflow.data.query import Column, MissingFieldError, parse, parse_scoped
 from relflow.data.ragged import coalesce
 from relflow.leaves import number
 from relflow.leaves.base import LEAF_TYPES, LeafType, resolve
@@ -48,7 +48,7 @@ def arithmetic():
                 values = pc.add(values, item.values)
                 present = pc.and_(present, item.present)
             return super().new(
-                replace(sources, inputs=(Projection(values, present),)),
+                replace(sources, inputs=(Column(values, present),)),
                 schema=schema,
                 context=context,
             )
@@ -225,9 +225,9 @@ def test_single_source_leaf_types_reject_other_source_counts(query):
     "expression,depth,path", [("value", 0, "value"), ("../value", 1, "value"), ("../../data.value", 2, "data.value")]
 )
 def test_source_scope_preserves_the_native_query_after_ancestor_prefixes(expression, depth, path):
-    owner, parsed = scope(expression)
+    owner, parsed = parse_scoped(expression)
     assert owner == depth
-    assert parsed == compile(path)
+    assert parsed == parse(path)
 
 
 def test_ancestor_scope_cannot_escape_selected_model_root():
@@ -508,7 +508,7 @@ def test_source_selection_validates_shape_and_presence_invariants(arithmetic, fa
             present = pa.array([1] * rows)
         if fault == "presence_null":
             present = pa.array([True, None])
-        return Projection(values=values, present=present)
+        return Column(values=values, present=present)
 
     model = rf.Model(preset="small", d_model=8, total=Request(query=("left", "right")))
     sources = coalesce(pa.table({"left": [2.0, 3.0], "right": [4.0, 5.0]}), model.schema, rf.Strata.train).fields[

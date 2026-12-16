@@ -264,9 +264,9 @@ class Branch(Field, metaclass=BranchMeta):
     @pydantic.model_validator(mode="after")
     def check_query(self) -> Self:
         if self.query is not None:
-            from relflow.data.query import compile
+            from relflow.data.query import parse
 
-            compile(self.query)
+            parse(self.query)
         return self
 
     @pydantic.model_validator(mode="after")

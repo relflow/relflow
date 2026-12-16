@@ -5,6 +5,7 @@ import pyarrow as pa
 import pytest
 
 import relflow as rf
+from relflow.data.lists import Lists
 from relflow.data.ragged import coalesce
 from relflow.data.window import trailing
 from relflow.schema.experiment import Schema
@@ -43,9 +44,9 @@ def projection(source: pa.Table, name: str, strata: rf.Strata, **options):
 
 def test_trailing_counts_rows_after_the_last_observed_row_per_list():
     observed = np.array([1, 0, 0, 1, 1, 0, 0, 0, 0, 1], dtype=bool)
-    offsets = np.array([0, 3, 3, 5, 8, 10])
-    assert trailing(observed=observed, offsets=offsets).tolist() == [2, 0, 0, 3, 0]
-    assert trailing(observed=np.zeros(4, dtype=bool), offsets=np.array([0, 4])).tolist() == [4]
+    lists = Lists.from_offsets(np.array([0, 3, 3, 5, 8, 10]))
+    assert trailing(observed=observed, lists=lists).tolist() == [2, 0, 0, 3, 0]
+    assert trailing(observed=np.zeros(4, dtype=bool), lists=Lists.from_offsets(np.array([0, 4]))).tolist() == [4]
 
 
 @pytest.mark.parametrize("strata", [rf.Strata.train, rf.Strata.validate, rf.Strata.test])

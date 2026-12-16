@@ -116,7 +116,7 @@ def test_sliced_chunks_preserve_only_their_candidate_ranges():
         events=rf.Branch(length=4, overflow="tail", elapsed=rf.Duration(query="at", delta=True, granularity="seconds")),
     )
     coalesced = coalesce(source, model.schema, rf.Strata.predict)
-    assert [len(chunk.records) for chunk in coalesced.layouts["/events"].collections] == [width] * rows
+    assert [len(chunk.rows) for chunk in coalesced.layouts["/events"].collections] == [width] * rows
     field = model.encode(source)["/events/elapsed"]
     assert field.state.eq(V).all()
     assert field.content.eq(1.0).all()
@@ -138,5 +138,5 @@ def test_large_sliced_offsets_do_not_cross_collection_boundaries():
     field = model.encode(source)["/events/elapsed"]
     assert field.state.reshape(-1).tolist() == [N, N, N, N]
     assert [
-        len(chunk.records) for chunk in coalesce(source, model.schema, rf.Strata.predict).layouts["/events"].collections
+        len(chunk.rows) for chunk in coalesce(source, model.schema, rf.Strata.predict).layouts["/events"].collections
     ] == [2, 2]

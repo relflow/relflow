@@ -641,7 +641,7 @@ def test_encode_branch_tail_overflow_keeps_last_values() -> None:
 def test_encode_branch_error_overflow_raises() -> None:
     model = rf.Model(events=rf.Branch(amount=rf.Number, length=2, overflow="error"), d_model=8, n_heads=4)
 
-    with pytest.raises(ValueError, match="branch overflow at dimension 2 for /events/amount"):
+    with pytest.raises(ValueError, match="branch '/events' has a collection of 3 rows, more than its length 2"):
         model.encode(
             table(
                 [

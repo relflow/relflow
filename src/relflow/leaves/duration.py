@@ -12,8 +12,8 @@ import pyarrow.compute as pc
 import pydantic
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.geometry import nullify
-from relflow.data.query import Projection, Query, gather, listed, origin
+from relflow.data.arrays import is_list_type, nullify
+from relflow.data.query import Column, Query, gather, locate
 from relflow.leaves import number
 from relflow.leaves.base import Context, LeafType
 from relflow.leaves.shared.temporal import difference
@@ -21,7 +21,7 @@ from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
 
 if TYPE_CHECKING:
-    from relflow.data.ragged import Collection, Sources
+    from relflow.data.ragged import CollectionChunk, Sources
     from relflow.schema.experiment import Schema
 
 duration = LeafType.inherit(number.Request, name="duration", queries=slice(0, 3))
@@ -55,6 +55,10 @@ class Request(number.Request):
     granularity: Literal["seconds", "minutes", "hours", "days", "weeks"] = "days"
     pattern: str | None = None
     delta: pydantic.StrictBool = False
+    # Registration requires Number's hurdle field, so Duration keeps it locked to None and out of every dump.
+    hurdle: None = pydantic.Field(  # pyrefly: ignore [bad-override-mutable-attribute]
+        default=None, exclude=True, description="Not supported; always None."
+    )
 
     if TYPE_CHECKING:
 
@@ -113,6 +117,12 @@ class Request(number.Request):
             raise ValueError("Duration pattern must be a nonempty timestamp format")
         return value
 
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> None:
+        refuse(value)
+        return None
+
     @pydantic.model_validator(mode="after")
     def check_endpoints(self) -> Self:
         constants = int(self.start is not None) + int(self.end is not None)
@@ -134,37 +144,49 @@ class Request(number.Request):
             "or both configured endpoints without queries"
         )
 
+    def require_sentinels(self) -> None:
+        super().require_sentinels()
+        # Mutations with validate=False skip check_hurdle; post_bind_validate reaches this rule instead.
+        refuse(self.hurdle)
+
     def post_bind_validate(self) -> None:
         super().post_bind_validate()
         if self.delta:
             (expression,) = self.queries()
-            depth, _ = origin(expression, address=str(self.address))
+            depth, _ = locate(expression, address=str(self.address))
             if depth:
                 raise ValueError(f"Duration delta at '{self.address}' requires a query in its own Branch")
             if sum(node.type == "branch" for node in self.path) < 2:
                 raise ValueError(f"Duration delta at '{self.address}' requires a Branch of timestamp records")
 
 
-def previous(collections: tuple[Collection, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
-    """Select the preceding timestamp for each retained record in its original collection."""
-    chunks = []
-    for collection in collections:
-        total = int(collection.counts.sum())
-        parents = np.repeat(np.arange(len(collection.counts), dtype=np.int64), collection.counts)
-        boundaries = np.repeat(np.cumsum(collection.counts) - collection.counts, collection.counts)
-        slots = np.arange(total, dtype=np.int64) - boundaries
-        positions = collection.starts[parents] + slots
-        if collection.valid is not None:
-            positions = positions[collection.valid]
-            parents = parents[collection.valid]
-        prior = positions - 1
-        reachable = prior >= collection.first[parents].astype(np.int64, copy=False)
-        indices = pa.array(np.where(reachable, prior - collection.base, 0), mask=~reachable, type=pa.int64())
-        selected = gather(collection.records, expression, indices, address=str(address))
-        chunks.append(pc.if_else(selected.present, selected.values, None))
-    if not chunks:
+def refuse(hurdle: object) -> None:
+    """Reject a hurdle on Duration, whose values derive from timestamps rather than raw numbers."""
+    if hurdle is not None:
+        raise ValueError(
+            f"leaf type 'duration' does not support hurdle, got {hurdle!r}: Duration derives its values from "
+            "start and end timestamps, so a sentinel on raw dates has no meaning. Use rf.Number(hurdle=...) on a "
+            "precomputed duration, or replace sentinel timestamps with null in a preprocessor"
+        )
+
+
+def previous(chunks: tuple[CollectionChunk, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
+    """Read the timestamp of the row before each record in its collection; null for a collection's first row."""
+
+    read = []
+    for chunk in chunks:
+        collection = chunk.window.list_index()
+        rows = chunk.window.element_index()
+        if chunk.recorded is not None:
+            collection, rows = collection[chunk.recorded], rows[chunk.recorded]
+        prior = rows - 1
+        has_prior = prior >= chunk.lists.starts[collection]
+        indices = pa.array(np.where(has_prior, prior, 0), mask=~has_prior, type=pa.int64())
+        column = gather(chunk.rows, expression, indices, address=str(address))
+        read.append(pc.if_else(column.present, column.values, None))
+    if not read:
         raise RuntimeError(f"Duration delta at '{address}' has no branch collection")
-    return chunks[0] if len(chunks) == 1 else pa.chunked_array(chunks)
+    return read[0] if len(read) == 1 else pa.chunked_array(read)
 
 
 @duration.register(Component.Encoding)
@@ -188,11 +210,11 @@ class Encoding(number.Encoding):
         rows = sources.rows
         if request.delta:
             (current,) = inputs
-            if listed(current.values.type):
+            if is_list_type(current.values.type):
                 raise ValueError(
                     f"Duration delta at '{address}' expects one timestamp per Branch record, got {current.values.type}"
                 )
-            _, expression = origin(request.queries()[0], address=str(address))
+            _, expression = locate(request.queries()[0], address=str(address))
             start = previous(sources.collections, expression, address=address)
             present = current.present if current.present.type == pa.bool_() else pc.is_valid(current.present)
             end = nullify(current.values, present)
@@ -214,7 +236,7 @@ class Encoding(number.Encoding):
             for item in inputs:
                 present = pc.and_(present, item.present)
         return super().new(
-            replace(sources, inputs=(Projection(values, present),)),
+            replace(sources, inputs=(Column(values, present),)),
             schema=schema,
             context=context,
         )

@@ -233,9 +233,9 @@ def test_branch_overflow_precedes_queries_on_discarded_children():
     assert field.values.to_pylist() == [1.0]
 
 
-def test_error_overflow_names_address_and_axis():
+def test_error_overflow_names_branch_and_length():
     schema = rf.Schema.from_tree(n_heads=2, d_model=8, items=rf.Branch(value=rf.Number, length=1, overflow="error"))
-    with pytest.raises(ValueError, match="branch overflow at dimension 2 for /items/value"):
+    with pytest.raises(ValueError, match="branch '/items' has a collection of 2 rows, more than its length 1"):
         coalesce(
             table([{"items": [{"value": 1}, {"value": 2}]}]),
             schema=schema,

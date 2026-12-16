@@ -4,7 +4,7 @@ import enum
 import math
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import InitVar
-from typing import TYPE_CHECKING, Annotated, Literal, Self, Unpack, cast
+from typing import TYPE_CHECKING, Annotated, ClassVar, Literal, Self, Unpack, cast
 
 import numpy as np
 import pyarrow as pa
@@ -17,6 +17,7 @@ from tensordict import TensorDict, tensorclass
 from relflow.data.ragged import RaggedField
 from relflow.distributed import all_gather
 from relflow.leaves.base import (
+    LEAF_TYPES,
     Context,
     DecoderBase,
     EmbedderBase,
@@ -30,6 +31,7 @@ from relflow.leaves.base import (
 from relflow.leaves.output import array, struct
 from relflow.leaves.shared import copula
 from relflow.leaves.shared.counter import Counter, CounterUpdateCallback, tally
+from relflow.leaves.shared.hurdle import Numbers, check, recheck, require, screen, warn
 from relflow.leaves.shared.jitter import Amount
 from relflow.leaves.shared.reconstruction import Errors, Metrics, Scores, errors
 from relflow.logging import logger
@@ -126,6 +128,38 @@ class Numeric(RequestBase):
         """Whether the target trains on the signed log scale: the median-preserving ``"mae"`` objective does."""
         return self.objective == Objective.mae
 
+    def sentinels(self) -> object | None:
+        """Name the source values this leaf reads as null before tensorizing, or None for none.
+
+        Numeric reads no sentinels. A Numeric subclass opts in by overriding
+        this method; Number returns its ``hurdle``. A type that derives its
+        values and then calls ``super().new`` has its sentinels matched against
+        the derived values.
+        """
+        return None
+
+    def require_sentinels(self) -> None:
+        """Enforce the rules declared sentinels must satisfy; Numeric declares none.
+
+        Subclasses that declare sentinels override this. Validation and every
+        schema change call it, including mutations with ``validate=False``.
+        """
+        return None
+
+    @pydantic.model_validator(mode="after")
+    def check_sentinels(self) -> Self:
+        """Enforce sentinel rules, then report a named field's sentinels.
+
+        A field carries its name when it binds into a model, loads, or is
+        updated with ``validate=True``, so the report follows those moments;
+        an unbound definition has no name and stays silent. The rules run
+        first so a rejected request never reports.
+        """
+        self.require_sentinels()
+        if self.name is not None and (sentinels := self.sentinels()) is not None:
+            warn(LEAF_TYPES[self.type].name, self.name, sentinels)
+        return self
+
     @classmethod
     def normalization(
         cls,
@@ -168,6 +202,15 @@ class Numeric(RequestBase):
 @number.register(Component.Request)
 class Request(Numeric):
     type: Literal["number"] = "number"
+    # Whether sentinels may be strings; Ordinal's declared labels may be.
+    labels: ClassVar[bool] = False
+    hurdle: Numbers | None = pydantic.Field(
+        default=None,
+        description=(
+            "Sentinel value, or tuple of values, read as null before statistics and states: a matching "
+            "record stays present with a null value. Requires nullable=True. None disables it."
+        ),
+    )
 
     if TYPE_CHECKING:
 
@@ -179,9 +222,31 @@ class Request(Numeric):
             offset: int = 4,
             alpha: float | None = None,
             objective: Objective | Literal["mae", "mse", "huber"] = Objective.mae,
+            hurdle: float | tuple[float, ...] | None = None,
             type: Literal["number"] = "number",
             **options: Unpack[FieldOptions],
         ) -> None: ...
+
+    @pydantic.field_validator("hurdle", mode="before")
+    @classmethod
+    def check_hurdle(cls, value: object) -> object:
+        # Subclasses such as Ordinal inherit this check, so messages and kinds follow the request's own type.
+        return check(value, leaf=str(cls.model_fields["type"].default).capitalize(), labels=cls.labels)
+
+    def require_sentinels(self) -> None:
+        # Subclasses such as Ordinal inherit these rules, so messages and kinds follow the request's own type.
+        leaf = self.type.capitalize()
+        # Mutations with validate=False skip check_hurdle, so stored values are checked again here.
+        recheck(self.hurdle, leaf=leaf, labels=self.labels)
+        require(leaf, self.hurdle, self.nullable)
+
+    def post_bind_validate(self) -> None:
+        super().post_bind_validate()
+        # Mutations with validate=False skip pydantic validators; every schema change runs this hook.
+        self.require_sentinels()
+
+    def sentinels(self) -> object | None:
+        return self.hurdle
 
 
 def compress(values: torch.Tensor) -> torch.Tensor:
@@ -275,10 +340,23 @@ class Encoding(EncodingBase[torch.Tensor]):
         schema: Schema,
         context: Context,
     ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
+        request = cast(Numeric, schema.requests[sources.address])
+        screened = screen(sources, request.sentinels(), leaf_type=LEAF_TYPES[request.type])
+        return cls.tensorize(screened, schema=schema, context=context)
+
+    @classmethod
+    def tensorize(
+        cls,
+        sources: Sources,
+        *,
+        schema: Schema,
+        context: Context,
+    ) -> tuple[Self, TensorDict | None, tuple[object, ...]]:
+        """Tensorize sources whose values are already final; leaf types that derive their numbers call this."""
         address = sources.address
-        projection, context, observation, binding = resolve(sources, schema=schema, context=context)
-        input, target = projection.split()
-        present, trainable, inferred = masks(projection)
+        routed, context, observation, binding = resolve(sources, schema=schema, context=context)
+        input, target = routed.split()
+        present, trainable, inferred = masks(routed)
         content, state = encode(input, address=address)
         targets = TensorDict({}, batch_size=input.shape)
         if sources.needs_targets(schema):
