@@ -1,14 +1,14 @@
 {
-  "commit": "5c8f1ff6755d29fc784d7a6a055875bd72a01255",
-  "run": "https://github.com/relflow/relflow/actions/runs/47609967403",
+  "commit": "08fe303617f0696ed5c27329fd6e54a1db7fec96",
+  "run": "https://github.com/relflow/relflow/actions/runs/49848234374",
   "lines": {
-    "covered": 15525,
-    "total": 16552,
-    "percent": 93.79531174480425
+    "covered": 15715,
+    "total": 16745,
+    "percent": 93.8489101224246
   },
   "branches": {
-    "covered": 4523,
-    "total": 5368,
-    "percent": 84.2585692995529
+    "covered": 4579,
+    "total": 5424,
+    "percent": 84.42109144542773
   }
 }
