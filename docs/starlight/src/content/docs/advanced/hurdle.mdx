@@ -1,0 +1,167 @@
+---
+title: Hurdle
+description: Read placeholder values such as -1 or 999 as missing, and predict whether a value exists separately from its size.
+---
+
+Enterprise tables rarely leave a missing measurement empty. A producer writes
+`-1` for a weight nobody took, `999` for a reading that never arrived, or
+`"n/a"` for a service level nobody recorded. To a model, those placeholders are
+ordinary values: they move the field's normalization statistics, and a target
+learns to predict `999` as though it were a real reading.
+
+The `hurdle` option names those placeholders, which we call sentinels, on the
+field itself. relflow reads a value equal to a sentinel as missing before the
+field learns anything from it.
+
+## Declare a sentinel on the field
+
+```python
+import relflow as rf
+
+
+class Shipment(rf.Model):
+    """One parcel at dispatch and its delivery time."""
+
+    weight_kg = rf.Number(hurdle=-1)
+    declared_value = rf.Quantile(hurdle=(-1, 999_999))
+    service = rf.Ordinal(values=("ground", "express", "overnight"), hurdle="n/a")
+    origin = rf.Category
+    transit_days = rf.Number(predict=True)
+
+
+model = Shipment(preset="small")
+```
+
+A hurdle is one sentinel or a tuple of them; a list is stored as a tuple.
+Three leaf types accept it:
+
+| Leaf type | Sentinels |
+| --- | --- |
+| [Number](/data-types/number/) | Finite integers or floats. |
+| [Quantile](/data-types/quantile/) | Finite integers or floats. |
+| [Ordinal](/data-types/ordinal/) with `values` | Values of the declared labels' type that are not labels themselves, such as `"n/a"` beside string labels. |
+| [Ordinal](/data-types/ordinal/) without `values` | Finite integers or floats. |
+
+[Duration](/data-types/duration/) rejects `hurdle`. Its values are computed
+from timestamps, so a sentinel would be compared against an elapsed time that
+nobody wrote. Other leaf types, such as `origin` above, have no `hurdle`
+option; clear their placeholders in a
+[preprocessor](#clear-conditional-placeholders-in-a-preprocessor).
+
+Building or loading a model logs a warning that names each field with a
+hurdle, so a sentinel never takes effect unannounced.
+
+## What a sentinel becomes
+
+A value equal to a sentinel becomes a null before the field computes its
+states. The record itself stays, so the value takes the
+[`null` state](/concepts/data-types/#state-vs-content), exactly as a `None` in
+the source would:
+
+- As an input, it embeds as the `null` state rather than as a number.
+- It never reaches the field's learned statistics: Number and Ordinal
+  normalization, or Quantile's distribution summary.
+- As a training answer, it trains the field's state prediction towards
+  `null`, and the content loss skips it.
+- On an Ordinal field with `values`, it is exempt from the declared-label
+  check. A misspelled sentinel in the data, such as `"N/A"`, is still an
+  undeclared label and still raises.
+
+Matching compares numbers, not their types: `-1` matches `-1.0` in a float
+column, and `0` matches both `0.0` and `-0.0`. A sentinel the column cannot
+hold exactly matches nothing, such as `-1` in an unsigned integer column or
+`0.5` in an integer column. Dictionary-encoded columns compare their labels,
+and existing nulls stay null.
+
+## Predict whether a value exists, then its size
+
+Every Number decoder predicts two things: the field's state, and its content.
+A hurdle on a target puts those two predictions to work separately, which is
+what statisticians call a hurdle model. Refunds are a typical case: most
+orders have none, and the rest vary widely in size.
+
+```python
+class Order(rf.Model):
+    """One delivered order and the refund paid on it."""
+
+    order_total = rf.Number
+    carrier = rf.Category
+    refund = rf.Number(predict=True, hurdle=0)
+
+
+model = Order(preset="small")
+```
+
+Without a hurdle, one regression has to cover both the many zero refunds and
+the spread of real ones. With `hurdle=0`, the questions separate:
+
+- `predictions.refund.state.null` is the predicted probability that the
+  refund is zero, and `state.valued` the probability that there is one.
+- `predictions.refund.content` is the predicted refund in its source units,
+  learned only from nonzero refunds. Read it as the size of a refund, given
+  that one is paid.
+
+relflow does not combine the two for you. Choose how your application uses
+them, such as a threshold on `state.valued` before acting on `content`, and
+evaluate each on held-out orders.
+
+A zero refund and a missing refund now share the `null` state. If your data
+distinguishes them, keep them apart before the model sees them.
+
+## Clear conditional placeholders in a preprocessor
+
+A hurdle applies to every value of its field, in every split. Use a
+[preprocessor](/advanced/data-modules/) instead when a placeholder means
+"missing" only in some rows, when you need to tell it apart from a true null,
+or when the field's leaf type has no `hurdle`:
+
+```python
+import polars as pl
+
+import relflow as rf
+
+
+@rf.preprocess
+def clear_placeholders(frame: pl.DataFrame) -> pl.DataFrame:
+    origin = pl.col("origin")
+    return frame.with_columns(
+        pl.when(origin == "n/a").then(None).otherwise(origin).alias("origin")
+    )
+
+
+data = rf.ArrowDataModule(
+    train="shipments/train.parquet", preprocessor=clear_placeholders
+)
+# Pass preprocess=clear_placeholders to model.predict(...) for direct prediction.
+```
+
+Keeping the distinction usually means a second field, such as a
+`weight_recorded` [Boolean](/data-types/boolean/) derived in the same
+preprocessor, before the placeholder is cleared.
+
+## Change or save a hurdle
+
+A field's hurdle can be changed with [`model.update`](/advanced/mutations/).
+The new declaration is checked even with `validate=False`. Adding a hurdle to a
+trained field changes how new values are read, but it does not remove
+sentinels from the statistics the field has already learned. Train that field
+again, or [reset](/advanced/mutations/) it, before relying on them.
+
+relflow rejects these declarations when a field is declared, loaded, or
+updated:
+
+| Declaration | Why it is rejected |
+| --- | --- |
+| `hurdle=True` | A Boolean is not a sentinel; use `1` or `0`. |
+| `hurdle=float("nan")` | NaN never equals itself, so it cannot mark a value. |
+| `hurdle=float("inf")` | Infinity is not a sentinel. |
+| `hurdle=()` | A hurdle lists at least one sentinel; use `None` to turn it off. |
+| A string on Number, Quantile, or Ordinal without `values` | These fields compare numbers. |
+| One of Ordinal's `values`, or a value of another type | A sentinel reads as null, so it cannot also be a label. |
+| Any hurdle on Ordinal with Boolean or bytes `values` | These declarations do not support `hurdle`. |
+| Any hurdle with `nullable=False` | A hurdle produces nulls, which `nullable=False` rejects. |
+| Any hurdle on Duration | Its values derive from timestamps. |
+
+Saved models record `hurdle` on every Number, Quantile, and Ordinal field,
+including the default `None`, so relflow releases from before `hurdle` cannot
+load them. Models saved before `hurdle` existed load as usual.

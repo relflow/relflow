@@ -56,23 +56,23 @@ class Twig(Node):
     @pydantic.model_validator(mode="after")
     def check_query(self) -> Self:
         if self.query is not None:
-            from relflow.data.query import scope
+            from relflow.data.query import parse_scoped
 
-            scope(self.query)
+            parse_scoped(self.query)
         return self
 
     def queries(self) -> tuple[str, ...]:
         """Return the explicit path, or the same-named member after the twig is bound."""
-        from relflow.data.query import member
+        from relflow.data.query import quote
 
-        return (member(cast(str, self.name)),) if self.query is None else (self.query,)
+        return (quote(cast(str, self.name)),) if self.query is None else (self.query,)
 
     def post_bind_validate(self) -> None:
         """Keep the source within the twig's own branch records."""
-        from relflow.data.query import origin
+        from relflow.data.query import locate
 
         (expression,) = self.queries()
-        depth, _ = origin(expression, address=str(self.address))
+        depth, _ = locate(expression, address=str(self.address))
         if depth:
             raise ValueError(
                 f"{type(self).__name__} '{self.address}' query {expression!r} reads an ancestor branch; "

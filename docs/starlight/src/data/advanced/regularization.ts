@@ -153,7 +153,7 @@ export const regularization: Concept = {
   principles: [
     { title: 'Declare targets and input masking independently', text: 'predict=True hides a supervised target on every split. The hide option accepts a probability or a Boolean source flag and hides selected inputs during training. A branch shares each masking decision across the children of a selected row.' },
     { title: 'Choose the boundary for noise', text: 'Jitter perturbs supported continuous training representations, while dropout configures neural attention/feed-forward regularization. Number, Duration, and Ordinal jitter moves values by rank through each field\u2019s training distribution; other leaf types add bounded noise to their one continuous representation. Neither edits source records or target values.' },
-    { title: 'Sample history without changing the question', text: 'A bounded history with overflow="random" uses a contiguous random training window and retains the tail for validation, test, and prediction. Supply more than the cap for sampling to vary and bound the candidate pool separately' },
+    { title: 'Sample history without changing the question', text: 'A bounded history with overflow="random" uses a contiguous random training window and retains the tail for validation, test, and prediction. Supply more than the cap for sampling to vary and bound the candidate pool separately.' },
   ],
   examples: scenarios.map(({ id }) => ({ caseId: id, ...examples[id] })),
   takeaway: 'The supervised target defines the task. Input masking, jitter, dropout, and history sampling are optional training choices that need their own held-out comparison.',

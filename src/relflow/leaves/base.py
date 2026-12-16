@@ -41,7 +41,8 @@ from lightning.pytorch import Callback
 from tensordict import TensorClass, TensorDict, TensorDictBase
 from typing_extensions import TypeVar as DefaultTypeVar
 
-from relflow.data.geometry import Geometry, variants
+from relflow.data.arrays import union_codes
+from relflow.data.geometry import Geometry
 from relflow.nn.anchor import anchor
 from relflow.nn.pool import LearnedQueryCrossAttention, MeanPool
 from relflow.nn.rotary import coordinates, flatten, signal
@@ -53,7 +54,7 @@ from relflow.schema.tree import Address, Leaf
 from relflow.schema.twigs import Twig
 
 if TYPE_CHECKING:
-    from relflow.data.ragged import Projection, RaggedField, Sources
+    from relflow.data.ragged import RaggedField, RoutedField, Sources
     from relflow.leaves.shared.resize import Resize
     from relflow.model.root import Model
     from relflow.schema.experiment import Schema
@@ -196,17 +197,17 @@ class Context:
 
 def resolve(
     sources: Sources, *, schema: Schema, context: Context
-) -> tuple[Projection, Context, TensorDict | None, tuple[object, ...]]:
+) -> tuple[RoutedField, Context, TensorDict | None, tuple[object, ...]]:
     """Resolve and observe one source using its field resources."""
-    projection = sources.single()
+    routed = sources.single()
     address = sources.address
     request = schema.requests[address]
     leaf_type = LEAF_TYPES[request.type]
-    pristine = projection.pristine
+    pristine = routed.pristine
     nulls = pristine.state.to_numpy(zero_copy_only=False) == State.null.value
     if not request.nullable and nulls.any():
         raise ValueError(f"request '{address}' has nullable=False but input contains {int(nulls.sum())} null value(s)")
-    values = pristine.values if projection.vacant else leaf_type.prepare(pristine.values, address=address)
+    values = pristine.values if routed.vacant else leaf_type.prepare(pristine.values, address=address)
     canonical = pristine if values is pristine.values else replace(pristine, values=values)
     binding: tuple[object, ...] = ()
     if isinstance(context.state, BatchContext):
@@ -221,17 +222,17 @@ def resolve(
             field=canonical, address=address, schema=schema, state=context.state, learn=True
         )
     if canonical is not pristine:
-        projection = replace(projection, pristine=canonical)
-    return projection, context, observation, binding
+        routed = replace(routed, pristine=canonical)
+    return routed, context, observation, binding
 
 
-def masks(projection: Projection) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Convert one projection's routing masks to the encoding geometry."""
-    shape = projection.pristine.shape
+def masks(routed: RoutedField) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Return the present, trainable, and inferred masks shaped like the grid."""
+    shape = routed.pristine.shape
     return (
-        torch.from_numpy(projection.present).reshape(shape),
-        torch.from_numpy(projection.trainable).reshape(shape),
-        torch.from_numpy(projection.inferred).reshape(shape),
+        torch.from_numpy(routed.present).reshape(shape),
+        torch.from_numpy(routed.trainable).reshape(shape),
+        torch.from_numpy(routed.inferred).reshape(shape),
     )
 
 
@@ -1210,7 +1211,7 @@ class LeafType:
             return self.normalize(values.storage, datatype)
         if pa.types.is_union(values.type) and not pa.types.is_union(datatype):
             values = cast(pa.UnionArray, values)
-            codes, offsets = variants(values)
+            codes, offsets = union_codes(values)
             # nulls accepts any Arrow datatype, including registered extension types.
             result = pa.nulls(len(values), type=cast(pa.DataType, datatype))  # pyrefly: ignore [no-matching-overload]
             for index, code in enumerate(values.type.type_codes):

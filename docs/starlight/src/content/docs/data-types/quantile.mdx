@@ -78,35 +78,10 @@ Choose Number when predicting outside the observed range is part of your task.
 | `compression` | `100` | Control distribution-summary resolution; larger values retain more detail. Minimum: `10`. |
 | `n_bands` | `8` | Set the number of Fourier bands used to represent percentile coordinates. |
 | `objective` | `"mae"` | Choose `"mae"`, `"mse"`, or `"huber"` loss in percentile coordinates. |
-| `hurdle` | `None` | Read a sentinel value, or a tuple of them, as missing; see [Hurdle](#hurdle). |
+| `hurdle` | `None` | Read a sentinel value, or a tuple of them, as missing; see [Hurdle](/advanced/hurdle/). |
 
 Changing the objective changes the penalty in percentile space. Reported numeric
 error metrics still use the original units. Quantile has no `jitter` option.
-
-### Hurdle
-
-Declare a placeholder that marks a missing measurement, such as `-1`, with
-`hurdle`:
-
-```python
-class Transfer(rf.Model):
-    """One file transfer."""
-
-    payload_mb = rf.Quantile(hurdle=-1)
-    failed = rf.Boolean(predict=True)
-
-
-model = Transfer(preset="small")
-```
-
-A matching value becomes a null before the distribution summary and states are
-computed. The record stays present with the
-[`null` state](/concepts/data-types/#state-vs-content), the value never enters
-the learned distribution, and a matching training answer is learned as the
-`null` state. Accepted values, numeric matching, the `nullable=True`
-requirement, and checkpoint compatibility follow
-[Number's hurdle](/data-types/number/#hurdle). A hurdle cannot be infinite, so
-infinite values keep the `other` state.
 
 ### Request methods
 
@@ -136,7 +111,6 @@ the snapshot does not update the distribution.
 | --- | --- | --- |
 | Compression below 10, nonpositive bands, or an unknown objective | Configuration validation rejects the option. | Use `compression >= 10`, positive `n_bands`, and a listed objective. |
 | A nonnumeric value or collection supplied as one quantile | `ValueError`: Quantile expects scalar numbers. | Supply numeric scalars; use Vector or a branch for collections. |
-| A Boolean, NaN, infinite, string, or empty `hurdle`, or one combined with `nullable=False` | Configuration validation rejects the option. | Use a finite number or a non-empty tuple of numbers, and keep `nullable=True`. |
 | An invalid address/source passed to `normalization` | `KeyError` or `TypeError` identifies the missing field or wrong context. | Use a Quantile field’s absolute address and its model or encoding context. |
 
 ### Footguns

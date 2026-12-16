@@ -13,18 +13,18 @@ from relflow.data.query import (
     Slice,
     Traverse,
     bind,
-    compile,
     gather,
-    origin,
+    locate,
+    parse,
+    parse_scoped,
     query,
-    scope,
 )
 from relflow.data.ragged import coalesce
 from relflow.schema.enums import State, Strata
 
 
 def test_compile_structural_path():
-    parsed = compile('customers[*].profile["display name"]')
+    parsed = parse('customers[*].profile["display name"]')
 
     assert parsed.steps == (
         Member(name="customers", segment="customers"),
@@ -35,7 +35,7 @@ def test_compile_structural_path():
 
 
 def test_compile_index_and_slice():
-    parsed = compile("events[-10:][*].legs[0]")
+    parsed = parse("events[-10:][*].legs[0]")
 
     assert parsed.steps == (
         Member(name="events", segment="events"),
@@ -60,17 +60,17 @@ def test_compile_index_and_slice():
     ],
 )
 def test_scoped_query_retains_the_parsed_local_path(expression, owner, local):
-    actual, parsed = scope(expression)
+    actual, parsed = parse_scoped(expression)
 
     assert actual == owner
     assert parsed.text == local
-    assert parsed.steps == compile(local).steps
+    assert parsed.steps == parse(local).steps
     address = "/groups/events/value" if isinstance(owner, int) else "/" + "/".join((*owner, "value"))
-    assert origin(expression, address=address)[1] is parsed
+    assert locate(expression, address=address)[1] is parsed
 
 
 def test_one_parsed_bracket_binds_to_list_or_typed_map():
-    _, parsed = scope("../values[1]")
+    _, parsed = parse_scoped("../values[1]")
     list_type = pa.struct([("values", pa.list_(pa.int64()))])
     map_type = pa.struct([("values", pa.map_(pa.int64(), pa.int64()))])
 
@@ -93,7 +93,7 @@ def test_one_parsed_bracket_binds_to_list_or_typed_map():
 )
 def test_compile_rejects_expression_language_features(expression: str, reason: str):
     with pytest.raises(ValueError, match=reason):
-        compile(expression)
+        parse(expression)
 
 
 @pytest.mark.parametrize(
@@ -117,7 +117,7 @@ def test_compile_rejects_expression_language_features(expression: str, reason: s
 )
 def test_scoped_query_reports_invalid_syntax(expression: str, reason: str):
     with pytest.raises(ValueError, match=reason):
-        scope(expression)
+        parse_scoped(expression)
 
 
 def test_query_selects_struct_and_quoted_members_with_presence():

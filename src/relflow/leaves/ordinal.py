@@ -11,8 +11,8 @@ import pydantic
 import torch
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.geometry import nullify
-from relflow.data.query import Projection
+from relflow.data.arrays import nullify
+from relflow.data.query import Column
 from relflow.leaves import enum, number
 from relflow.leaves.base import LEAF_TYPES, Context, EncodingBase, LeafType
 from relflow.leaves.output import array, struct
@@ -275,7 +275,7 @@ class Encoding(number.Encoding):
             ranks = pc.cast(ranks, pa.int64())
         # Ranks are derived values: Number's sentinel screen must not run on them.
         return super().tensorize(
-            replace(sources, inputs=(Projection(ranks, selected.present),)),
+            replace(sources, inputs=(Column(ranks, selected.present),)),
             schema=schema,
             context=context,
         )

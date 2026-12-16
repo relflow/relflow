@@ -187,7 +187,7 @@ def test_absent_branch_collection_warns_once_per_address_outside_prediction(monk
             messages.append(message)
 
     monkeypatch.setattr(ragged, "logger", Recorder())
-    ragged.absent.cache_clear()
+    ragged.warn_absent_collection.cache_clear()
     configured = schema(events=rf.Branch(left=rf.Number))
     source = pa.table({"unused": [1, 2]})
 

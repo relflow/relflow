@@ -123,6 +123,13 @@ h1 {
 .sl-markdown-content > p {
   max-width: 72ch;
 }
+/* Keep inline code on one line so an expression never splits mid-token. Narrow
+   screens still wrap it, because a long span would overflow the column there. */
+@media (min-width: 64rem) {
+  .sl-markdown-content :not(pre) > code:not(:where(.not-content *)) {
+    white-space: nowrap;
+  }
+}
 /* Keep section gaps independent of responsive heading font sizes. */
 .sl-markdown-content
   :is(h2, .sl-heading-wrapper.level-h2):not(:where(.not-content *)):not(:first-child) {

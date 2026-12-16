@@ -10,7 +10,7 @@ import pytest
 
 import relflow as rf
 from relflow.data.iterables import encode
-from relflow.data.ragged import Projection, RaggedField, coalesce
+from relflow.data.ragged import RaggedField, RoutedField, coalesce
 from relflow.leaves.base import LEAF_TYPES, LeafType
 from relflow.leaves.number import number
 from relflow.schema.enums import State, Strata
@@ -302,7 +302,7 @@ def test_coalesce_returns_arrow_backed_projections():
     projection = coalesce(source, schema=schema, strata=Strata.predict).fields["/items/value"].single()
     field = projection.pristine
 
-    assert isinstance(projection, Projection)
+    assert isinstance(projection, RoutedField)
     assert isinstance(field, RaggedField)
     assert isinstance(field.values, pa.Array)
     assert field.values.to_pylist() == [1.0]

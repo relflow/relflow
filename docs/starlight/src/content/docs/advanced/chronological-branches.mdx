@@ -1,6 +1,8 @@
 ---
 title: Chronological branches
 description: Model ordered rows as time series with one token per row, convolution or attention mixing, causal rows, irregular time, per-row representations, forecasting, and contrastive pretraining.
+tableOfContents:
+  maxHeadingLevel: 2
 ---
 
 A time series is a [Branch](/concepts/branches/) whose rows have an order.
@@ -53,7 +55,7 @@ decides how the tokens mix. `causal` decides which rows a token may see.
 | --- | --- | --- |
 | `fieldwise` | `True` | One token per leaf of every row. |
 | `fieldwise` | `False` | One token per row. A learned query pools the leaves of the row. |
-| `mixer` | `rf.Transformer(n_layers=1, kv_heads=None)` | `n_layers` rotary self-attention layers. `n_heads` defaults to the branch's; `kv_heads` shares key and value heads and must divide them. |
+| `mixer` | `rf.Transformer()` | `n_layers` rotary self-attention layers, one by default. `n_heads` defaults to the branch's; `kv_heads`, unset by default, shares key and value heads and must divide them. |
 | `mixer` | `rf.Conv()` | Dilated convolution blocks. Each token sees `1 + 4 * (2**n_blocks - 1)` rows. Unset, `n_blocks` is the fewest blocks that see the whole branch: 7 for 336 rows, 6 when unbounded. |
 | `mixer` | `None` | No mixing: each token keeps only its own row. |
 | `causal` | `False` | Every token sees every row. |
@@ -67,7 +69,7 @@ class Station(rf.Model):
         length=336,
         overflow="tail",
         fieldwise=False,
-        mixer=rf.Conv(n_blocks=4),
+        mixer=rf.Conv(),
         causal=True,
     )
 ```
@@ -153,12 +155,16 @@ class Station(rf.Model):
 
     ett = Reading.chronological(
         length=336,
+        mixer=rf.Transformer(),
         task=rf.forecast(horizon=24, targets="OT", known="promotion"),
     )
 
 
 model = Station(preset="small")
 ```
+
+The Transformer mixer lets the hourly `date` index place each row; the default
+`rf.Conv()` would read only the row order.
 
 - The branch needs a finite `length` and `overflow="tail"` or `"random"`.
 - `targets` and `known` name direct leaf children, each in one role only.
@@ -219,25 +225,39 @@ other objectives.
 - It logs `loss/validate` like any other objective, so the default early
   stopping and rollback monitor a contrast-only fit.
 
-Pretrain on unlabeled histories, then drop the task and add the target:
+Pretrain on unlabeled histories, then drop the task and add the target. The
+`fault` target describes the whole series, so the branch is built with
+`causal=False` from the start; the pretrained weights then fit the classifier.
 
 ```python
 class Pretraining(rf.Model):
     """Unlabeled station histories."""
 
-    ett = Load.chronological(length=336, task=rf.contrast(width=128))
+    ett = Load.chronological(
+        length=336,
+        causal=False,
+        task=rf.contrast(width=128),
+    )
 
 
 pretrain = Pretraining(preset="small")
 pretrain.fit(
-    rf.ArrowDataModule(train="ett/unlabeled/train.parquet", validate="ett/unlabeled/validation.parquet"),
+    rf.ArrowDataModule(
+        train="ett/unlabeled/train.parquet",
+        validate="ett/unlabeled/validation.parquet",
+    ),
 )
 pretrain.save("ett-context.rf")
 
 model = rf.Model.load("ett-context.rf")
 model.update(rf.where("address") == rf.Address("ett"), task=None)
 model.extend(rf.where("address") == rf.Address(), fault=rf.Boolean(predict=True))
-model.fit(rf.ArrowDataModule(train="ett/labeled/train.parquet", validate="ett/labeled/validation.parquet"))
+model.fit(
+    rf.ArrowDataModule(
+        train="ett/labeled/train.parquet",
+        validate="ett/labeled/validation.parquet",
+    ),
+)
 ```
 
 See [Masking and pretraining](/advanced/masking-and-pretraining/) and

@@ -12,8 +12,8 @@ import pyarrow.compute as pc
 import pydantic
 from tensordict import TensorDict, tensorclass
 
-from relflow.data.geometry import nullify
-from relflow.data.query import Projection, Query, gather, listed, origin
+from relflow.data.arrays import is_list_type, nullify
+from relflow.data.query import Column, Query, gather, locate
 from relflow.leaves import number
 from relflow.leaves.base import Context, LeafType
 from relflow.leaves.shared.temporal import difference
@@ -21,7 +21,7 @@ from relflow.schema.enums import Component
 from relflow.schema.tree import Address, FieldOptions
 
 if TYPE_CHECKING:
-    from relflow.data.ragged import Collection, Sources
+    from relflow.data.ragged import CollectionChunk, Sources
     from relflow.schema.experiment import Schema
 
 duration = LeafType.inherit(number.Request, name="duration", queries=slice(0, 3))
@@ -153,7 +153,7 @@ class Request(number.Request):
         super().post_bind_validate()
         if self.delta:
             (expression,) = self.queries()
-            depth, _ = origin(expression, address=str(self.address))
+            depth, _ = locate(expression, address=str(self.address))
             if depth:
                 raise ValueError(f"Duration delta at '{self.address}' requires a query in its own Branch")
             if sum(node.type == "branch" for node in self.path) < 2:
@@ -170,26 +170,23 @@ def refuse(hurdle: object) -> None:
         )
 
 
-def previous(collections: tuple[Collection, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
-    """Select the preceding timestamp for each retained record in its original collection."""
-    chunks = []
-    for collection in collections:
-        total = int(collection.counts.sum())
-        parents = np.repeat(np.arange(len(collection.counts), dtype=np.int64), collection.counts)
-        boundaries = np.repeat(np.cumsum(collection.counts) - collection.counts, collection.counts)
-        slots = np.arange(total, dtype=np.int64) - boundaries
-        positions = collection.starts[parents] + slots
-        if collection.valid is not None:
-            positions = positions[collection.valid]
-            parents = parents[collection.valid]
-        prior = positions - 1
-        reachable = prior >= collection.first[parents].astype(np.int64, copy=False)
-        indices = pa.array(np.where(reachable, prior - collection.base, 0), mask=~reachable, type=pa.int64())
-        selected = gather(collection.records, expression, indices, address=str(address))
-        chunks.append(pc.if_else(selected.present, selected.values, None))
-    if not chunks:
+def previous(chunks: tuple[CollectionChunk, ...], expression: Query, *, address: Address) -> pa.Array | pa.ChunkedArray:
+    """Read the timestamp of the row before each record in its collection; null for a collection's first row."""
+
+    read = []
+    for chunk in chunks:
+        collection = chunk.window.list_index()
+        rows = chunk.window.element_index()
+        if chunk.recorded is not None:
+            collection, rows = collection[chunk.recorded], rows[chunk.recorded]
+        prior = rows - 1
+        has_prior = prior >= chunk.lists.starts[collection]
+        indices = pa.array(np.where(has_prior, prior, 0), mask=~has_prior, type=pa.int64())
+        column = gather(chunk.rows, expression, indices, address=str(address))
+        read.append(pc.if_else(column.present, column.values, None))
+    if not read:
         raise RuntimeError(f"Duration delta at '{address}' has no branch collection")
-    return chunks[0] if len(chunks) == 1 else pa.chunked_array(chunks)
+    return read[0] if len(read) == 1 else pa.chunked_array(read)
 
 
 @duration.register(Component.Encoding)
@@ -213,11 +210,11 @@ class Encoding(number.Encoding):
         rows = sources.rows
         if request.delta:
             (current,) = inputs
-            if listed(current.values.type):
+            if is_list_type(current.values.type):
                 raise ValueError(
                     f"Duration delta at '{address}' expects one timestamp per Branch record, got {current.values.type}"
                 )
-            _, expression = origin(request.queries()[0], address=str(address))
+            _, expression = locate(request.queries()[0], address=str(address))
             start = previous(sources.collections, expression, address=address)
             present = current.present if current.present.type == pa.bool_() else pc.is_valid(current.present)
             end = nullify(current.values, present)
@@ -239,7 +236,7 @@ class Encoding(number.Encoding):
             for item in inputs:
                 present = pc.and_(present, item.present)
         return super().new(
-            replace(sources, inputs=(Projection(values, present),)),
+            replace(sources, inputs=(Column(values, present),)),
             schema=schema,
             context=context,
         )

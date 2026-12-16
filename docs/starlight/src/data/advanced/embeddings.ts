@@ -14,7 +14,7 @@ export const embeddings: Concept = {
   id: 'embeddings', title: 'Embeddings',
   description: 'Export learned representations while preserving node identity, repeated-parent coordinates, and model provenance.',
   intro: [
-    'Relflow models all users to set embed=True to export learned representations from a fitted model. Export context for a complete observation or a particular branch, then evaluate those vectors for your downstream purposes.',
+    'Relflow models allow users to set embed=True to export learned representations from a fitted model. Export context for a complete observation or a particular branch, then evaluate those vectors for your downstream purposes.',
     'Representations are returned separately from target predictions. Use them for a downstream experiment such as retrieval or another model, and evaluate that use explicitly: a useful supervised target does not automatically establish semantically meaningful distances between embeddings.',
   ],
   examples: scenarios.map((scenario) => ({
@@ -62,7 +62,7 @@ with model.override(branch, embed=True):
     takeaway: 'Record the model artifact, output address, repeated-parent coordinates, and reduction configuration alongside downstream vectors. Rebuild or re-evaluate the downstream representation set when those assumptions change.',
   })),
   principles: [
-    { title: 'Output selection is separate from an objective', text: 'predict=True declares a supervised reconstruction target. embed=True requests a representation. A target-free model can export representations, but creating that output alone provides no learning objective. Individual field embeddings require the leaf type’s matching decoder capability.' },
+    { title: 'Output selection is separate from an objective', text: 'predict=True makes a field a supervised target. embed=True only requests a representation in the output; it adds no loss. A target-free model can export representations, but creating that output alone provides no learning objective. Individual field embeddings require the leaf type’s matching decoder capability.' },
     { title: 'Preserve the representation key', text: 'Each output record contains path, parents, output_index, and embedding. The outer DataFrame row identifies the observation. path names the requested schema node, parents gives repeated-ancestor ordinals, and output_index identifies the node’s intrinsic reduction output.' },
     { title: 'Reduction determines how many vectors appear', text: 'A root representation has path=[] and parents=[]. A reduction with several outputs can emit several root records with different output_index values. For a nested branch, parent ordinals identify its repeated enclosing records; the branch’s own retained collection is handled by its reduction.' },
     { title: 'Keep the representation space tied to its model', text: 'Further training, schema mutations, vocabulary changes, and normalization changes can alter representations. Independent model instances need not share a coordinate space. Version the model and data preparation used to create an index or train a downstream model.' },

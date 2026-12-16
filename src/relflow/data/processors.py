@@ -12,7 +12,7 @@ from typing import Any, Generic, Literal, Self, TypeAlias, TypeVar, overload
 import polars as pl
 import pyarrow as pa
 
-from relflow.data.query import listed
+from relflow.data.arrays import is_list_type
 from relflow.schema import experiment
 from relflow.schema.enums import Strata
 from relflow.schema.tree import Address
@@ -87,7 +87,7 @@ def equivalent(target: pa.DataType, actual: pa.DataType) -> bool:
             and target.list_size == actual.list_size
             and equivalent(target.value_type, actual.value_type)
         )
-    if listed(target) and listed(actual):
+    if is_list_type(target) and is_list_type(actual):
         return equivalent(target.value_type, actual.value_type)
     if pa.types.is_struct(target) and pa.types.is_struct(actual):
         return target.num_fields == actual.num_fields and all(

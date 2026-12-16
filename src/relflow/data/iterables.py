@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 from typing import Any, cast
 
 import numpy as np
@@ -10,6 +9,7 @@ import pyarrow as pa
 import torch
 from tensordict import TensorDict
 
+from relflow.data.arrays import digest
 from relflow.data.geometry import Encoded, Geometry, Retain
 from relflow.data.modules.base import EncodedInput, InterprocessEncodingContext
 from relflow.data.ragged import Coalesced, Sources, coalesce
@@ -49,8 +49,7 @@ def batch_salt(seed: int, *, epoch: int, ordinal: int) -> int:
     callers consume it.
     """
 
-    payload = f"{seed}:{epoch}:{ordinal}:salt".encode()
-    return int.from_bytes(hashlib.sha256(payload).digest()[:8], "big")
+    return digest(f"{seed}:{epoch}:{ordinal}:salt")
 
 
 def encode(

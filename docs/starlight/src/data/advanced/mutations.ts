@@ -4,11 +4,11 @@ import { scenarios } from '../concepts/scenarios';
 const examples: Record<(typeof scenarios)[number]['id'], Omit<Concept['examples'][number], 'caseId'>> = {
   tickets: {
     title: 'Inspect targets, then expand the conversation cap',
-    description: 'Select nodes from an existing TicketModel and update the message branch through its absolute schema address. The selector sees the resolved schema, including the two inherited targets.',
+    description: 'Select nodes from an existing TicketModel and update the message branch through its absolute schema address. The selector sees the resolved schema, including its two targets.',
     blocks: [{
       label: 'Select before making a persistent edit', lang: 'python',
       code: `# model is an existing TicketModel; no model loop is active.
-targets = model.select(rf.where("reconstruct"))
+targets = model.select(rf.where("predict"))
 target_paths = [str(node.address) for node in targets]
 
 messages = rf.where("address") == rf.Address("messages")
@@ -108,6 +108,6 @@ export const mutations: Concept = {
     { label: 'Schema address helper', href: '/api-map/#api-rf-address' },
     { label: 'Define a model', href: '/concepts/models/' },
     { label: 'Training and continuation', href: '/advanced/training/' },
-    { label: 'Recorded mutation experiments', href: '/evidence/?family=Mutations' },
+    { label: 'Recorded mutation experiments', href: '/evidence/?q=mutation' },
   ],
 };
