@@ -6,6 +6,7 @@ from relflow.leaves import category as category
 from relflow.leaves import coordinates as coordinates
 from relflow.leaves import duration as duration
 from relflow.leaves import enum as enum
+from relflow.leaves import fast_text as fast_text
 from relflow.leaves import group as group
 from relflow.leaves import hashable as hashable
 from relflow.leaves import image as image
@@ -25,6 +26,7 @@ __all__ = [
     "coordinates",
     "duration",
     "enum",
+    "fast_text",
     "group",
     "hashable",
     "image",

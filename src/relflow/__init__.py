@@ -52,6 +52,7 @@ from relflow.leaves.category import Request as Category
 from relflow.leaves.coordinates import Request as Coordinates
 from relflow.leaves.duration import Request as Duration
 from relflow.leaves.enum import Request as Enum
+from relflow.leaves.fast_text import Request as FastText
 from relflow.leaves.group import Request as Group
 from relflow.leaves.hashable import Request as Hash
 from relflow.leaves.image import Request as Image
@@ -166,6 +167,7 @@ __all__ = [
     "Enum",
     "EarlyStopping",
     "EMA",
+    "FastText",
     "DecoderBase",
     "EmbedderBase",
     "Group",
