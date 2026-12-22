@@ -1,0 +1,16 @@
+name: Source branch guard
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  source-branch-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only staging or hotfix/* may merge into main
+        if: >-
+          github.event.pull_request.head.repo.full_name != github.repository ||
+          (github.head_ref != 'staging' && !startsWith(github.head_ref, 'hotfix/'))
+        run: |
+          echo "PRs into main must come from this repo's staging branch or a hotfix/* branch (got: ${{ github.head_ref }})"
+          exit 1
